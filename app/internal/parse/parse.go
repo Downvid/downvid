@@ -221,11 +221,6 @@ func (p *Parser) Parse(opts ParseOptions) (*VideoInfo, error) {
 		opts.Timeout = 90 * time.Second
 	}
 
-	key := opts.URL + "|" + opts.Proxy
-	if cached := p.fromCache(key); cached != nil {
-		return cached, nil
-	}
-
 	// 优先尝试平台专属高速 API（抖音 / 快手）
 	//
 	// ## 为什么这两家失败后要直接返回，而不是回落到 yt-dlp
@@ -244,15 +239,19 @@ func (p *Parser) Parse(opts ParseOptions) (*VideoInfo, error) {
 	if IsDouyin(opts.URL) {
 		info, err := ParseDouyinAPI(opts.URL, opts.CookiesFile, opts.Proxy)
 		if err == nil && info != nil {
-			p.toCache(key, info)
+			// CDN 签名会过期；用户重新解析是为了换一条地址，不能再交回旧缓存。
 			return info, nil
 		}
-		// 短链本身已经失效（跳转后拿不到视频 ID）：再交给 yt-dlp 只会得到
-		// 一句 `Unsupported URL`，把「链接过期」误报成「不支持该网站」。
-		if errors.Is(err, errDouyinDeadLink) || errors.Is(err, errDouyinNeedsCookie) {
+		// 保留已经分类的 HTTP / 短链错误，避免把网络或作品下架都误报成平台验证。
+		var diagnosed wrappedError
+		if errors.As(err, &diagnosed) || errors.Is(err, errDouyinDeadLink) || errors.Is(err, errDouyinNeedsCookie) {
 			return nil, err
 		}
 		return nil, platformBlockedError(KindPlatformBlocked, "抖音", err)
+	}
+	key := opts.URL + "|" + opts.Proxy
+	if cached := p.fromCache(key); cached != nil {
+		return cached, nil
 	}
 	if IsKuaishou(opts.URL) {
 		info, err := ParseKuaishouAPI(opts.URL, opts.CookiesFile, opts.Proxy)

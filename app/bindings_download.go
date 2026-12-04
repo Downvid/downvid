@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -326,7 +327,7 @@ func (a *App) startDirectDownload(opts DownloadRequest) StartDownloadResult {
 		if err != nil {
 			a.emitProgress(DownloadProgress{
 				TaskID: opts.TaskID, URL: opts.URL, Status: "error",
-				Error: describeDirectError(err),
+				Error: describeDirectError(err, opts.URL),
 			})
 			return
 		}
@@ -385,13 +386,25 @@ func directFilename(template string, opts DownloadRequest) string {
 }
 
 // describeDirectError 把直链下载的错误翻译成人话。
-func describeDirectError(err error) string {
+func describeDirectError(err error, pageURL string) string {
+	var requestErr *url.Error
+	if errors.As(err, &requestErr) {
+		if requestErr.Timeout() {
+			return "下载连接超时，请检查网络后重试"
+		}
+		// net/http 的错误字符串会带完整请求地址，那里可能有短期签名。
+		return "视频直链请求失败，请检查连接后重试"
+	}
+	renew := "请重新解析后再试"
+	if parse.ParseDouyinMediaURL(pageURL) != nil {
+		renew = "请重新复制可播放的视频文件链接"
+	}
 	msg := err.Error()
 	switch {
 	case strings.Contains(msg, "403"):
-		return "平台拒绝了这次下载（403）：直链已过期，请重新解析后再试"
+		return "平台拒绝了这次下载（403），直链可能已过期：" + renew
 	case strings.Contains(msg, "404"):
-		return "直链已失效（404）：请重新解析后再试"
+		return "直链已失效（404）：" + renew
 	case strings.Contains(msg, "超时"):
 		return "下载连接超时：网络不稳定或直链已失效，请重试"
 	}

@@ -13,6 +13,7 @@ package main
 import (
 	"embed"
 	"log"
+	"net/http"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -46,7 +47,10 @@ func main() {
 		// 把 MinWidth 设得很大，症状就是「拖不动窗口」而没有任何报错。
 		DisableResize: false,
 
-		AssetServer: &assetserver.Options{Assets: assets},
+		AssetServer: &assetserver.Options{
+			Assets:  assets,
+			Handler: http.HandlerFunc(app.serveHistoryPreview),
+		},
 
 		OnStartup:  app.startup,
 		OnShutdown: app.shutdown,

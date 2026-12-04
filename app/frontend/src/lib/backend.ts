@@ -497,6 +497,20 @@ export async function historyList(): Promise<Array<Record<string, unknown>> | nu
   }
 }
 
+export async function onHistoryUpdated(cb: (rows: Array<Record<string, unknown>>) => void): Promise<() => void> {
+  const b = await backend()
+  if (!b) return () => {}
+  try {
+    const mod = await import('../../wailsjs/runtime/runtime')
+    const off = mod.EventsOn('history:updated', (data: unknown) => {
+      if (Array.isArray(data)) cb(data)
+    })
+    return typeof off === 'function' ? off : () => {}
+  } catch {
+    return () => {}
+  }
+}
+
 export async function historyAdd(record: Record<string, unknown>): Promise<boolean> {
   const b = await backend()
   if (!b) return false

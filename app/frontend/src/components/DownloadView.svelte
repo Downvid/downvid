@@ -5,11 +5,17 @@
   import ParseResult from './ParseResult.svelte'
   import ActivityPanel from './ActivityPanel.svelte'
   import EffortSlider from './EffortSlider.svelte'
+  import HistoryThumbnail from './HistoryThumbnail.svelte'
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
   import { formatClock } from '../lib/format'
+  import { openExternal } from '../lib/backend'
+  import { isDouyinPageURL } from '../lib/url'
 
   const recent = $derived(app.history.slice(0, 5))
+  const canOpenDouyin = $derived(
+    isDouyinPageURL(app.url) && ['platform-blocked', 'authentication'].includes(app.parseErrorKind),
+  )
 
   let dragging = $state(false)
   let dragDepth = 0
@@ -140,10 +146,9 @@
               onclick={openRecent}
             >
               <span class="feature-frame">
-                <span
-                  class="feature-thumb"
-                  style="background-image:url({recent[0].thumbnail})"
-                ></span>
+                <span class="feature-thumb" aria-hidden="true">
+                  <HistoryThumbnail src={recent[0].thumbnail} eager />
+                </span>
                 <span class="feature-shade"></span>
                 <span class="feature-index num">01</span>
                 <span class="feature-quality num">{recent[0].quality}</span>
@@ -162,7 +167,9 @@
             {#each recent.slice(1) as item, index (item.id)}
               <button class="recent-row" onclick={openRecent}>
                 <span class="row-index num">{String(index + 2).padStart(2, '0')}</span>
-                <span class="row-thumb" style="background-image:url({item.thumbnail})"></span>
+                <span class="row-thumb" aria-hidden="true">
+                  <HistoryThumbnail src={item.thumbnail} />
+                </span>
                 <span class="row-main">
                   <span class="row-title">{item.title}</span>
                   <span class="row-meta num">
@@ -232,7 +239,7 @@
           <h2>{t('error.title')}</h2>
           <p class="error-message">{app.parseError}</p>
           <p class="error-hint">
-            {app.parseErrorKind === 'platform-blocked' ? t('error.hintBlocked') : t('error.hint')}
+            {canOpenDouyin ? t('error.douyinBrowserHint') : app.parseErrorKind === 'platform-blocked' ? t('error.hintBlocked') : t('error.hint')}
           </p>
 
           {#if app.parseErrorDetail}
@@ -254,6 +261,12 @@
               <Icon name="arrow_back" size={16} />
               <span>{t('result.back')}</span>
             </button>
+            {#if canOpenDouyin}
+              <button class="btn btn-ghost" onclick={() => openExternal(app.url)}>
+                <Icon name="open_in_new" size={16} />
+                <span>{t('error.douyinBrowser')}</span>
+              </button>
+            {/if}
             {#if app.parseErrorKind !== 'platform-blocked'}
               <button class="btn btn-ghost" onclick={openCookieSettings}>
                 <Icon name="cookie" size={16} />
@@ -541,8 +554,6 @@
   .feature-thumb {
     position: absolute;
     inset: 0;
-    background-size: cover;
-    background-position: center;
     transition: transform 420ms var(--ease-out);
   }
   .feature:hover .feature-thumb {
@@ -656,8 +667,7 @@
     border-radius: var(--radius-small);
     border: 1px solid var(--rule);
     background-color: var(--paper-sunk);
-    background-size: cover;
-    background-position: center;
+    overflow: hidden;
   }
   .row-main {
     display: flex;

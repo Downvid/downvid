@@ -28,7 +28,10 @@
 package history
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -196,30 +199,83 @@ func AttachFileState(records []Record, check FileChecker) []Record {
 // ## 与旧实现的关键差异：损坏文件不再静默吞掉
 //
 // 旧实现 `catch {}` 之后返回 `[]`，用户看到的是「历史空了」而没有任何提示。
-// 这里返回一个**错误**，让调用方可以决定：保留备份、提示用户、或降级为空列表。
-// 返回值的第一项永远是「能读出来的部分」——即使文件损坏，调用方也不至于拿不到任何东西。
+// 这里返回错误，让调用方能提示用户，而不是将损坏的文件当作正常的空历史。
 //
 // 损坏时会把原文件复制一份为 `<name>.corrupt`（不覆盖任何东西），
 // 这样用户还有机会从里面手工捞回记录。
 func Load(path string) ([]Record, error) {
-	raw, err := os.ReadFile(path)
+	return LoadProjected(path, nil)
+}
+
+// LoadProjected 逐条读取历史，保留投影后的记录而不是整批原始封面。
+// project 不会改写历史文件。读取失败时不返回不完整的历史。
+func LoadProjected(path string, project func(Record) Record) ([]Record, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []Record{}, nil
 		}
 		return []Record{}, err
 	}
-
-	var records []Record
-	if err := json.Unmarshal(raw, &records); err != nil {
-		// 保留一份副本再报错。用 Copy 而不是 Rename：原文件留着，
-		// 下次写入会整体覆盖它，用户还有一次机会从 .corrupt 里救数据。
-		backup := path + ".corrupt"
-		_ = os.WriteFile(backup, raw, 0o644)
-		return []Record{}, &CorruptError{Path: path, Backup: backup, Err: err}
+	defer f.Close()
+	records, err := decodeHistory(f, project)
+	if err == nil {
+		return records, nil
 	}
 
-	return Dedupe(records, ""), nil
+	// 从同一个文件句柄拷贝损坏快照，既不覆盖原件，也不再分配整文件的字节切片。
+	backup := path + ".corrupt"
+	if _, seekErr := f.Seek(0, io.SeekStart); seekErr == nil {
+		if dst, openErr := os.OpenFile(backup, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); openErr == nil {
+			_, _ = io.Copy(dst, f)
+			_ = dst.Close()
+		}
+	}
+	return []Record{}, &CorruptError{Path: path, Backup: backup, Err: err}
+}
+
+func decodeHistory(r io.Reader, project func(Record) Record) ([]Record, error) {
+	d := json.NewDecoder(r)
+	first, err := d.Token()
+	if err != nil {
+		return nil, err
+	}
+	records := []Record{}
+	if first != nil { // 旧版读取 JSON null 时视作空历史。
+		if first != json.Delim('[') {
+			return nil, fmt.Errorf("历史文件根节点不是数组")
+		}
+		seen := make(map[string]struct{})
+		for d.More() {
+			var record Record
+			if err := d.Decode(&record); err != nil {
+				return nil, err
+			}
+			if strings.TrimSpace(record.FilePath) == "" {
+				continue
+			}
+			key := fileKey(record.FilePath, "")
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			record.FileExists = nil
+			if project != nil {
+				record = project(record)
+			}
+			records = append(records, record)
+		}
+		if _, err := d.Token(); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := d.Token(); err != io.EOF {
+		if err == nil {
+			err = fmt.Errorf("历史数组之后有额外的数据")
+		}
+		return nil, err
+	}
+	return records, nil
 }
 
 // CorruptError 表示历史文件损坏。
@@ -254,21 +310,6 @@ func Save(path string, records []Record) error {
 		return err
 	}
 
-	// 落盘前剥掉展示期字段，避免 `fileExists` 变陈旧
-	clean := make([]Record, len(records))
-	for i, r := range records {
-		r.FileExists = nil
-		clean[i] = r
-	}
-	if clean == nil {
-		clean = []Record{}
-	}
-
-	data, err := json.MarshalIndent(clean, "", "  ")
-	if err != nil {
-		return err
-	}
-
 	// 临时文件放同目录：跨文件系统 rename 会失败（Windows 上尤其常见）
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".history-*.tmp")
 	if err != nil {
@@ -278,7 +319,7 @@ func Save(path string, records []Record) error {
 	// 失败路径上清理临时文件；成功路径上它已被 rename 掉，Remove 无害
 	defer func() { _ = os.Remove(tmpName) }()
 
-	if _, err := tmp.Write(data); err != nil {
+	if err := writeHistory(tmp, records); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -290,6 +331,32 @@ func Save(path string, records []Record) error {
 		return err
 	}
 	return os.Rename(tmpName, path)
+}
+
+func writeHistory(dst io.Writer, records []Record) error {
+	w := bufio.NewWriter(dst)
+	if _, err := w.WriteString("["); err != nil {
+		return err
+	}
+	sep, end := "\n  ", "]"
+	for _, r := range records {
+		r.FileExists = nil
+		if _, err := w.WriteString(sep); err != nil {
+			return err
+		}
+		body, err := json.MarshalIndent(r, "  ", "  ")
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write(body); err != nil {
+			return err
+		}
+		sep, end = ",\n  ", "\n]"
+	}
+	if _, err := w.WriteString(end); err != nil {
+		return err
+	}
+	return w.Flush()
 }
 
 // SortByCreatedDesc 按 createdAt 降序（最新的在前）。

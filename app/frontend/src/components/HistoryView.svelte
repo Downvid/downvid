@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
+  import HistoryThumbnail from './HistoryThumbnail.svelte'
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
   import { formatClock } from '../lib/format'
@@ -128,11 +129,9 @@
           <ul class="rows sheet">
             {#each group.items as item (item.id)}
               <li class="row" class:is-missing={!item.fileExists}>
-                <span
-                  class="thumb"
-                  style="background-image:url({item.thumbnail})"
-                  aria-hidden="true"
-                ></span>
+                <span class="thumb" aria-hidden="true">
+                  <HistoryThumbnail src={item.thumbnail} />
+                </span>
 
                 <div class="row-main">
                   <span class="row-title" title={item.title}>{item.title}</span>
@@ -343,8 +342,7 @@
     border-radius: 4px;
     border: 1px solid var(--rule-soft);
     background-color: var(--paper-deep);
-    background-size: cover;
-    background-position: center;
+    overflow: hidden;
   }
   .row.is-missing .thumb,
   .row.is-missing .row-main {

@@ -27,7 +27,17 @@ func IsDouyin(u string) bool {
 		host == "iesdouyin.com" || strings.HasSuffix(host, ".iesdouyin.com")
 }
 
-var douyinVideoIDRegexp = regexp.MustCompile(`/video/(\d+)`)
+var douyinVideoIDRegexp = regexp.MustCompile(`^/(?:share/)?video/(\d+)/?$`)
+
+func douyinVideoID(u *url.URL) string {
+	if !IsDouyin(u.String()) {
+		return ""
+	}
+	if m := douyinVideoIDRegexp.FindStringSubmatch(u.Path); len(m) > 1 {
+		return m[1]
+	}
+	return ""
+}
 
 // douyinMediaURL 只接受抖音视频 CDN 的文件地址，不把分享页或播放列表当成 MP4。
 func douyinMediaURL(u *url.URL) bool {
@@ -119,14 +129,9 @@ func newHTTPClient(proxyStr string, timeout time.Duration) *http.Client {
 	}
 }
 
-// errDouyinDeadLink 表示短链已经打不开：抖音把失效的分享链接 302 到站点首页，
-// 重定向结果里**不带任何视频 ID**。
-//
-// 打成 not-found 而不是让它继续落到 yt-dlp：yt-dlp 收到的是跳转后的
-// `https://www.douyin.com/`，只会回一句 `Unsupported URL`，界面于是显示
-// 「暂不支持该网站或链接类型」——链接失效被说成「不支持该网站」，用户会一直重试。
+// errDouyinDeadLink 仅用于短链明确返回 404 或 410；跳到首页不足以断言作品已失效。
 var errDouyinDeadLink = errors.New(
-	"[[parse-error:not-found]]抖音短链已失效或视频不存在（平台把该链接重定向到了站点首页），请从 App 重新复制分享链接")
+	"[[parse-error:not-found]]抖音短链已失效或视频不存在，请从 App 重新复制分享链接")
 
 // errDouyinNeedsCookie 是同一个跳转结果，但**这次没带任何 Cookie**。
 //
@@ -140,7 +145,15 @@ var errDouyinNeedsCookie = errors.New(
 // ParseDouyinAPI 用直接 HTTP API 快速解析抖音视频（耗时约 200ms）。
 func ParseDouyinAPI(rawURL string, cookiesFile string, proxyStr string) (*VideoInfo, error) {
 	client := newHTTPClient(proxyStr, 15*time.Second)
+	return parseDouyinAPI(client, rawURL, cookiesFile)
+}
 
+func parseDouyinAPI(client *http.Client, rawURL, cookiesFile string) (*VideoInfo, error) {
+	original, err := url.Parse(rawURL)
+	if err != nil || !IsDouyin(rawURL) {
+		return nil, platformBlockedError(KindInvalidURL, "抖音", err)
+	}
+	original.Scheme = "https"
 	// 解析 Cookies
 	var cookieHeader string
 	if cookiesFile != "" {
@@ -148,61 +161,77 @@ func ParseDouyinAPI(rawURL string, cookiesFile string, proxyStr string) (*VideoI
 		cookieHeader = BuildCookieHeader(cookies, DouyinCookieDomains)
 	}
 
-	videoID := ""
-	if m := douyinVideoIDRegexp.FindStringSubmatch(rawURL); len(m) > 1 {
-		videoID = m[1]
+	// 短链中的 Cookie 只发送给站点本身，不跟随跳转到外站或文件 CDN。
+	scoped := *client
+	scoped.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("抖音跳转次数过多")
+		}
+		if req.URL.Scheme != "https" || !IsDouyin(req.URL.String()) {
+			return http.ErrUseLastResponse
+		}
+		return nil
 	}
-
-	// 如果未直接匹配到（如短链接 https://v.douyin.com/...），通过重定向获取最终 URL
+	videoID := douyinVideoID(original)
 	if videoID == "" {
-		req, err := http.NewRequest("GET", rawURL, nil)
+		if !strings.EqualFold(original.Hostname(), "v.douyin.com") || original.Path == "" || original.Path == "/" {
+			return nil, platformBlockedError(KindUnsupportedURL, "抖音", nil)
+		}
+		resp, err := scoped.Do(douyinRequest(original, cookieHeader))
 		if err != nil {
-			return nil, err
+			return nil, platformBlockedError(KindNetwork, "抖音", err)
 		}
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-		if cookieHeader != "" {
-			req.Header.Set("Cookie", cookieHeader)
-		}
-
-		resp, err := client.Do(req)
-		if err == nil {
-			finalURL := resp.Request.URL.String()
-			resp.Body.Close()
-			if m := douyinVideoIDRegexp.FindStringSubmatch(finalURL); len(m) > 1 {
-				videoID = m[1]
+		resp.Body.Close()
+		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			// 如果平台直接给出了视频文件，保留它的签名查询串走直连。
+			if target, err := resp.Location(); err == nil {
+				if info := ParseDouyinMediaURL(target.String()); info != nil {
+					info.WebpageURL = rawURL
+					return info, nil
+				}
 			}
+			return nil, platformBlockedError(KindPlatformBlocked, "抖音", nil)
+		}
+		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+			return nil, errDouyinDeadLink
+		}
+		if resp.StatusCode != http.StatusOK {
+			return nil, douyinStatusError(resp.StatusCode)
+		}
+		if resp.Request != nil {
+			videoID = douyinVideoID(resp.Request.URL)
+		}
+		if videoID == "" {
+			if cookieHeader == "" {
+				return nil, errDouyinNeedsCookie
+			}
+			// 跳到首页不是 404；有 Cookie 也可能被验证挡住。
+			return nil, platformBlockedError(KindPlatformBlocked, "抖音", nil)
 		}
 	}
 
-	if videoID == "" {
-		if cookieHeader == "" {
-			return nil, errDouyinNeedsCookie
-		}
-		return nil, errDouyinDeadLink
-	}
-
-	apiURL := fmt.Sprintf("https://www.douyin.com/aweme/v1/web/aweme/detail/?aweme_id=%s&aid=6383&channel=channel_pc_web&detail_list=1", videoID)
-	req, err := http.NewRequest("GET", apiURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	apiURL := &url.URL{Scheme: "https", Host: "www.douyin.com", Path: "/aweme/v1/web/aweme/detail/",
+		RawQuery: "aweme_id=" + videoID + "&aid=6383&channel=channel_pc_web&detail_list=1"}
+	req := douyinRequest(apiURL, cookieHeader)
 	req.Header.Set("Referer", "https://www.douyin.com/")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
-	if cookieHeader != "" {
-		req.Header.Set("Cookie", cookieHeader)
-	}
-
-	resp, err := client.Do(req)
+	resp, err := scoped.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("抖音 API 请求失败：%w", err)
+		return nil, platformBlockedError(KindNetwork, "抖音", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, douyinStatusError(resp.StatusCode)
+	}
 
-	body, err := io.ReadAll(resp.Body)
+	const maxDetailBytes = 4 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDetailBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("读取抖音 API 响应失败：%w", err)
+		return nil, platformBlockedError(KindNetwork, "抖音", err)
+	}
+	if len(body) > maxDetailBytes {
+		return nil, errors.New("抖音详情响应超过大小上限")
 	}
 
 	var data douyinDetailResponse
@@ -247,6 +276,48 @@ func ParseDouyinAPI(rawURL string, cookiesFile string, proxyStr string) (*VideoI
 	}, nil
 }
 
+func douyinRequest(target *url.URL, cookieHeader string) *http.Request {
+	req := &http.Request{Method: http.MethodGet, URL: target, Header: make(http.Header)}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	if cookieHeader != "" {
+		req.Header.Set("Cookie", cookieHeader)
+	}
+	return req
+}
+
+func douyinStatusError(status int) error {
+	kind := KindPlatformBlocked
+	switch {
+	case status == http.StatusNotFound || status == http.StatusGone:
+		kind = KindNotFound
+	case status == http.StatusTooManyRequests:
+		kind = KindRateLimit
+	case status == http.StatusUnauthorized:
+		kind = KindAuthentication
+	case status >= 500:
+		kind = KindNetwork
+	}
+	return platformBlockedError(kind, "抖音", fmt.Errorf("HTTP %d", status))
+}
+
+func firstDouyinPlaybackURL(candidates []string) string {
+	var fallback string
+	for _, candidate := range candidates {
+		u, err := url.Parse(candidate)
+		if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			continue
+		}
+		// 详情有时同时给中转播放地址和真正的 CDN 文件。优先使用已有文件地址。
+		if douyinMediaURL(u) {
+			return candidate
+		}
+		if fallback == "" {
+			fallback = candidate
+		}
+	}
+	return fallback
+}
+
 func buildDouyinFormats(
 	bitRate []douyinBitRateItem,
 	durationMs int64,
@@ -271,10 +342,10 @@ func buildDouyinFormats(
 	digitReg := regexp.MustCompile(`(\d+)`)
 
 	for idx, br := range bitRate {
-		if len(br.PlayAddr.URLList) == 0 || br.PlayAddr.URLList[0] == "" {
+		playURL := firstDouyinPlaybackURL(br.PlayAddr.URLList)
+		if playURL == "" {
 			continue
 		}
-		playURL := br.PlayAddr.URLList[0]
 		quality := "默认"
 		qualityKey := "default"
 		height := br.Height
@@ -346,7 +417,7 @@ func buildDouyinFormats(
 		return results[i].format.Height > results[j].format.Height
 	})
 
-	if len(results) == 0 && len(fallbackURLs) > 0 && fallbackURLs[0] != "" {
+	if fallbackURL := firstDouyinPlaybackURL(fallbackURLs); len(results) == 0 && fallbackURL != "" {
 		fs := fallbackDataSize
 		if fs <= 0 && durationMs > 0 {
 			fs = EstimateFileSize(fallbackHeight, durationMs)
@@ -365,7 +436,7 @@ func buildDouyinFormats(
 				FPS:      30,
 				HasAudio: true,
 			},
-			url: fallbackURLs[0],
+			url: fallbackURL,
 		})
 	}
 

@@ -7,6 +7,8 @@ package main
 import (
 	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -81,6 +83,47 @@ func TestBindingsHistoryRoundTrip(t *testing.T) {
 	}
 	if got := app.HistoryGet(); len(got) != 0 {
 		t.Fatalf("删除后应为空，got %d", len(got))
+	}
+}
+
+func TestBindingsHistoryKeepsPreviewOutOfBridge(t *testing.T) {
+	app := newTestApp(t)
+	const cover = "data:image/png;base64,iVBORw0KGgo="
+	original := history.Record{FilePath: "/x/1.mp4", Thumbnail: cover}
+	// 模拟已有版本写入的历史，而不是先通过更新事件把缓存建好。
+	if err := history.Save(app.historyPath, []history.Record{original}); err != nil {
+		t.Fatal(err)
+	}
+	rows := app.HistoryGet()
+	if len(rows) != 1 || !strings.HasPrefix(rows[0].Thumbnail, "/_downvid/history-preview/") {
+		t.Fatalf("历史读取未返回封面引用：%+v", rows)
+	}
+	url := rows[0].Thumbnail
+	res := httptest.NewRecorder()
+	app.serveHistoryPreview(res, httptest.NewRequest(http.MethodGet, url, nil))
+	if res.Code != 200 || res.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("封面路由响应错误：HTTP %d, %v", res.Code, res.Header())
+	}
+	var changed []history.Record
+	app.emitHook = func(event string, data any) {
+		if event == "history:updated" {
+			changed = data.([]history.Record)
+		}
+	}
+	if !app.HistoryAdd(original) || len(changed) != 1 || changed[0].Thumbnail != url {
+		t.Fatalf("更新事件必须同样使用短引用：%+v", changed)
+	}
+	saved, err := history.Load(app.historyPath)
+	if err != nil || len(saved) != 1 || saved[0].Thumbnail != cover {
+		t.Fatalf("不应改变历史的原有封面格式：%+v, %v", saved, err)
+	}
+	if !app.HistoryDelete(changed[0].ID) || changed == nil || len(changed) != 0 {
+		t.Fatalf("删除后须广播非 nil 空历史：%+v", changed)
+	}
+	res = httptest.NewRecorder()
+	app.serveHistoryPreview(res, httptest.NewRequest(http.MethodGet, url, nil))
+	if res.Code != 404 {
+		t.Fatalf("最后一条历史删除后应回收封面文件：HTTP %d", res.Code)
 	}
 }
 

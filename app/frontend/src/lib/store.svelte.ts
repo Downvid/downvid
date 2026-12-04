@@ -46,6 +46,7 @@ import {
   historyClear,
   historyDelete,
   historyList,
+  onHistoryUpdated,
   installDeps,
   installPlugin,
   loadSettings,
@@ -207,6 +208,7 @@ class AppStore {
   // ===== 任务与历史 =====
   tasks = $state<TaskItem[]>([])
   history = $state<HistoryItem[]>([])
+  private historyRevision = 0
   historySearch = $state('')
   historyFilter = $state<'all' | 'done' | 'missing'>('all')
 
@@ -349,11 +351,12 @@ class AppStore {
     }
 
     void this.refreshStorage()
-    void this.loadHistory()
     void this.refreshCookieStatus()
 
     // 订阅后端事件。**必须保存 unsubscribe 并在 destroy 时调用**，
     // 否则热重载会累积监听（旧版漏过，表现为「用久了越来越卡」）。
+    this.cleanups.push(await onHistoryUpdated((rows) => this.applyHistorySnapshot(rows)))
+    void this.loadHistory()
     this.cleanups.push(await onProgress((p) => this.onBackendProgress(p as never)))
     this.cleanups.push(
       await onDepsProgress((p) => {
@@ -921,6 +924,7 @@ class AppStore {
       createdAt: Date.now(),
       fileExists: true,
     }
+    this.historyRevision++
     this.history = [item, ...this.history.filter((h) => h.filePath !== item.filePath)]
 
     void historyAdd({
@@ -1073,21 +1077,31 @@ class AppStore {
   // ============================================================
 
   async loadHistory(): Promise<void> {
+    const revision = this.historyRevision
     const rows = await historyList()
-    if (!rows) return
-    this.history = rows.map((r) => ({
-      id: String(r.id ?? ''),
-      title: String(r.title ?? ''),
-      thumbnail: String(r.thumbnail ?? ''),
-      url: String(r.url ?? ''),
-      filePath: String(r.filePath ?? ''),
-      quality: String(r.quality ?? ''),
-      ext: String(r.format ?? 'mp4'),
-      mode: 'video' as Mode,
-      sizeBytes: Number(r.sizeBytes ?? r.size ?? 0),
-      createdAt: Date.parse(String(r.createdAt ?? '')) || Date.now(),
-      fileExists: Boolean(r.fileExists),
-    }))
+    if (rows && revision === this.historyRevision) this.applyHistorySnapshot(rows)
+  }
+
+  private applyHistorySnapshot(rows: Array<Record<string, unknown>>): void {
+    this.historyRevision++
+    const previous = new Map(this.history.map((item) => [item.filePath, item]))
+    this.history = rows.map((r) => {
+      const filePath = String(r.filePath ?? '')
+      const old = previous.get(filePath)
+      return {
+        id: String(r.id ?? ''),
+        title: String(r.title ?? ''),
+        thumbnail: String(r.thumbnail ?? ''),
+        url: String(r.url ?? ''),
+        filePath,
+        quality: String(r.quality ?? ''),
+        ext: String(r.format ?? 'mp4'),
+        mode: old?.mode ?? 'video',
+        sizeBytes: Number(r.sizeBytes ?? r.size ?? old?.sizeBytes ?? 0),
+        createdAt: Date.parse(String(r.createdAt ?? '')) || Date.now(),
+        fileExists: Boolean(r.fileExists),
+      }
+    })
   }
 
   async removeHistory(id: string): Promise<void> {

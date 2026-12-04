@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -216,12 +217,25 @@ func (a *App) GetDefaultDownloadDir() string { return a.downloadsDir }
 
 // ===== 历史 =====
 
+func (a *App) historyPreviews() history.PreviewCache {
+	if a.dataDir == "" {
+		return history.PreviewCache{}
+	}
+	return history.PreviewCache{Dir: filepath.Join(a.dataDir, "history-previews")}
+}
+
+func (a *App) serveHistoryPreview(w http.ResponseWriter, r *http.Request) {
+	a.historyPreviews().ServeHTTP(w, r)
+}
+
 // HistoryGet 读取历史（含文件是否存在）。
 //
-// 文件损坏时**不静默**：把能读到的部分返回，同时通过 `history:error` 事件
-// 告知前端。原 TS 实现吞掉错误返回空列表，用户看到「历史空了」却没有任何提示。
+// 文件损坏时通过 `history:error` 告知前端，不把不完整的数据当作正常历史。
 func (a *App) HistoryGet() []history.Record {
-	records, err := history.Load(a.historyPath)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	previews := a.historyPreviews()
+	records, err := history.LoadProjected(a.historyPath, previews.Project)
 	if err != nil {
 		log.Printf("[downvid] 历史文件读取异常：%v", err)
 		a.emit("history:error", map[string]any{
@@ -229,8 +243,21 @@ func (a *App) HistoryGet() []history.Record {
 			// 备份路径让用户还有机会手工捞回数据
 			"backup": backupPathOf(err),
 		})
+	} else {
+		previews.Prune(records)
 	}
 	return history.AttachFileState(records, nil)
+}
+
+// emitHistory 发给界面的快照只带封面引用，不影响刚落盘的原始记录。
+func (a *App) emitHistory(records []history.Record) {
+	previews := a.historyPreviews()
+	view := history.AttachFileState(records, nil)
+	for i, r := range view {
+		view[i] = previews.Project(r)
+	}
+	previews.Prune(view)
+	a.emit("history:updated", view)
 }
 
 // HistoryAdd 新增或更新一条历史。
@@ -253,7 +280,7 @@ func (a *App) HistoryAdd(record history.Record) bool {
 		return false
 	}
 
-	a.emit("history:updated", history.AttachFileState(next, nil))
+	a.emitHistory(next)
 	return true
 }
 
@@ -274,7 +301,7 @@ func (a *App) HistoryDelete(id string) bool {
 		return false
 	}
 
-	a.emit("history:updated", history.AttachFileState(kept, nil))
+	a.emitHistory(kept)
 	return true
 }
 
@@ -287,7 +314,7 @@ func (a *App) HistoryClear() bool {
 		log.Printf("[downvid] 历史清空失败：%v", err)
 		return false
 	}
-	a.emit("history:updated", []history.Record{})
+	a.emitHistory(nil)
 	return true
 }
 

@@ -88,13 +88,12 @@
           streak: activity.streak,
         })}
       >
-        {#each visibleWeeks as week, weekIndex (weekIndex)}
+        {#each visibleWeeks as week}
           <div class="week">
-            {#each week as day, dayIndex (dayIndex)}
+            {#each week as day}
               {#if day}
                 <span
                   class="cell level-{levelOf(day.count)}"
-                  style="--i:{weekIndex * 7 + dayIndex}"
                   title={dayLabel(day)}
                   onmouseenter={(event) => enterCell(day, event)}
                   onmouseleave={leaveCell}
@@ -233,6 +232,8 @@
     display: flex;
     width: max-content;
     gap: 3px;
+    /* 只淡入整张图，避免 WebKit 给数百个小格分别分配合成表面。 */
+    animation: heatmap-in 360ms var(--ease-out);
   }
   .week {
     display: flex;
@@ -252,8 +253,6 @@
       transparent 55%
     );
     box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--ink) 5%, transparent);
-    animation: cell-in 360ms var(--ease-out) both;
-    animation-delay: calc(var(--i, 0) * 0.9ms);
     transition:
       transform 120ms var(--ease-out),
       outline-color 120ms var(--ease-out),
@@ -274,7 +273,6 @@
   }
   .cell.is-void {
     background: transparent;
-    animation: none;
   }
   .cell:not(.is-void):hover {
     outline-color: var(--accent-deep);
@@ -346,7 +344,7 @@
     color: var(--color-on-surface-variant);
   }
 
-  @keyframes cell-in {
+  @keyframes heatmap-in {
     from {
       opacity: 0;
     }
@@ -427,7 +425,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .cell {
+    .heatmap {
       animation: none;
     }
     .cell:not(.is-void):hover {

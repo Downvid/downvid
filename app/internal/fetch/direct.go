@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -85,6 +86,10 @@ const directUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
 // 整个测试 6 秒的绝大部分。
 var errRangeMismatch = errors.New("服务器返回的分段范围与请求不符")
 
+// errRangeUnavailable 表示 CDN 接受了探测，却拒绝实际分段请求。此时可另起完整请求。
+var errRangeUnavailable = errors.New("服务器不接受分段请求")
+var errNotMedia = errors.New("直链返回的不是视频文件，请重新复制可播放的视频文件链接")
+
 // directRetries 是单个分段的重试次数上限。
 //
 // 3 次是实测的结果：CDN 的瞬时 5xx 基本在 2 次内恢复，再多只会让
@@ -127,10 +132,15 @@ func (Direct) Download(ctx context.Context, opts DirectOptions) (DirectResult, e
 
 	if probe.rangeSupported {
 		err := downloadSegmented(ctx, opts, probe.resource, tempPath, checkpointPath, progress)
-		if err != nil {
+		if err != nil && !errors.Is(err, errRangeUnavailable) {
 			return DirectResult{}, err
 		}
-	} else {
+		if errors.Is(err, errRangeUnavailable) {
+			probe.rangeSupported = false
+			progress = newProgressReporter(opts.OnProgress)
+		}
+	}
+	if !probe.rangeSupported {
 		err := downloadSingleStream(ctx, opts, tempPath, checkpointPath, progress)
 		if err != nil {
 			return DirectResult{}, err
@@ -144,6 +154,13 @@ func (Direct) Download(ctx context.Context, opts DirectOptions) (DirectResult, e
 	}
 
 	if err := ctx.Err(); err != nil {
+		return DirectResult{}, err
+	}
+	if err := checkMediaFile(tempPath); err != nil {
+		if errors.Is(err, errNotMedia) {
+			_ = os.Remove(checkpointPath)
+			_ = os.Remove(tempPath)
+		}
 		return DirectResult{}, err
 	}
 
@@ -266,10 +283,6 @@ func downloadSingleStream(
 	tempPath, checkpointPath string,
 	progress *progressReporter,
 ) error {
-	// 不支持 Range 的服务器无法安全续传：必须丢掉旧片段重新下，
-	// 否则会把两次下载的内容拼成一个坏文件。
-	_ = os.Remove(checkpointPath)
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, opts.CDNURL, nil)
 	if err != nil {
 		return err
@@ -283,8 +296,15 @@ func downloadSingleStream(
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	contentRange := resp.Header.Get("Content-Range")
+	totalRange := parseContentRangeTotal(contentRange)
+	fullRange := resp.StatusCode == http.StatusPartialContent && totalRange > 0 &&
+		MatchesDirectRange(contentRange, 0, totalRange, totalRange)
+	if !(resp.StatusCode == http.StatusOK && contentRange == "" || fullRange) {
 		return fmt.Errorf("HTTP %d：%s", resp.StatusCode, resp.Status)
+	}
+	if !mediaResponse(resp) {
+		return errNotMedia
 	}
 
 	f, err := os.Create(tempPath)
@@ -292,8 +312,13 @@ func downloadSingleStream(
 		return err
 	}
 	defer f.Close()
+	// 完整请求确实可用后才丢弃旧分段状态，403 等失败不会清空续传记录。
+	_ = os.Remove(checkpointPath)
 
 	total := resp.ContentLength
+	if fullRange {
+		total = totalRange
+	}
 	if total < 0 {
 		total = 0
 	}
@@ -326,6 +351,9 @@ func downloadSingleStream(
 	if total > 0 && written != total {
 		return fmt.Errorf("下载数据不完整：%d / %d 字节", written, total)
 	}
+	if written == 0 {
+		return errNotMedia
+	}
 	return nil
 }
 
@@ -338,6 +366,8 @@ func downloadSegmented(
 	tempPath, checkpointPath string,
 	progress *progressReporter,
 ) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	state := Checkpoint{Resource: resource, Segments: CreateDirectSegments(resource.Total, opts.Connections)}
 	resume := false
 
@@ -410,6 +440,7 @@ func downloadSegmented(
 		mu.Lock()
 		if firstErr == nil {
 			firstErr = err
+			cancel()
 		}
 		cond.Broadcast()
 		mu.Unlock()
@@ -435,9 +466,6 @@ func downloadSegmented(
 			seg := &state.Segments[idx]
 
 			for attempt := 0; seg.Offset < seg.End; attempt++ {
-				if ctx.Err() != nil || firstErr != nil {
-					return
-				}
 				if !acquire() {
 					return
 				}
@@ -451,7 +479,8 @@ func downloadSegmented(
 					return
 				}
 				// 范围不符是「服务器不可信」，重试没有意义（见 errRangeMismatch）
-				if errors.Is(err, errRangeMismatch) || attempt >= directRetries {
+				if errors.Is(err, errRangeMismatch) || errors.Is(err, errRangeUnavailable) ||
+					errors.Is(err, errNotMedia) || attempt >= directRetries {
 					fail(err)
 					return
 				}
@@ -540,11 +569,19 @@ func fetchSegment(
 		return retryAfter, fmt.Errorf("服务器限流（HTTP %d）", resp.StatusCode)
 	}
 
-	if resp.StatusCode != http.StatusPartialContent {
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusRequestedRangeNotSatisfiable:
+		return 0, errRangeUnavailable
+	case http.StatusPartialContent:
+		// 只有匹配的 206 才能写进某个区间。
+	default:
 		return 0, fmt.Errorf("下载范围不可用（HTTP %d）", resp.StatusCode)
 	}
 	if !MatchesDirectRange(resp.Header.Get("Content-Range"), seg.Offset, seg.End, resource.Total) {
 		return 0, errRangeMismatch
+	}
+	if !mediaResponse(resp) {
+		return 0, errNotMedia
 	}
 
 	buf := make([]byte, 64*1024)
@@ -578,6 +615,39 @@ func fetchSegment(
 
 // ===== 辅助 =====
 
+func mediaResponse(resp *http.Response) bool {
+	return mediaContentType(resp.Header.Get("Content-Type"))
+}
+
+func mediaContentType(header string) bool {
+	typ, _, _ := mime.ParseMediaType(header)
+	// 有的 CDN 只给 application/octet-stream 或 text/plain，不能要求 video/*。
+	return typ != "text/html" && typ != "application/xhtml+xml" && typ != "text/xml" &&
+		typ != "application/xml" && !strings.HasSuffix(typ, "+xml") &&
+		typ != "application/json" && !strings.HasSuffix(typ, "+json") &&
+		!strings.HasPrefix(typ, "image/") &&
+		typ != "application/vnd.apple.mpegurl" && typ != "application/x-mpegurl"
+}
+
+func checkMediaFile(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var prefix [512]byte
+	n, err := io.ReadFull(f, prefix[:])
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return err
+	}
+	// 即使 CDN 把验证页面标成二进制，也不能把它重命名成成功的视频。
+	if n == 0 || !mediaContentType(http.DetectContentType(prefix[:n])) ||
+		strings.HasPrefix(strings.TrimSpace(string(prefix[:n])), "#EXTM3U") {
+		return errNotMedia
+	}
+	return nil
+}
+
 // directHeaders 构造防盗链需要的头。
 func directHeaders(pageURL string) map[string]string {
 	referer := "https://www.douyin.com/"
@@ -585,8 +655,9 @@ func directHeaders(pageURL string) map[string]string {
 		referer = "https://www.kuaishou.com/"
 	}
 	return map[string]string{
-		"User-Agent": directUserAgent,
-		"Referer":    referer,
+		"User-Agent":      directUserAgent,
+		"Referer":         referer,
+		"Accept-Encoding": "identity",
 	}
 }
 

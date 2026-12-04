@@ -455,8 +455,11 @@
       transparent 100%
     );
     background-size: 200% 100%;
-    animation: fillShimmer 3s infinite linear;
     pointer-events: none;
+  }
+  /* 保留渐变与交互时的动效，空闲时不持续重绘背景。 */
+  .effort-track:is(:hover, :focus-visible, [data-dragging]) .fill-shimmer {
+    animation: fillShimmer 3s infinite linear;
   }
   @keyframes fillShimmer {
     0% {
@@ -591,6 +594,8 @@
   :global(.effort-cell) {
     background: var(--level-apex);
     border-radius: 1px;
+  }
+  .effort-track:is(:hover, :focus-visible, [data-dragging]) :global(.effort-cell) {
     animation: effortFlash 2.6s infinite ease-in-out;
   }
   @keyframes effortFlash {

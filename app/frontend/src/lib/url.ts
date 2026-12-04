@@ -51,7 +51,7 @@ export function extractUrl(raw: string): string | null {
   if (!clean) return null
 
   const patterns: RegExp[] = [
-    /https:\/\/v\.douyin\.com\/[a-zA-Z0-9_-]+/i,
+    /https?:\/\/v\.douyin\.com\/[a-zA-Z0-9_-]+\/?(?:\?[^\s\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef`<>]*)?/i,
     /https:\/\/www\.xiaohongshu\.com\/discovery\/item\/[a-zA-Z0-9]+[^\s`]*/i,
     /https:\/\/www\.bilibili\.com\/video\/[a-zA-Z0-9]+[^\s`]*/i,
     /https:\/\/b23\.tv\/[a-zA-Z0-9]+/i,
@@ -76,6 +76,19 @@ export function extractUrl(raw: string): string | null {
     }
   }
   return null
+}
+
+/** 只把真实的抖音作品页或分享页作为浏览器回退入口，不打开直链或伪装域名。 */
+export function isDouyinPageURL(raw: string): boolean {
+  try {
+    const url = new URL(raw)
+    const host = url.hostname
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password &&
+      (host === 'douyin.com' || host.endsWith('.douyin.com') ||
+        host === 'iesdouyin.com' || host.endsWith('.iesdouyin.com'))
+  } catch {
+    return false
+  }
 }
 
 /**

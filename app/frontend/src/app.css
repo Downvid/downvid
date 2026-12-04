@@ -1011,7 +1011,8 @@ select.field {
 }
 
 .view-enter {
-  animation: rise-in var(--dur-slow) var(--ease-out) both;
+  /* 动画结束后恢复普通布局，不让位移动画继续影响整页的合成。 */
+  animation: rise-in var(--dur-slow) var(--ease-out);
 }
 .spin {
   animation: spin 900ms linear infinite;
