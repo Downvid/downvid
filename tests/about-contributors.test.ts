@@ -29,7 +29,7 @@ const CHANGELOG = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')
  * 名单快照。**改名单时这个数组要一起改**——这是刻意的：删掉一位贡献者应当是一次
  * 显式决定（附理由的提交），而不是顺手改模板时被带走。
  */
-const EXPECTED_LOGINS = ['yxxbc', 'cshuangyy', 'hailaij', 'jwfstars', 'zerow', 'linuztx', 'Glaroday']
+const EXPECTED_LOGINS = ['yxxbc', 'cshuangyy', 'hailaij', 'jwfstars', 'zerow', 'linuztx', 'Glaroday', 'Burakceliks']
 
 /**
  * 仓库历史里出现过的**人**的署名 token（显示名或邮箱里的账号部分）。
@@ -57,6 +57,7 @@ const HUMAN_IDENTITY_TOKENS = [
   '37446275+Glaroday',
   'glaroday',
   '37446275+glaroday',
+  'Burakceliks',
 ]
 
 /**
@@ -108,12 +109,12 @@ describe('关于页贡献者名单', () => {
     }
     const lower = authors.toLowerCase()
     for (const login of list) {
-      const known = HUMAN_IDENTITY_TOKENS.some((token) => token.toLowerCase().includes(login.toLowerCase()))
-      expect(known, `@${login} 不在已知署名 token 表里`).toBe(true)
+      const known = HUMAN_IDENTITY_TOKENS.filter((token) => token.toLowerCase().includes(login.toLowerCase()))
+      expect(known, `@${login} 不在已知署名 token 表里`).not.toHaveLength(0)
       // 显示名可能只是昵称（`The Master`），所以只要有 token 命中就算数；
       // 但至少要有一处真的在历史里出现，否则说明这个 token 是编的
       expect(
-        HUMAN_IDENTITY_TOKENS.some((t) => lower.includes(t.toLowerCase())),
+        known.some((t) => lower.includes(t.toLowerCase())),
         `@${login} 的署名 token 在 git 历史里找不到`,
       ).toBe(true)
     }

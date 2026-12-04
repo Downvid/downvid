@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { QQ_GROUP_URL } from '../shared/app'
 
 // 下载入口按系统和架构分组，同一行的每个下载源必须指向同一份资产。
 const SCRIPT = path.resolve(import.meta.dirname, '../scripts/gen-release-notes.mjs')
@@ -94,13 +93,12 @@ describe('gen-release-notes', () => {
     expect(body).not.toContain('linux-arm64-1.9.0.tar.gz')
   })
 
-  it('没有构建时不声称可以下载，保留安装说明和交流群', () => {
+  it('没有构建时不声称可以下载，只保留安装说明', () => {
     const body = render([])
     expect(body.match(/No package in this release\./g)).toHaveLength(3)
     expect(body).not.toContain('/releases/download/')
     expect(body).toContain('Platform Notes')
-    expect(body).toContain(QQ_GROUP_URL)
-    expect(body).toContain('logo=qq')
+    expect(body).not.toMatch(/(?:qm|qun)\.qq\.com|logo=qq|交流群/)
   })
 
   it('非镜像脚本支持的格式只链接 GitHub，不捏造镜像链接', () => {

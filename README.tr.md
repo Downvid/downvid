@@ -17,7 +17,6 @@
   <a href="https://github.com/Downvid/downvid/releases/latest"><img src="https://img.shields.io/github/v/release/Downvid/downvid?style=flat&label=Release&logo=github&logoColor=white&color=0284c7" alt="Son Sürüm" /></a>
   <a href="https://github.com/Downvid/downvid/stargazers"><img src="https://img.shields.io/github/stars/Downvid/downvid?style=flat&label=Stars&logo=github&logoColor=white&color=eab308" alt="GitHub Yıldızları" /></a>
   <a href="https://alternativeto.net/software/downvid/"><img src="https://img.shields.io/badge/AlternativeTo-DownVid-0289d5?style=flat&logo=alternativeto&logoColor=white" alt="AlternativeTo" /></a>
-  <a href="https://qm.qq.com/q/jmCfaELZ04"><img src="https://img.shields.io/badge/QQ%20Group-DownVid-1EBAFC?style=flat&logo=qq&logoColor=white" alt="QQ Grubu" /></a>
   <a href="https://github.com/Downvid/downvid/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/Downvid/downvid/codeql.yml?branch=main&label=CodeQL&logo=github-actions&logoColor=white&color=16a34a" alt="CodeQL" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-7c3aed?style=flat&logo=open-source-initiative&logoColor=white" alt="MIT Lisansı" /></a>
 </p>
@@ -30,8 +29,6 @@
   <a href="https://afdian.com/a/xynrin">Sponsor (Afdian)</a>
   ·
   <a href="https://github.com/Downvid/downvid/issues">Sorun bildir</a>
-  ·
-  <a href="https://qm.qq.com/q/jmCfaELZ04">QQ Grubu</a>
   ·
   <a href="./docs/installation.md">Kurulum rehberi</a>
 </p>
@@ -74,12 +71,6 @@ DownVid işinize yarıyorsa, bakım ve sürekli güncellemeleri desteklemek içi
 
 ---
 
-## Topluluk
-
-DownVid QQ grubuna katılmak için tıklayın: [https://qm.qq.com/q/jmCfaELZ04](https://qm.qq.com/q/jmCfaELZ04)
-
----
-
 > [!IMPORTANT]
 > Bu proje [yt-dlp](https://github.com/yt-dlp/yt-dlp) için bir grafiksel ön yüzdür. Teknik koruma önlemlerini
 > kırmaya veya atlatmaya yönelik hiçbir kod içermez. Lütfen yerel yasalara, platform koşullarına ve
@@ -88,7 +79,6 @@ DownVid QQ grubuna katılmak için tıklayın: [https://qm.qq.com/q/jmCfaELZ04](
 ## İçindekiler
 
 - [Sponsorluk ve iş birliği](#sponsorluk-ve-iş-birliği)
-- [Topluluk](#topluluk)
 - [Hakkında](#hakkında)
 - [Özellikler](#özellikler)
 - [Desteklenen siteler](#desteklenen-siteler)

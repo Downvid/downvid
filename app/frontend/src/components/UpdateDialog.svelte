@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import { changelogHistory, type ChangelogEntry } from '../lib/backend'
   import Icon from './Icon.svelte'
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
   import { parseInline, reflowMarkdown, extractChangelogFromReleaseNotes } from '../lib/markdown'
-  
+
   const percent = $derived(
     app.updateInfo.status === 'downloading' ? Math.round(app.updateInfo.progress * 100) : 0,
   )
@@ -14,17 +16,25 @@
    * 优先从 Release notes 提取「更新内容」段落（剔除脚本文本、表格、下载徽章与 Docker 命令）。
    * 若无法提取，则退回本地 CHANGELOG 里该版本的条目。
    */
+  const releaseLines = $derived(extractChangelogFromReleaseNotes(app.updateInfo.notes?.trim() ?? ''))
+  let changelog = $state.raw<ChangelogEntry[]>([])
+  onMount(() => {
+    if (releaseLines.length > 0) return
+    let active = true
+    void changelogHistory().then((list) => {
+      if (active && Array.isArray(list)) changelog = list
+    })
+    return () => { active = false }
+  })
+
   const notes = $derived.by(() => {
-    let raw: string[] = []
-    const releaseNotes = app.updateInfo.notes?.trim()
-    if (releaseNotes) {
-      raw = extractChangelogFromReleaseNotes(releaseNotes)
-    }
+    let raw = releaseLines
     if (raw.length === 0) {
       const targetVersion = app.updateInfo.version?.replace(/^v/, '')
-      const local =
-        app.changelog.find((e) => e.version === targetVersion) ??
-        app.currentChangelog
+      const currentVersion = app.version.replace(/^v/, '')
+      const local = changelog.find((e) => e.version === targetVersion) ??
+        changelog.find((e) => e.version === currentVersion) ?? changelog[0]
+      raw = []
       if (local) {
         for (const section of local.sections) {
           for (const item of section.items) raw.push(item)

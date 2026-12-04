@@ -330,9 +330,9 @@ func TestBuildAudioFormats(t *testing.T) {
 
 // 字幕：map 迭代顺序随机，输出必须稳定排序
 func TestBuildSubtitlesSorted(t *testing.T) {
-	subs := map[string]any{
-		"zh-Hans": []any{map[string]any{"name": "中文（简体）", "url": "http://s/zh"}},
-		"en":      []any{map[string]any{"name": "English", "url": "http://s/en"}},
+	subs := map[string]rawSubtitle{
+		"zh-Hans": {Name: "中文（简体）", URL: "http://s/zh"},
+		"en":      {Name: "English", URL: "http://s/en"},
 	}
 	got := buildSubtitles(subs)
 	if len(got) != 2 {

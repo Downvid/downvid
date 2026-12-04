@@ -104,14 +104,14 @@ func TestAudioOnlyWithoutMetadataFallsBackToTitle(t *testing.T) {
 func TestAutomaticCaptionsListedSeparately(t *testing.T) {
 	raw := &rawInfo{
 		ID: "5", Title: "t",
-		Subtitles: map[string]any{
-			"en": []any{map[string]any{"name": "English", "url": "https://x/en.vtt"}},
+		Subtitles: map[string]rawSubtitle{
+			"en": {Name: "English", URL: "https://x/en.vtt"},
 			// 直播聊天回放不是字幕，不该出现在列表里
-			"live_chat": []any{map[string]any{"name": "Live chat", "url": "https://x/chat.json"}},
+			"live_chat": {Name: "Live chat", URL: "https://x/chat.json"},
 		},
-		AutomaticCaptions: map[string]any{
-			"ja": []any{map[string]any{"name": "日本語 (自動)", "url": "https://x/ja.vtt"}},
-			"ab": []any{map[string]any{"name": "Abkhazian", "url": "https://x/ab.vtt"}},
+		AutomaticCaptions: map[string]rawSubtitle{
+			"ja": {Name: "日本語 (自動)", URL: "https://x/ja.vtt"},
+			"ab": {Name: "Abkhazian", URL: "https://x/ab.vtt"},
 		},
 	}
 	p := NewParser()

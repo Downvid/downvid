@@ -70,8 +70,6 @@ import {
   onUpdateProgress,
   requestUpdateDownload,
   requestUpdateInstall,
-  changelogHistory as backendChangelogHistory,
-  type ChangelogEntry,
   type MigrationHint,
   startDownload,
   stripMarker,
@@ -115,9 +113,6 @@ import { snapshotForRun } from './snapshot'
 import { dayGroup, formatBytes as formatBytesUtil } from './format'
 
 export type ParseState = 'idle' | 'parsing' | 'done' | 'error'
-
-/** 进度节流：后端每 200ms 推一次，前端再合并一次渲染 */
-const TICK_MS = 200
 
 /**
  * 后端依赖结果 → 界面模型。
@@ -317,18 +312,8 @@ class AppStore {
    */
   platform = $state('')
 
-  /**
-   * 更新日志（来自本地内嵌的 CHANGELOG，离线可用）。
-   *
-   * 早先「关于」页的版本列表是**硬编码**的 3 条（v1.5.0 / v1.4.0 / v1.3.4），
-   * 内容还是 `t('about.release140Note1')` 这类占位词条——用户点了「查看更新内容」
-   * 看到的三句话与真实发布毫无关系。现在读真实的 CHANGELOG。
-   */
-  changelog = $state<ChangelogEntry[]>([])
-
   private started = false
   private toastSeq = 0
-  private ticker: number | null = null
   private cleanups: Array<() => void> = []
 
   // ============================================================
@@ -356,8 +341,6 @@ class AppStore {
     this.version = v || APP_VERSION
     this.buildDate = bd || BUILD_DATE
     this.platform = await backendPlatform()
-    void this.loadChangelog()
-    void this.loadSponsors()
 
     // 默认下载目录：后端返回空时（浏览器预览）留空
     if (!this.settings.downloadDir) {
@@ -417,10 +400,6 @@ class AppStore {
   }
 
   destroy(): void {
-    if (this.ticker !== null) {
-      clearInterval(this.ticker)
-      this.ticker = null
-    }
     for (const off of this.cleanups) {
       try {
         off()
@@ -864,7 +843,6 @@ class AppStore {
     }
 
     this.patchTask(task.id, { status: 'downloading', startedAt: Date.now(), statusMessage: undefined })
-    this.ensureTicker()
   }
 
   private patchTask(id: string, patch: Partial<TaskItem>): void {
@@ -956,27 +934,6 @@ class AppStore {
     })
   }
 
-  /**
-   * 本地并发闸门。
-   *
-   * 见文件头「硬规则 1」——**主进程才是唯一权威**，这里只是避免一次发太多请求。
-   * 后端如果拒绝（返回 `已有下载任务正在进行`），任务会落到 error 状态。
-   *
-   * 旧版这里还有 `pump()` 从 queued 队列自动补位。现在不需要了：
-   * 每个任务在 `addDownload` 时就已发出，后端自己排队。
-   */
-  private ensureTicker(): void {
-    if (this.ticker !== null) return
-    this.ticker = window.setInterval(() => {
-      const active = this.tasks.some((x) => x.status === 'downloading' || x.status === 'merging')
-      if (!active && this.ticker !== null) {
-        clearInterval(this.ticker)
-        this.ticker = null
-      }
-    }, TICK_MS)
-  }
-
-  /** 暂停（终止整棵进程树，后端等待落盘后才返回） */
   /**
    * 危险操作的确认弹窗状态。
    *
@@ -1485,29 +1442,6 @@ class AppStore {
   /** 依赖诊断（「诊断」按钮用） */
   async depDiagnostics(): Promise<Record<string, unknown> | null> {
     return depsSummary()
-  }
-
-  // ============================================================
-  // 更新日志
-  // ============================================================
-
-  /** 读更新日志。失败不弹错：它只是展示内容，缺了不该拦住用户干活。 */
-  async loadChangelog(): Promise<void> {
-    const list = await backendChangelogHistory()
-    // `list` 可能是 null（后端出错时 Go 返回 nil 切片，JSON 成了 `null`）。
-    // 必须**用 Array.isArray 判断**而不是 `if (list)`：
-    //   - `if (list)` 对 null 是 falsy，看起来没问题
-    //   - 但如果有人把判断写成 `if (list !== undefined)`（很自然的写法），
-    //     null 就会被赋进 changelog，随后 `app.changelog.map(...)` 直接抛
-    //     `Cannot read properties of null (reading 'length')`，整个关于页白屏。
-    // 真机上就是这么崩的：页面点开后一片空白，控制台才有一行 TypeError。
-    this.changelog = Array.isArray(list) ? list : []
-  }
-
-  /** 当前运行版本对应的更新日志（找不到时退回最新一条已发布版本） */
-  get currentChangelog(): ChangelogEntry | null {
-    const exact = this.changelog.find((e) => e.version === this.version.replace(/^v/, ''))
-    return exact ?? this.changelog[0] ?? null
   }
 
   // ============================================================

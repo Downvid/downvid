@@ -62,6 +62,21 @@ refactor(download): 拆分直链与 yt-dlp 两条路径
 
 **破坏性变更**：在 type 后加 `!`，并在正文用 `BREAKING CHANGE:` 说明影响与迁移方式。这类改动同时要求 `MAJOR` 版本号（见 [发布流程](./release.md#版本语义)）。
 
+### 协作提交署名
+
+每次协作提交（含发版提交）都在中文正文之后追加以下固定页脚。
+生成署名与 Git trailers 之间保留空行，四条 `Co-Authored-By` 连续写在末尾。
+维护者使用公开的 GitHub noreply 地址，不使用个人邮箱。
+
+```text
+🤖 Generated with [Zeroth](https://zeroth.yxxbc.bid)
+
+Co-Authored-By: Black Cat <203426472+yxxbc@users.noreply.github.com>
+Co-Authored-By: Codex <codex@openai.com>
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Co-Authored-By: Zeroth <275372757+zerothbot@users.noreply.github.com>
+```
+
 ## 3. PR 流程
 
 1. **开 PR 前先自查**

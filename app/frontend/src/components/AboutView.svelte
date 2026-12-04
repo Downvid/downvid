@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import Icon from './Icon.svelte'
   import GitHubIcon from './GitHubIcon.svelte'
-  import QQIcon from './QQIcon.svelte'
   import logo from '../assets/logo.png'
   import donate from '../assets/donate.jpg'
   import goIcon from '../assets/tech/go.svg'
@@ -12,9 +12,9 @@
   import { parseInline, splitSummary } from '../lib/markdown'
   import { t } from '../lib/i18n.svelte'
   import { APP_VERSION, BUILD_DATE, REPO_URL, WEBSITE_URL } from '../lib/constants'
-  import { openExternal } from '../lib/backend'
+  import { changelogHistory, openExternal, type ChangelogEntry } from '../lib/backend'
   // 邮箱与 mailto 拼装沿用应用现有的唯一来源，避免在演示里复制一份
-  import { AFDIAN_URL, CONTACT_EMAIL, QQ_GROUP_URL, contactMailto } from '../../../../shared/app'
+  import { AFDIAN_URL, CONTACT_EMAIL, contactMailto } from '../../../../shared/app'
 
   const ISSUES_URL = REPO_URL + '/issues/new'
   const LICENSE_URL = REPO_URL + '/blob/main/LICENSE'
@@ -43,10 +43,11 @@
     { login: 'zerow', role: 'CONTRIBUTOR' },
     { login: 'linuztx', role: 'CONTRIBUTOR' },
     { login: 'Glaroday', role: 'CONTRIBUTOR' },
+    { login: 'Burakceliks', role: 'CONTRIBUTOR' },
   ] as const
 
   /**
-   * 赞助商名单来自**在线**的 `sponsors.json`（启动与每次打开关于页时拉取）。
+   * 赞助商名单来自**在线**的 `sponsors.json`（每次打开关于页时拉取）。
    *
    * 为空时整块不渲染：没赞助时不该摆一个空壳。加人只需要改仓库根部的
    * JSON，不用发版（镜像链与校验见 `lib/sponsors.ts`）。
@@ -62,74 +63,41 @@
     { name: 'yt-dlp', icon: '', material: 'download' },
   ]
 
-  /**
-   * 版本列表来自**真实 CHANGELOG**（后端内嵌，离线可用）。
-   *
-   * 早先这里是硬编码的三条，notes 还是 `t('about.release140Note1')` 这类占位词条。
-   * 「关于」页的「更新内容」因此与真实发布毫无关系——而这恰恰是用户
-   * 想确认「我这版修了什么」时唯一的入口。
-   */
-  /**
-   * 永远按数组读。
-   *
-   * store 里的 `changelog` 类型是数组，但**运行时**可能是 null（后端出错时
-   * Go 返回 nil 切片 → JSON `null`）。类型检查管不到这条路径，而后果是整个
-   * 关于页白屏（`Cannot read properties of null (reading 'length')`）。
-   *
-   * 这一层是给「将来又有人在别处给它赋了 null」兜底——界面正确性不该
-   * 依赖上游每个赋值点都记得判空。
-   */
-  const changelogList = $derived(Array.isArray(app.changelog) ? app.changelog : [])
+  // 按需读取内嵌日志，不在启动时跨桥接传输整份历史。离开页面后不再持有数据。
+  let changelogList = $state.raw<ChangelogEntry[]>([])
+  onMount(() => {
+    let active = true
+    void changelogHistory().then((list) => {
+      if (active && Array.isArray(list)) changelogList = list
+    })
+    return () => { active = false }
+  })
+
+  // 视口外和后台窗口不需要绘制滚动，且恢复可见时从原位置继续。
+  function pauseOffscreen(node: HTMLElement) {
+    let inView = false
+    const sync = () => { node.classList.toggle('marquee-visible', inView && !document.hidden) }
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting
+      sync()
+    })
+    observer.observe(node)
+    document.addEventListener('visibilitychange', sync)
+    return {
+      destroy() {
+        observer.disconnect()
+        document.removeEventListener('visibilitychange', sync)
+      },
+    }
+  }
 
   const releases = $derived(
     changelogList.map((entry) => ({
       version: `v${entry.version}`,
       date: entry.date,
-      // 每条小标题下的条目拍平成一行，并解析行内 Markdown。
-      //
-      // 两步都不能省：
-      //   1. `reflowMarkdown` —— CHANGELOG 按 80 列硬换行，直接渲染会在句中
-      //      断开、中文之间多出空格（真机上就是这样）
-      //   2. `parseInline` —— 不解析的话 `**粗体**` 的星号会原样显示
-      // `sections` / `items` 同样可能是 null（Go 的 omitempty + nil 切片）
-      notes: (entry.sections ?? [])
-        .filter((section) => (section.items ?? []).length > 0)
-        .flatMap((section) =>
-          (section.items ?? []).map((item) => {
-            // 拆成「标题 + 展开说明」：CHANGELOG 每条都是
-            // `**一句话标题**：8~10 行展开说明`，全铺开会把页面拉得很长
-            // （真机上一屏只放得下 3 条）。
-            const { summary, detail } = splitSummary(item)
-            return {
-              section: section.title,
-              summary: parseInline(summary),
-              detail: detail ? parseInline(detail) : null,
-            }
-          }),
-        ),
+      sections: entry.sections,
     })),
   )
-
-  /**
-   * 组件自己保证有数据。
-   *
-   * store 的 `init()` 会在启动时拉一次 changelog，但那是**异步**的，
-   * 而且 init 可能在关于页之外的地方失败。这里在挂载时兜一次：
-   * store 里已有就不重复请求。
-   *
-   * 为什么不能只靠 init：真机上曾出现「关于页打开了但更新日志一条都没有」，
-   * 而 store 里的数据是否到位取决于一次早于组件挂载的异步调用——
-   * 这种「谁先谁后」的依赖非常脆，不该让界面正确性建立在时序上。
-   */
-  let askedChangelog = false
-  $effect(() => {
-    // `askedChangelog` 是**必须的**：没有它，下面这行会自我循环——
-    // effect 读 `changelog.length`，`loadChangelog()` 改它，于是 effect 再跑，
-    // 而只要后端返回空（浏览器预览 / 后端异常），条件永远成立 → 无限请求。
-    if (askedChangelog || changelogList.length > 0) return
-    askedChangelog = true
-    void app.loadChangelog()
-  })
 
   /**
    * 用户选中的版本。
@@ -209,7 +177,19 @@
     showAllNotes = false
   })
 
-  const allNotes = $derived(selectedRelease ? selectedRelease.notes : [])
+  // 只解析选中版本的 Markdown；下拉列表不需要为历史摘要分配 token。
+  const allNotes = $derived(
+    (selectedRelease?.sections ?? []).flatMap((section) =>
+      (section.items ?? []).map((item) => {
+        const { summary, detail } = splitSummary(item)
+        return {
+          section: section.title,
+          summary: parseInline(summary),
+          detail: detail ? parseInline(detail) : null,
+        }
+      }),
+    ),
+  )
   const visibleNotes = $derived(
     showAllNotes ? allNotes : allNotes.slice(0, MAX_LISTED),
   )
@@ -282,15 +262,6 @@
           {app.buildDate || BUILD_DATE}
         </span>
         <div class="identity-actions">
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm qq-btn"
-            title={t('about.qqGroupHint')}
-            onclick={() => openExternal(QQ_GROUP_URL)}
-          >
-            <QQIcon size={15} />
-            <span>{t('about.qqGroup')}</span>
-          </button>
           <button
             type="button"
             class="btn btn-sm update-btn"
@@ -436,7 +407,7 @@
       <span class="section-label">{t('about.contributors')}</span>
       <span class="section-rule"></span>
     </div>
-    <div class="marquee-wrapper">
+    <div class="marquee-wrapper" use:pauseOffscreen>
       <div class="marquee-track">
         <div class="marquee-group">
           {#each CONTRIBUTORS as person (person.login)}
@@ -718,9 +689,6 @@
     flex-wrap: wrap;
     flex: none;
   }
-  .qq-btn {
-    flex: none;
-  }
   .identity-build {
     display: flex;
     align-items: baseline;
@@ -942,10 +910,10 @@
   .marquee-track {
     display: flex;
     width: max-content;
-    animation: marquee-scroll 24s linear infinite;
+    animation: marquee-scroll 24s linear infinite paused;
   }
-  .marquee-track:hover {
-    animation-play-state: paused;
+  .marquee-wrapper:global(.marquee-visible) .marquee-track:not(:hover):not(:focus-within) {
+    animation-play-state: running;
   }
   .marquee-group {
     display: flex;

@@ -143,22 +143,22 @@ func NewParser() *Parser {
 // --- yt-dlp 的 info JSON 形状（只取用到的字段）---
 
 type rawInfo struct {
-	ID          string         `json:"id"`
-	Title       string         `json:"title"`
-	Description string         `json:"description"`
-	Thumbnail   string         `json:"thumbnail"`
-	Duration    float64        `json:"duration"`
-	Uploader    string         `json:"uploader"`
-	WebpageURL  string         `json:"webpage_url"`
-	Ext         string         `json:"ext"`
-	Formats     []rawFormat    `json:"formats"`
-	Subtitles   map[string]any `json:"subtitles"`
+	ID          string                 `json:"id"`
+	Title       string                 `json:"title"`
+	Description string                 `json:"description"`
+	Thumbnail   string                 `json:"thumbnail"`
+	Duration    float64                `json:"duration"`
+	Uploader    string                 `json:"uploader"`
+	WebpageURL  string                 `json:"webpage_url"`
+	Ext         string                 `json:"ext"`
+	Formats     []rawFormat            `json:"formats"`
+	Subtitles   map[string]rawSubtitle `json:"subtitles"`
 	// AutomaticCaptions 是**自动生成**的字幕。
 	//
 	// 与 subtitles 分开：自动字幕是机器转录，可能不准，且几乎每个 YouTube 视频
 	// 都有几十种语言。只有用户主动要「自动字幕」时才列出，否则格式选择器会被
 	// 一百多条机器翻译淹没，把真正人工校对过的字幕挤到看不见。
-	AutomaticCaptions map[string]any `json:"automatic_captions"`
+	AutomaticCaptions map[string]rawSubtitle `json:"automatic_captions"`
 	// 音乐元数据。纯音频站点（SoundCloud / Bandcamp / 各大音乐平台）靠这几项
 	// 判断「这是歌曲而不是视频」。
 	Track       string `json:"track"`
@@ -601,8 +601,29 @@ func buildAudioFormats(formats []rawFormat) []AudioFormat {
 	return out
 }
 
+// rawSubtitle 只解码界面使用的第一个字幕格式。
+type rawSubtitle struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+func (s *rawSubtitle) UnmarshalJSON(data []byte) error {
+	// 外层解码器已验证 JSON；忽略字段类型错误，保留仍可用的字段。
+	// 只读数组中的第一个值；后续格式已由外层验证，无须再次扫描。
+	type fields rawSubtitle
+	var first fields
+	switch data[0] {
+	case '[':
+		_ = json.NewDecoder(bytes.NewReader(data[1:])).Decode(&first)
+	case '{':
+		_ = json.Unmarshal(data, &first)
+	}
+	*s = rawSubtitle(first)
+	return nil
+}
+
 // buildSubtitles 把 yt-dlp 的 subtitles 对象转成列表。
-func buildSubtitles(subs map[string]any) []Subtitle {
+func buildSubtitles(subs map[string]rawSubtitle) []Subtitle {
 	if len(subs) == 0 {
 		return nil
 	}
@@ -625,28 +646,11 @@ func buildSubtitles(subs map[string]any) []Subtitle {
 		if lang == "live_chat" {
 			continue
 		}
-		name, url := lang, ""
-		switch v := subs[lang].(type) {
-		case []any:
-			if len(v) > 0 {
-				if m, ok := v[0].(map[string]any); ok {
-					if n, ok := m["name"].(string); ok && n != "" {
-						name = n
-					}
-					if u, ok := m["url"].(string); ok {
-						url = u
-					}
-				}
-			}
-		case map[string]any:
-			if n, ok := v["name"].(string); ok && n != "" {
-				name = n
-			}
-			if u, ok := v["url"].(string); ok {
-				url = u
-			}
+		sub := subs[lang]
+		if sub.Name == "" {
+			sub.Name = lang
 		}
-		out = append(out, Subtitle{Language: lang, Name: name, URL: url})
+		out = append(out, Subtitle{Language: lang, Name: sub.Name, URL: sub.URL})
 	}
 	return out
 }

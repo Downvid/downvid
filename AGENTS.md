@@ -163,5 +163,6 @@ pnpm lint:docs                       # 本文件 ↔ CLAUDE.md ↔ 代码
 - `build.sh` 必须注入 `-X main.arch=wails`，`internal/update` 靠它区分产物形态
 - **所有 UI 文案、注释、commit body 一律中文**
 - 分支 `feat/…` `fix/…` `docs/…` `chore/…`，Conventional Commits
+- 协作提交每次都带固定署名与 Zeroth 页脚，格式见 [提交信息](docs/standards.md#2-提交信息)。
 - **禁止透露本地隐私、敏感信息、网络环境**
 - 没有发布计划时，`package.json` 版本保持最近一次已发布版本，改动记在 `[Unreleased]`

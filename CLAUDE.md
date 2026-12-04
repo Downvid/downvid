@@ -180,6 +180,8 @@ See [`docs/dev/cross-platform.md`](docs/dev/cross-platform.md).
 - `build.sh` must inject `-X main.arch=wails`; `internal/update` relies on it
 - **All UI copy, comments and commit bodies are in Chinese**
 - Branches `feat/…` `fix/…` `docs/…` `chore/…`, Conventional Commits
+- Include the fixed credits and Zeroth footer in each collaborative commit; see
+  [commit messages](docs/standards.md#2-提交信息).
 - **Never reveal local privacy, sensitive information or network environment**
 - With no release planned, keep `package.json` at the last released version and record
   changes under `[Unreleased]`

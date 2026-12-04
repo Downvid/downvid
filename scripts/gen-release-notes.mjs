@@ -32,11 +32,6 @@ if (!artifactsDir || !version || sources.some((source) => !['github', 'gitee', '
 
 const tag = `v${version}`
 
-const ROOT = path.resolve(import.meta.dirname, '..')
-const SHARED_APP = fs.readFileSync(path.join(ROOT, 'shared/app.ts'), 'utf8')
-const QQ_GROUP_URL = SHARED_APP.match(/export const QQ_GROUP_URL = '([^']+)'/)?.[1] ?? ''
-if (!QQ_GROUP_URL) throw new Error('shared/app.ts 缺少 QQ_GROUP_URL')
-
 /** 递归列出所有文件 */
 function listFiles(root) {
   if (!fs.existsSync(root)) return []
@@ -224,15 +219,6 @@ function renderPlatform(platform) {
 
 const downloads = PLATFORM_ORDER.map(renderPlatform).join('\n\n')
 
-// ===== 交流群 =====
-const qqBadge = badge({
-  label: 'QQ',
-  message: 'DownVid 交流群',
-  color: '1EBAFC',
-  url: QQ_GROUP_URL,
-  logo: 'qq',
-})
-
 // ===== 平台说明 =====
 
 const notesTable = `| 🇨🇳 中文说明 | 🇺🇸 English Notes |
@@ -290,14 +276,6 @@ ${downloads}
 ### ⚠️ 各平台说明 / Platform Notes
 
 ${notesTable}
-
----
-
-### 💬 交流群 / Community
-
-${qqBadge}
-
-<sub><a href="${QQ_GROUP_URL}">点击链接加入群聊【Downvid交流群】</a> / <a href="${QQ_GROUP_URL}">Click to join the DownVid QQ group</a></sub>
 
 ---
 
