@@ -1028,10 +1028,11 @@ func (a *App) Parse(url string, proxy string) (*parse.VideoInfo, error) {
 			CookiesFile: directAPICookies,
 			// 原始 info JSON 落在数据目录下而不是 /tmp：
 			// 桌面端可能长期运行，/tmp 会被系统清理，而下载时要读它
-			CacheDir:  filepath.Join(a.dataDir, "parse-cache"),
-			Timeout:   90 * time.Second,
-			RawStderr: &rawStderr,
-			JSRuntime: a.parseJSRuntime,
+			CacheDir:      filepath.Join(a.dataDir, "parse-cache"),
+			Timeout:       90 * time.Second,
+			DouyinBrowser: true,
+			RawStderr:     &rawStderr,
+			JSRuntime:     a.parseJSRuntime,
 		})
 		if err == nil {
 			att.Cleanup()

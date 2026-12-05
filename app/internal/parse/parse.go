@@ -98,6 +98,8 @@ type ParseOptions struct {
 	CacheDir string
 	// Timeout 是单次解析的总时限
 	Timeout time.Duration
+	// DouyinBrowser 允许在抖音详情接口被拦截时，读取临时浏览器中的公开播放器。
+	DouyinBrowser bool
 	// RawStderr 可选：接收最后一次 yt-dlp 执行失败时的原始 stderr 输出（供调用方判断 Cookie 错误以触发降级）
 	RawStderr *string
 	// JSRuntime 只在**解析 YouTube** 时调用，返回 nil 表示没有可用的 Node.js / Deno。
@@ -237,10 +239,19 @@ func (p *Parser) Parse(opts ParseOptions) (*VideoInfo, error) {
 	//
 	// 所以这里把解析器的错误原样上报：至少指向真实原因。
 	if IsDouyin(opts.URL) {
-		info, err := ParseDouyinAPI(opts.URL, opts.CookiesFile, opts.Proxy)
+		started := time.Now()
+		info, err := parseDouyinAPI(newHTTPClient(opts.Proxy, min(opts.Timeout, 15*time.Second)), opts.URL, opts.CookiesFile)
 		if err == nil && info != nil {
 			// CDN 签名会过期；用户重新解析是为了换一条地址，不能再交回旧缓存。
 			return info, nil
+		}
+		if id := douyinBrowserFallbackID(err); opts.DouyinBrowser && id != "" {
+			opts.Timeout -= time.Since(started)
+			if opts.Timeout > 0 {
+				if info := parseDouyinBrowser(opts, id); info != nil {
+					return info, nil
+				}
+			}
 		}
 		// 保留已经分类的 HTTP / 短链错误，避免把网络或作品下架都误报成平台验证。
 		var diagnosed wrappedError

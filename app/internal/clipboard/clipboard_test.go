@@ -2,11 +2,30 @@ package clipboard
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestPbPasteForcesUTF8Locale(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("只适用于 macOS 的 pbpaste")
+	}
+	dir := t.TempDir()
+	const want = "复制打开抖音 🎬"
+	script := "#!/bin/sh\n[ \"$LC_ALL\" = en_US.UTF-8 ] || exit 1\nprintf '%s' '" + want + "'\n"
+	if err := os.WriteFile(filepath.Join(dir, "pbpaste"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("LC_ALL", "C")
+	if got, err := Read(); err != nil || got != want {
+		t.Fatalf("没有以 UTF-8 读取剪贴板：%q, %v", got, err)
+	}
+}
 
 // 这组用例只在「能真的读到剪贴板」的机器上有意义。
 // 无头 CI（Linux runner）上通常没有剪贴板，所以按平台跳过而不是失败。

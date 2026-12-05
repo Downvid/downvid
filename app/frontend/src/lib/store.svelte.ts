@@ -462,8 +462,6 @@ class AppStore {
 
   setTab(tab: Tab): void {
     this.tab = tab
-    // 每次打开「关于」页都重拉一次赞助商名单：名单改在仓库里就能生效，不用等发版
-    if (tab === 'about') void this.loadSponsors()
   }
 
   // ============================================================
@@ -525,10 +523,11 @@ class AppStore {
       this.applyDefaults(outcome.video)
 
       // B 站封面有防盗链，得由主进程代抓（带 Referer）
-      if (outcome.video.thumbnail) {
+      const parsed = this.video
+      if (/^https?:\/\//i.test(parsed.thumbnail)) {
         const referer = outcome.video.host ? `https://${outcome.video.host}/` : ''
-        const dataUrl = await fetchImage(outcome.video.thumbnail, referer)
-        if (dataUrl && this.video) this.video = { ...this.video, thumbnail: dataUrl }
+        const dataUrl = await fetchImage(parsed.thumbnail, referer)
+        if (dataUrl && this.video === parsed) this.video = { ...parsed, thumbnail: dataUrl }
       }
     } finally {
       clearInterval(timer)

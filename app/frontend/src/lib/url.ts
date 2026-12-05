@@ -46,19 +46,18 @@ export function platformName(id: PlatformId): string {
  * 后端拿到一个不存在的地址，而错误只说「解析失败」。
  */
 export function extractUrl(raw: string): string | null {
-  // 去掉 GBK 乱码残留（Windows 客户端复制时常见）
-  const clean = raw.replace(/锟斤拷|锟|斤|拷/g, '').trim()
+  const clean = raw.trim()
   if (!clean) return null
 
   const patterns: RegExp[] = [
-    /https?:\/\/v\.douyin\.com\/[a-zA-Z0-9_-]+\/?(?:\?[^\s\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef`<>]*)?/i,
+    /https?:\/\/v\.douyin\.com\/[a-zA-Z0-9_-]+\/?(?:\?[^\s\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef\ufffd`<>]*)?/i,
     /https:\/\/www\.xiaohongshu\.com\/discovery\/item\/[a-zA-Z0-9]+[^\s`]*/i,
     /https:\/\/www\.bilibili\.com\/video\/[a-zA-Z0-9]+[^\s`]*/i,
     /https:\/\/b23\.tv\/[a-zA-Z0-9]+/i,
     /https:\/\/(www\.)?(youtube\.com\/watch\?v=[a-zA-Z0-9_-]+|youtu\.be\/[a-zA-Z0-9_-]+)/i,
     /https:\/\/(www\.)?instagram\.com\/[^\s]+/i,
     // 兜底：排除中文与中日韩标点区
-    /https?:\/\/[^\s\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef`]+/i,
+    /https?:\/\/[^\s\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef\ufffd`]+/i,
   ]
 
   for (const p of patterns) {
@@ -76,6 +75,11 @@ export function extractUrl(raw: string): string | null {
     }
   }
   return null
+}
+
+/** 把分享文案压成单个链接；没有链接时保留原文，让用户自己编辑。 */
+export function clipboardURLInput(text: string): string {
+  return extractUrl(text) ?? text.trim()
 }
 
 /** 只把真实的抖音作品页或分享页作为浏览器回退入口，不打开直链或伪装域名。 */

@@ -105,12 +105,7 @@
 
   {#if app.parseState === 'idle'}
     <section class="home">
-      <h1 class="sr-only">{t('hero.eyebrow')}</h1>
-
-      <header class="home-head">
-        <span class="eyebrow">{t('hero.eyebrow')}</span>
-
-      </header>
+      <h1 class="sr-only">{t('nav.download')}</h1>
 
       <div class="capture-block">
         <CaptureBar />
@@ -335,14 +330,6 @@
     gap: clamp(8px, 1.4vh, 14px);
     padding-top: 0;
   }
-  .home-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-    min-height: 18px;
-  }
-
   .capture-block {
     display: flex;
     flex-direction: column;

@@ -1,19 +1,13 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { tick } from 'svelte'
   import Icon from './Icon.svelte'
   import GitHubIcon from './GitHubIcon.svelte'
   import logo from '../assets/logo.png'
   import donate from '../assets/donate.jpg'
-  import goIcon from '../assets/tech/go.svg'
-  import wailsIcon from '../assets/tech/wails.svg'
-  import svelteIcon from '../assets/tech/svelte.svg'
-  import typescriptIcon from '../assets/tech/typescript.svg'
   import { app } from '../lib/store.svelte'
-  import { parseInline, splitSummary } from '../lib/markdown'
   import { t } from '../lib/i18n.svelte'
   import { APP_VERSION, BUILD_DATE, REPO_URL, WEBSITE_URL } from '../lib/constants'
-  import { changelogHistory, openExternal, type ChangelogEntry } from '../lib/backend'
-  // 邮箱与 mailto 拼装沿用应用现有的唯一来源，避免在演示里复制一份
+  import { openExternal } from '../lib/backend'
   import { AFDIAN_URL, CONTACT_EMAIL, contactMailto } from '../../../../shared/app'
 
   const ISSUES_URL = REPO_URL + '/issues/new'
@@ -22,10 +16,8 @@
 
   const sponsorMailto = $derived(contactMailto({ subject: t('about.mailSubjectSponsor') }))
   const businessMailto = $derived(contactMailto({ subject: t('about.mailSubjectBusiness') }))
-
   const checking = $derived(app.updateInfo.status === 'checking')
   const available = $derived(app.updateInfo.status === 'available')
-
   const updateLabel = $derived(
     checking
       ? t('settings.checking')
@@ -46,473 +38,158 @@
     { login: 'Burakceliks', role: 'CONTRIBUTOR' },
   ] as const
 
-  /**
-   * 赞助商名单来自**在线**的 `sponsors.json`（每次打开关于页时拉取）。
-   *
-   * 为空时整块不渲染：没赞助时不该摆一个空壳。加人只需要改仓库根部的
-   * JSON，不用发版（镜像链与校验见 `lib/sponsors.ts`）。
-   */
-  const sponsors = $derived(app.sponsors)
-
-  /** 语言 / 框架用官方品牌图标，yt-dlp 不是语言，用下载图标区分。 */
-  const techStack: ReadonlyArray<{ name: string; icon?: string; material?: string }> = [
-    { name: 'Go', icon: goIcon },
-    { name: 'Wails', icon: wailsIcon },
-    { name: 'Svelte 5', icon: svelteIcon },
-    { name: 'TypeScript', icon: typescriptIcon },
-    { name: 'yt-dlp', icon: '', material: 'download' },
-  ]
-
-  // 按需读取内嵌日志，不在启动时跨桥接传输整份历史。离开页面后不再持有数据。
-  let changelogList = $state.raw<ChangelogEntry[]>([])
-  onMount(() => {
-    let active = true
-    void changelogHistory().then((list) => {
-      if (active && Array.isArray(list)) changelogList = list
-    })
-    return () => { active = false }
-  })
-
-  // 视口外和后台窗口不需要绘制滚动，且恢复可见时从原位置继续。
-  function pauseOffscreen(node: HTMLElement) {
-    let inView = false
-    const sync = () => { node.classList.toggle('marquee-visible', inView && !document.hidden) }
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting
-      sync()
-    })
-    observer.observe(node)
-    document.addEventListener('visibilitychange', sync)
-    return {
-      destroy() {
-        observer.disconnect()
-        document.removeEventListener('visibilitychange', sync)
-      },
-    }
-  }
-
-  const releases = $derived(
-    changelogList.map((entry) => ({
-      version: `v${entry.version}`,
-      date: entry.date,
-      sections: entry.sections,
-    })),
-  )
-
-  /**
-   * 用户选中的版本。
-   *
-   * ## 这个 `$effect` 曾经让下拉框**完全不能换版本**
-   *
-   * 上一版写的是「每次 `selectedVersion` 变化就把它强制改回当前运行版本」，
-   * 于是用户在 `<select>` 里选历史版本时：
-   *
-   *   1. `onchange` 把 `selectedVersion` 设成目标版本
-   *   2. `$effect` 看到它 ≠ 当前版本，立刻改回去
-   *   3. 下拉框弹回当前版本，下方内容也跟着回去
-   *
-   * 表现就是「选了没反应」。这类 bug 很难从代码上看出来（effect 的意图
-   * 本身是合理的），必须真的点一下才发现。
-   *
-   * 正确做法：**只在还没有选中值时对齐一次**（`synced` 守卫），
-   * 之后完全由用户控制。
-   */
-  let selectedVersion = $state('')
-  let syncedVersion = false
-  $effect(() => {
-    if (syncedVersion || releases.length === 0) return
-    syncedVersion = true
-    // 当前运行版本不在列表里（开发构建的 0.0.0-dev）时退回第一条，
-    // 否则 `<select value=...>` 会渲染成空白（浏览器行为）
-    const wanted = `v${app.version.replace(/^v/, '')}`
-    selectedVersion = releases.some((r) => r.version === wanted) ? wanted : releases[0].version
-  })
-
-  const selectedRelease = $derived(
-    releases.find((release) => release.version === selectedVersion) ?? releases[0] ?? null,
-  )
-
-  /**
-   * 折叠状态：默认只显示前 N 条。
-   *
-   * ## 为什么需要折叠
-   *
-   * 一个版本的 CHANGELOG 动辄 15~20 条（1.4.0 是 20 条），全部铺开会把
-   * 整个「关于」页拉得很长——用户要滑很久才能看到下面的链接区，而
-   * 「看这一版改了什么」通常只需要前几条。
-   *
-   * 切换版本时**重置折叠状态**：否则在第 1.4.0 展开了、切到 1.3.4
-   * 仍然处于展开态，用户会以为那一版也很长。
-   */
-  /**
-   * 哪几条被展开（按条目下标）。
-   *
-   * 用「逐条展开」而不是「全部展开」：用户通常只关心其中一两条，
-   * 一次全展开等于没解决「太长」。默认全部收起，只看得到标题。
-   */
-  let openNotes = $state<Record<number, boolean>>({})
-  // 版本一变就全部收起（`selectedVersion` 是唯一入口）
-  $effect(() => {
-    void selectedVersion
-    openNotes = {}
-  })
-
-  function toggleNote(index: number): void {
-    openNotes = { ...openNotes, [index]: !openNotes[index] }
-  }
-
-  /**
-   * 一屏最多列几条。
-   *
-   * 两条措施缺一不可：
-   *   1. **每条只显示标题**（8~10 行的展开说明折起来）
-   *   2. **列表本身限长**（标题再短，20 条仍然占满两屏）
-   *
-   * 真机上只做第 1 条时，卡片仍有 824px —— 一屏放不下。
-   */
-  const MAX_LISTED = 4
-  let showAllNotes = $state(false)
-  $effect(() => {
-    void selectedVersion
-    showAllNotes = false
-  })
-
-  // 只解析选中版本的 Markdown；下拉列表不需要为历史摘要分配 token。
-  const allNotes = $derived(
-    (selectedRelease?.sections ?? []).flatMap((section) =>
-      (section.items ?? []).map((item) => {
-        const { summary, detail } = splitSummary(item)
-        return {
-          section: section.title,
-          summary: parseInline(summary),
-          detail: detail ? parseInline(detail) : null,
-        }
-      }),
-    ),
-  )
-  const visibleNotes = $derived(
-    showAllNotes ? allNotes : allNotes.slice(0, MAX_LISTED),
-  )
-  const hiddenCount = $derived(Math.max(0, allNotes.length - MAX_LISTED))
-
-  function onVersionChange(event: Event): void {
-    selectedVersion = (event.currentTarget as HTMLSelectElement).value
-  }
-
   const links = $derived([
     {
       id: 'feedback',
       icon: 'bug_report',
       title: t('about.feedback'),
-      hint: t('about.feedbackHint'),
       url: ISSUES_URL,
     },
     {
       id: 'website',
       icon: 'public',
       title: t('about.website'),
-      hint: t('about.websiteHint'),
       url: WEBSITE_URL,
     },
     {
       id: 'repo',
       icon: 'code',
       title: t('about.repo'),
-      hint: t('about.repoHint'),
       url: REPO_URL,
     },
     {
       id: 'license',
       icon: 'gavel',
       title: t('about.license'),
-      hint: t('about.licenseValue'),
       url: LICENSE_URL,
     },
   ])
+
+  let supportDialog: HTMLDialogElement
+  let supportOpen = $state(false)
+
+  async function openSupport(): Promise<void> {
+    if (supportOpen) return
+    supportOpen = true
+    await tick()
+    if (!supportDialog?.isConnected) return
+    supportDialog.showModal()
+    void app.loadSponsors()
+  }
 
   function onUpdateClick(): void {
     if (available) app.openUpdateDialog()
     else void app.checkUpdate()
   }
-
-
 </script>
 
 <div class="about-view">
-  <header class="page-head">
-    <span class="eyebrow">{t('about.eyebrow')}</span>
-    <h1 class="page-title">{t('about.title')}</h1>
+  <header class="sheet identity">
+    <img class="identity-logo" src={logo} alt="" />
+    <div class="identity-copy">
+      <div class="identity-heading">
+        <h1>DownVid</h1>
+        <span class="identity-version num">v{app.version || APP_VERSION}</span>
+      </div>
+      <p>{t('about.intro')}</p>
+      <span class="identity-build num">{t('about.build')} {app.buildDate || BUILD_DATE}</span>
+    </div>
+    <button
+      type="button"
+      class="btn btn-sm update-btn"
+      class:btn-primary={available}
+      class:btn-ghost={!available}
+      disabled={checking}
+      onclick={onUpdateClick}
+    >
+      {#if checking}
+        <Icon name="refresh" size={15} class="spin" />
+      {:else if available}
+        <Icon name="system_update" size={15} />
+      {:else}
+        <Icon name="update" size={15} />
+      {/if}
+      <span aria-live="polite">{updateLabel}</span>
+    </button>
   </header>
 
-  <div class="top-grid">
-    <section class="sheet identity">
-      <div class="identity-head">
-        <img class="identity-logo" src={logo} alt="DownVid" />
-        <div class="identity-id">
-          <span class="identity-name">DownVid</span>
-          <span class="identity-meta num">{t('about.version')} v{app.version || APP_VERSION}</span>
-        </div>
-      </div>
-
-      <p class="identity-intro">{t('about.intro')}</p>
-
-      <div class="identity-foot">
-        <span class="identity-build num">
-          <span class="meta-label">{t('about.build')}</span>
-          {app.buildDate || BUILD_DATE}
-        </span>
-        <div class="identity-actions">
+  <div class="about-directory">
+    <section class="about-section about-contributors" aria-labelledby="about-contributors">
+      <h2 id="about-contributors">{t('about.contributors')}</h2>
+      <div class="contributors-grid">
+        {#each CONTRIBUTORS as person (person.login)}
           <button
             type="button"
-            class="btn btn-sm update-btn"
-            class:btn-primary={available}
-            class:btn-ghost={!available}
-            disabled={checking}
-            onclick={onUpdateClick}
+            class="contributor-chip"
+            class:recent-contributor={person.login === 'Burakceliks'}
+            onclick={() => openExternal('https://github.com/' + person.login)}
+            title={'GitHub: ' + person.login}
           >
-            {#if checking}
-              <Icon name="refresh" size={15} class="spin" />
-            {:else if available}
-              <Icon name="system_update" size={15} />
-            {:else}
-              <Icon name="update" size={15} />
-            {/if}
-            <span aria-live="polite">{updateLabel}</span>
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <section class="sheet changelog">
-      <div class="card-head">
-        <span class="card-title">{t('about.changelog')}</span>
-        <select
-          class="version-select num"
-          value={selectedVersion}
-          onchange={onVersionChange}
-          aria-label={t('about.changelog')}
-        >
-          {#each releases as release (release.version)}
-            <option value={release.version}>{release.version} · {release.date}</option>
-          {/each}
-        </select>
-      </div>
-      {#if selectedRelease}
-        <ol class="notes">
-          {#each visibleNotes as note, index (index)}
-            <li class="note" class:is-open={openNotes[index]}>
-              <span class="note-index num">{String(index + 1).padStart(2, '0')}</span>
-              <span class="note-text">
-                <!--
-                  默认只显示**标题那一句**，其余折起来。
-                  CHANGELOG 每条都是「**一句话标题**：8~10 行展开说明」，
-                  全部铺开时一屏只放得下 3 条（真机截图确认过）。
-
-                  逐 token 渲染而不是 `{@html}`：CHANGELOG 是可编辑的文本，
-                  直接注入 HTML 会让 `<script>` / `<img onerror>` 变成执行入口。
-                -->
-                <button
-                  type="button"
-                  class="note-summary"
-                  onclick={() => toggleNote(index)}
-                  aria-expanded={Boolean(openNotes[index])}
-                  disabled={!note.detail}
-                >
-                  <span class="note-summary-text">
-                    {#each note.summary as token, tIndex (tIndex)}
-                      {#if token.kind === 'code'}
-                        <code>{token.text}</code>
-                      {:else if token.kind === 'link'}
-                        <span class="inline-link-text">{token.text}</span>
-                      {:else}
-                        {token.text}
-                      {/if}
-                    {/each}
-                  </span>
-                  {#if note.detail}
-                    <Icon name={openNotes[index] ? 'expand_less' : 'expand_more'} size={13} />
-                  {/if}
-                </button>
-
-                {#if note.detail && openNotes[index]}
-                  <div class="note-detail">
-                    {#each note.detail as token, tIndex (tIndex)}
-                      {#if token.kind === 'strong'}
-                        <strong>{token.text}</strong>
-                      {:else if token.kind === 'code'}
-                        <code>{token.text}</code>
-                      {:else if token.kind === 'link'}
-                        <button type="button" class="inline-link" onclick={() => openExternal(token.href)}>
-                          {token.text}
-                        </button>
-                      {:else}
-                        {token.text}
-                      {/if}
-                    {/each}
-                  </div>
-                {/if}
-              </span>
-            </li>
-          {/each}
-        </ol>
-        {#if hiddenCount > 0}
-          <button
-            type="button"
-            class="notes-more"
-            onclick={() => (showAllNotes = !showAllNotes)}
-            aria-expanded={showAllNotes}
-          >
-            <span>{showAllNotes ? t('about.collapseNotes') : t('about.showAllNotes', { count: hiddenCount })}</span>
-            <Icon name={showAllNotes ? 'expand_less' : 'expand_more'} size={14} />
-          </button>
-        {/if}
-      {:else}
-        <!--
-          没有更新日志时如实说明，而不是显示空列表或占位文案。
-          真机上这只会在「内嵌 CHANGELOG 漏了」时出现——那是个构建问题，
-          用户看到一句说明比看到一片空白更容易反馈。
-        -->
-        <p class="notes-empty">{t('about.changelogEmpty')}</p>
-      {/if}
-    </section>
-  </div>
-
-  <section class="links-section">
-    <div class="section-head">
-      <span class="section-label">{t('about.links')}</span>
-      <span class="section-rule"></span>
-    </div>
-    <div class="links-grid">
-      {#each links as link (link.id)}
-        <button type="button" class="link-card" onclick={() => openExternal(link.url)}>
-          <span class="link-icon">
-            {#if link.id === 'repo'}
-              <GitHubIcon size={16} />
-            {:else if link.id === 'website'}
-              <img class="link-brand" src={logo} alt="" />
-            {:else}
-              <Icon name={link.icon} size={16} />
-            {/if}
-          </span>
-          <span class="link-arrow"><Icon name="north_east" size={13} /></span>
-          <span class="link-title">{link.title}</span>
-          <span class="link-hint">{link.hint}</span>
-        </button>
-      {/each}
-    </div>
-  </section>
-
-  <section class="contributors-section">
-    <div class="section-head">
-      <span class="section-label">{t('about.contributors')}</span>
-      <span class="section-rule"></span>
-    </div>
-    <div class="marquee-wrapper" use:pauseOffscreen>
-      <div class="marquee-track">
-        <div class="marquee-group">
-          {#each CONTRIBUTORS as person (person.login)}
-            <button
-              type="button"
-              class="contributor-chip"
-              onclick={() => openExternal('https://github.com/' + person.login)}
-              title={'GitHub: ' + person.login}
-            >
-              <span class="chip-avatar">
-                <span class="chip-fallback">{person.login.slice(0, 1).toUpperCase()}</span>
-                <img
-                  src={'https://github.com/' + person.login + '.png?size=72'}
-                  alt=""
-                  loading="lazy"
-                  onerror={(event) => {
-                    ;(event.currentTarget as HTMLElement).style.display = 'none'
-                  }}
-                />
-              </span>
+            <span class="chip-avatar">
+              <span aria-hidden="true">{person.login.slice(0, 1).toUpperCase()}</span>
+              <img
+                src={'https://github.com/' + person.login + '.png?size=72'}
+                alt=""
+                loading="lazy"
+                onerror={(event) => event.currentTarget.setAttribute('hidden', '')}
+              />
+            </span>
+            <span class="chip-copy">
               <span class="chip-name num">{person.login}</span>
-              {#if person.role}
-                <span class="chip-role num">{person.role}</span>
-              {/if}
-            </button>
-          {/each}
-        </div>
-        <div class="marquee-group" aria-hidden="true">
-          {#each CONTRIBUTORS as person (`dup-${person.login}`)}
-            <button
-              type="button"
-              class="contributor-chip"
-              tabindex="-1"
-              onclick={() => openExternal('https://github.com/' + person.login)}
-              title={'GitHub: ' + person.login}
-            >
-              <span class="chip-avatar">
-                <span class="chip-fallback">{person.login.slice(0, 1).toUpperCase()}</span>
-                <img
-                  src={'https://github.com/' + person.login + '.png?size=72'}
-                  alt=""
-                  loading="lazy"
-                  onerror={(event) => {
-                    ;(event.currentTarget as HTMLElement).style.display = 'none'
-                  }}
-                />
-              </span>
-              <span class="chip-name num">{person.login}</span>
-              {#if person.role}
-                <span class="chip-role num">{person.role}</span>
-              {/if}
-            </button>
-          {/each}
-        </div>
-      </div>
-    </div>
-  </section>
-
-  {#if sponsors.length > 0}
-    <section class="sponsors-section">
-      <div class="section-head">
-        <span class="section-label">{t('about.sponsors')}</span>
-        <span class="section-rule"></span>
-      </div>
-      <div class="sponsors-grid">
-        {#each sponsors as sponsor (sponsor.url)}
-          <a
-            class="sponsor-card"
-            href={sponsor.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onclick={(event) => {
-              event.preventDefault()
-              openExternal(sponsor.url)
-            }}
-          >
-            <span class="sponsor-logo">
-              {#if sponsor.logo}
-                <img src={sponsor.logo} alt="" />
-              {:else}
-                <span class="sponsor-monogram">{sponsor.name.slice(0, 1).toUpperCase()}</span>
+              {#if person.login === 'Burakceliks'}
+                <span class="chip-note">{t('about.turkishReadme')}</span>
               {/if}
             </span>
-            <span class="sponsor-body">
-              <span class="sponsor-name">{sponsor.name}</span>
-              {#if sponsor.note}
-                <span class="sponsor-note">{sponsor.note}</span>
-              {/if}
-            </span>
-            <span class="sponsor-arrow"><Icon name="north_east" size={13} /></span>
-          </a>
+            {#if person.role === 'DEV'}
+              <span class="chip-role">{t('about.maintainer')}</span>
+            {/if}
+          </button>
         {/each}
       </div>
     </section>
-  {/if}
 
-  <section class="sheet support" id="support">
-    <div class="support-head">
-      <span class="support-icon"><Icon name="favorite" size={17} /></span>
-      <div class="support-copy">
-        <h2>{t('about.support')}</h2>
+    <section class="about-section about-links" aria-labelledby="about-links">
+      <h2 id="about-links">{t('about.links')}</h2>
+      <div class="links-grid">
+        {#each links as link (link.id)}
+          <button type="button" class="link-card" onclick={() => openExternal(link.url)}>
+            <span class="link-icon">
+              {#if link.id === 'repo'}
+                <GitHubIcon size={16} />
+              {:else if link.id === 'website'}
+                <img src={logo} alt="" width="16" height="16" />
+              {:else}
+                <Icon name={link.icon} size={16} />
+              {/if}
+            </span>
+            <span>{link.title}</span>
+            <span class="link-arrow"><Icon name="north_east" size={12} /></span>
+          </button>
+        {/each}
+      </div>
+    </section>
+  </div>
+
+  <footer class="page-foot">
+    <span class="num">© {year} DownVid · {t('about.licenseValue')}</span>
+    <button type="button" class="btn btn-ghost btn-sm" onclick={openSupport}>
+      <Icon name="favorite" size={15} />
+      {t('about.support')}
+    </button>
+  </footer>
+</div>
+
+<dialog class="sheet support" bind:this={supportDialog} onclose={() => (supportOpen = false)} aria-labelledby="about-support">
+  {#if supportOpen}
+    <header class="support-head">
+      <div>
+        <h2 id="about-support">{t('about.support')}</h2>
         <p>{t('about.supportHint')}</p>
       </div>
-    </div>
-
+      <button type="button" class="icon-btn" aria-label={t('common.close')} onclick={() => supportDialog.close()}>
+        <Icon name="close" size={18} />
+      </button>
+    </header>
     <div class="support-grid">
       <!-- 微信赞赏：码直接放进卡片，与 README 的赞助章节一致 -->
       <div class="support-card support-qr">
@@ -570,399 +247,178 @@
     </div>
 
     <p class="support-note">{t('about.supportNoAds')}</p>
-  </section>
 
-  <section class="meta-row">
-    <div class="meta-tech">
-      <span class="meta-label">{t('about.tech')}</span>
-      <div class="tech-chips">
-        {#each techStack as techItem (techItem.name)}
-          <span class="chip num tech-chip">
-            {#if techItem.icon}
-              <img class="tech-icon" src={techItem.icon} alt="" width="13" height="13" />
-            {:else}
-              <Icon name={techItem.material ?? 'download'} size={13} />
-            {/if}
-            <span>{techItem.name}</span>
-          </span>
-        {/each}
-      </div>
-    </div>
-  </section>
+    {#if app.sponsors.length > 0}
+      <section class="sponsors-section">
+        <div class="section-head">
+          <span class="section-label">{t('about.sponsors')}</span>
+          <span class="section-rule"></span>
+        </div>
+        <div class="sponsors-grid">
+          {#each app.sponsors as sponsor (sponsor.url)}
+            <a
+              class="sponsor-card"
+              href={sponsor.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onclick={(event) => {
+                event.preventDefault()
+                openExternal(sponsor.url)
+              }}
+            >
+              <span class="sponsor-logo">
+                {#if sponsor.logo}
+                  <img src={sponsor.logo} alt="" />
+                {:else}
+                  <span class="sponsor-monogram">{sponsor.name.slice(0, 1).toUpperCase()}</span>
+                {/if}
+              </span>
+              <span class="sponsor-body">
+                <span class="sponsor-name">{sponsor.name}</span>
+                {#if sponsor.note}
+                  <span class="sponsor-note">{sponsor.note}</span>
+                {/if}
+              </span>
+              <span class="sponsor-arrow"><Icon name="north_east" size={13} /></span>
+            </a>
+          {/each}
+        </div>
+      </section>
+    {/if}
 
-  <footer class="page-foot">
-    <span class="num">© {year} DownVid</span>
-    <span class="num">{t('about.licenseValue')}</span>
-  </footer>
-</div>
+  {/if}
+</dialog>
 
 <style>
   .about-view {
-    max-width: 1000px;
+    display: grid;
+    gap: clamp(12px, 2.2vh, 22px);
+    max-width: 960px;
+    container-type: inline-size;
     margin: 0 auto;
   }
-
-  /* ---------- 页头：与历史 / 设置页同一套尺度 ---------- */
-  .page-head {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    margin-bottom: 18px;
-  }
-  .page-title {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 30px;
-    font-weight: 700;
-    letter-spacing: -0.035em;
-    line-height: 1.1;
-    color: var(--ink-strong);
-  }
-  /* ---------- 上排：身份 + 更新日志，等高 ---------- */
-  .top-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: 14px;
-    align-items: stretch;
-  }
-  .top-grid > .sheet {
-    display: flex;
-    flex-direction: column;
-    padding: 20px;
-  }
-
   .identity {
-    gap: 14px;
-  }
-  .identity-head {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 13px;
+    gap: 14px;
+    padding: clamp(12px, 2.5vh, 22px) clamp(12px, 2.5vw, 22px);
   }
   .identity-logo {
-    display: block;
-    width: 52px;
-    height: 52px;
-    flex: none;
+    width: 48px;
+    height: 48px;
     border-radius: var(--radius-media);
     box-shadow: 0 0 0 1px var(--rule);
   }
-  .identity-id {
+  .identity-heading {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
-  .identity-name {
+  .identity-heading h1 {
+    margin: 0;
     font-family: var(--font-display);
-    font-size: 20px;
+    font-size: clamp(20px, 3vw, 27px);
     font-weight: 700;
-    letter-spacing: -0.03em;
     line-height: 1.1;
     color: var(--ink-strong);
   }
-  .identity-meta {
-    font-size: 9.5px;
+  .identity-version {
+    padding: 1px 6px;
+    border-radius: var(--radius-small);
+    background: var(--accent-wash);
+    color: var(--accent-deep);
+    font-size: 11px;
+  }
+  .identity-copy p,
+  .support-head p {
+    margin: 4px 0 0;
     color: var(--color-on-surface-variant);
-  }
-  .identity-intro {
-    margin: 0;
-    font-size: 11.5px;
-    line-height: 1.72;
-    color: var(--color-on-surface-variant);
-  }
-  .identity-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-top: auto;
-    padding-top: 14px;
-    border-top: 1px solid var(--rule-soft);
-  }
-  .identity-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    flex-wrap: wrap;
-    flex: none;
+    font-size: 12px;
+    line-height: 1.45;
   }
   .identity-build {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    font-size: 9.5px;
     color: var(--color-on-surface-variant);
-    min-width: 0;
+    font-size: 10px;
   }
-  .identity-build .meta-label {
-    margin: 0;
+  .update-btn { justify-self: end; }
+
+  .about-directory {
+    display: grid;
+    gap: clamp(12px, 2.2vh, 22px);
   }
-  .update-btn {
-    flex: none;
+  @container (min-width: 680px) {
+    .about-directory {
+      grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+      align-items: start;
+    }
+    .about-directory .links-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
-  .changelog {
-    gap: 4px;
-  }
-  .card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 11px;
-    border-bottom: 1px solid var(--rule-soft);
-  }
-  .card-title {
-    font-family: var(--font-code);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-on-surface-variant);
-  }
-  .version-select {
-    width: auto;
-    max-width: 170px;
-    height: 27px;
-    padding: 0 24px 0 8px;
-    border: 1px solid var(--rule);
-    border-radius: var(--radius-control);
-    background: var(--paper-raised);
-    color: var(--color-on-surface-variant);
-    font-family: var(--font-code);
-    font-size: 9.5px;
-    outline: none;
-    cursor: pointer;
-  }
-  .version-select:focus-visible {
-    border-color: var(--accent-deep);
-  }
-  /* 行内 Markdown 的样式。
-   *
-   * 三个都不能省：
-   *   - `code` 不加底色时会和正文混在一起，`shared/app.ts` 这类路径很难读
-   *   - `strong` 用 `ink-strong`（正文用 ink），保证粗体真的**看起来更重**
-   *   - 内联链接用按钮而不是 <a>：点击要走系统浏览器（openExternal），
-   *     用 <a href> 会在 WebView 里直接导航走，整个应用界面就没了
-   */
-  .note-text code {
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-    font-family: var(--font-code);
-    font-size: 0.92em;
-  }
-  .note-text strong {
+  .about-section h2,
+  .support h2 {
+    margin: 0 0 7px;
+    font-size: 13px;
     font-weight: 650;
     color: var(--ink-strong);
   }
-  .inline-link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--accent-deep);
-    font: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
-  }
-  .inline-link:hover {
-    color: var(--accent);
-  }
-
-  .notes {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .note {
+  .links-grid,
+  .contributors-grid {
     display: grid;
-    grid-template-columns: 20px minmax(0, 1fr);
-    gap: 10px;
-    padding: 9px 0;
-    border-top: 1px solid var(--rule-soft);
-  }
-  .note:first-child {
-    border-top: 0;
-    padding-top: 12px;
-  }
-  .note:last-child {
-    padding-bottom: 2px;
-  }
-  .note-index {
-    font-size: 9px;
-    line-height: 1.75;
-    color: color-mix(in oklab, var(--accent-deep) 80%, transparent);
-  }
-  .note-text {
-    font-size: 11px;
-    line-height: 1.65;
-    color: var(--color-on-surface-variant);
-  }
-
-  /* ---------- 链接：四列等宽 ---------- */
-  .links-section {
-    margin-top: 24px;
-  }
-  .section-head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 10px;
-  }
-  .section-label {
-    font-family: var(--font-code);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-on-surface-variant);
-  }
-  .section-rule {
-    flex: 1;
-    height: 1px;
-    background: var(--rule);
+    grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+    gap: 7px;
   }
   .links-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr));
   }
-  .link-card {
-    position: relative;
+  .link-card,
+  .contributor-chip {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-height: 96px;
-    padding: 13px 14px;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    min-width: 0;
+    padding: 4px 8px;
     border: 1px solid var(--rule);
     border-radius: var(--radius-control);
     background: var(--paper-raised);
-    text-align: left;
-    transition:
-      border-color var(--dur-base) var(--ease-out),
-      background-color var(--dur-base) var(--ease-out);
-  }
-  .link-card:hover {
-    border-color: color-mix(in oklab, var(--accent-deep) 42%, transparent);
-    background: color-mix(in oklab, var(--accent-wash) 40%, var(--paper-raised));
-  }
-  .link-icon {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    margin-bottom: 6px;
-    border: 1px solid var(--rule);
-    border-radius: var(--radius-small);
-    color: var(--accent-deep);
-  }
-  .link-brand {
-    display: block;
-    width: 17px;
-    height: 17px;
-    object-fit: contain;
-  }
-  .link-title {
-    font-size: 11.5px;
-    font-weight: 600;
     color: var(--ink);
+    font-size: 12px;
+    text-align: left;
   }
-  .link-hint {
-    font-size: 9.5px;
-    line-height: 1.5;
-    color: var(--color-on-surface-variant);
+  .link-card:hover,
+  .contributor-chip:hover {
+    border-color: var(--accent-deep);
+    background: var(--accent-wash);
+  }
+  .link-card:focus-visible,
+  .contributor-chip:focus-visible {
+    outline: 2px solid var(--accent-deep);
+    outline-offset: 1px;
+  }
+  .link-icon,
+  .link-arrow {
+    display: flex;
+    flex: none;
+    color: var(--accent-deep);
   }
   .link-arrow {
-    position: absolute;
-    top: 13px;
-    right: 13px;
-    display: grid;
-    place-items: center;
+    margin-left: auto;
     color: var(--color-on-surface-variant);
-    opacity: 0.55;
-    transition:
-      opacity var(--dur-base) var(--ease-out),
-      color var(--dur-base) var(--ease-out);
-  }
-  .link-card:hover .link-arrow {
-    opacity: 1;
-    color: var(--accent-deep);
-  }
-
-  /* ---------- 贡献者无限横幅滚动 ---------- */
-  .contributors-section {
-    margin-top: 24px;
-  }
-  .marquee-wrapper {
-    overflow: hidden;
-    position: relative;
-    width: 100%;
-    padding: 8px 0;
-    mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
-    -webkit-mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
-  }
-  .marquee-track {
-    display: flex;
-    width: max-content;
-    animation: marquee-scroll 24s linear infinite paused;
-  }
-  .marquee-wrapper:global(.marquee-visible) .marquee-track:not(:hover):not(:focus-within) {
-    animation-play-state: running;
-  }
-  .marquee-group {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding-right: 12px;
-  }
-  @keyframes marquee-scroll {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-50%);
-    }
-  }
-  .contributor-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 12px 5px 6px;
-    border-radius: 9999px;
-    background: var(--paper-raised);
-    border: 1px solid var(--rule);
-    color: var(--ink);
-    cursor: pointer;
-    transition:
-      transform 0.16s ease,
-      border-color 0.16s ease,
-      box-shadow 0.16s ease,
-      background-color 0.16s ease;
-    white-space: nowrap;
-    user-select: none;
-  }
-  .contributor-chip:hover {
-    transform: translateY(-2px);
-    border-color: color-mix(in oklab, var(--accent-deep) 50%, transparent);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    background: var(--paper);
   }
   .chip-avatar {
     position: relative;
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
+    width: 22px;
+    height: 22px;
     overflow: hidden;
+    flex: none;
+    border-radius: 50%;
     background: var(--accent-wash);
-    flex-shrink: 0;
+    color: var(--accent-deep);
+    font-weight: 600;
   }
   .chip-avatar img {
     position: absolute;
@@ -971,31 +427,53 @@
     height: 100%;
     object-fit: cover;
   }
-  .chip-fallback {
-    font-family: var(--font-code);
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--accent-deep);
-  }
-  .chip-name {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--ink);
+  .chip-copy { display: grid; min-width: 0; gap: 2px; }
+  .chip-name { overflow-wrap: anywhere; }
+  .chip-note { font-size: 9px; color: var(--color-on-surface-variant); }
+  .recent-contributor {
+    border-color: color-mix(in oklab, var(--accent-deep) 28%, var(--rule));
   }
   .chip-role {
-    font-size: 8px;
-    font-weight: 600;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: color-mix(in oklab, var(--accent-deep) 12%, transparent);
-    color: var(--accent-deep);
-    letter-spacing: 0.04em;
+    margin-left: auto;
+    color: var(--color-on-surface-variant);
+    font-size: 9px;
+    line-height: 1.15;
+  }
+  .page-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-top: 7px;
+    border-top: 1px solid var(--rule);
+    color: var(--color-on-surface-variant);
+    font-size: 10px;
   }
 
-  /* ---------- 赞助商 ---------- */
-  .sponsors-section {
-    margin-top: 24px;
+  .support {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(570px, calc(100% - 28px));
+    max-height: calc(100dvh - 36px);
+    overflow: auto;
+    padding: 18px;
+    background: var(--paper);
+    color: var(--ink);
   }
+  .support::backdrop {
+    background: color-mix(in oklab, var(--ink-strong) 45%, transparent);
+  }
+  .support-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .support .section-head { margin: 14px 0 6px; }
+  .support .section-label { font-size: 12px; font-weight: 600; }
+  .support .section-rule { display: none; }
+
   .sponsors-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -1079,48 +557,6 @@
     color: var(--accent-deep);
   }
 
-  /* ---------- 底部信息 ---------- */
-  /* ---------- 支持作者 ---------- */
-  .support {
-    margin-top: 14px;
-    padding: 18px 20px;
-  }
-  .support-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-  }
-  .support-icon {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    flex: none;
-    border-radius: var(--radius-control);
-    background: var(--accent-wash);
-    color: var(--accent-deep);
-  }
-  .support-copy {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .support-copy h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    color: var(--ink-strong);
-  }
-  .support-copy p {
-    margin: 0;
-    font-size: 11.5px;
-    line-height: 1.6;
-    color: var(--color-on-surface-variant);
-  }
   /* ---------- 赞助卡片（对齐 README 的赞助章节） ---------- */
   .support-grid {
     display: grid;
@@ -1206,86 +642,15 @@
     color: var(--color-on-surface-variant);
   }
 
-  .tech-chip {
-    gap: 5px;
-  }
-  .tech-icon {
-    display: block;
-    flex: none;
-    object-fit: contain;
-  }
 
-  .meta-row {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 16px;
-    margin-top: 22px;
-    padding: 14px 0;
-    border-top: 1px solid var(--rule);
-    border-bottom: 1px solid var(--rule);
-  }
-  .meta-tech {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    min-width: 0;
-  }
-  .meta-label {
-    font-family: var(--font-code);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-on-surface-variant);
-  }
-  .tech-chips {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-  .page-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-top: 13px;
-    font-size: 9.5px;
-    color: color-mix(in oklab, var(--color-on-surface-variant) 72%, transparent);
-  }
-
-  @media (max-width: 900px) {
-    .top-grid {
-      grid-template-columns: minmax(0, 1fr);
+  @media (max-width: 520px) {
+    .identity {
+      grid-template-columns: auto minmax(0, 1fr);
     }
-    .links-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .update-btn {
+      grid-column: 2;
+      justify-self: start;
     }
-  }
-  @media (max-width: 620px) {
-    .links-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .sponsors-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .meta-row {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .support-head {
-      flex-wrap: wrap;
-    }
-    .support-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .card-head {
-      flex-wrap: wrap;
-    }
-    .version-select {
-      max-width: 100%;
-    }
+    .support-grid { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

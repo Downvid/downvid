@@ -41,10 +41,14 @@
         </div>
         <h2 class="result-title">{app.displayTitle}</h2>
         <p class="result-sub">
-          <span>{video.uploader}</span>
-          <span class="sep">·</span>
-          <span class="num">{formatDuration(video.duration)}</span>
-          <span class="sep">·</span>
+          {#if video.uploader}
+            <span>{video.uploader}</span>
+            <span class="sep">·</span>
+          {/if}
+          {#if video.duration}
+            <span class="num">{formatDuration(video.duration)}</span>
+            <span class="sep">·</span>
+          {/if}
           <span>{t('result.formats', { count: video.formats.length })}</span>
         </p>
       </div>
@@ -111,7 +115,7 @@
                 {/if}
               </span>
               <span class="format-card-meta">
-                <span class="format-size num">{formatBytes(format.sizeBytes)}</span>
+                <span class="format-size num">{format.sizeBytes > 0 ? formatBytes(format.sizeBytes) : t('format.sizeUnknown')}</span>
                 <span class="format-tags">
                   {#if format.fps}
                     <span class="format-tag num">{t('format.fps', { fps: format.fps })}</span>
@@ -153,7 +157,7 @@
                   <span class="format-quality">{audio.label}</span>
                 </span>
                 <span class="format-card-meta">
-                  <span class="format-size num">{formatBytes(audio.sizeBytes)}</span>
+                  <span class="format-size num">{audio.sizeBytes > 0 ? formatBytes(audio.sizeBytes) : t('format.sizeUnknown')}</span>
                   <span class="format-tags">
                     <span class="format-tag num">{t('audio.bitrate', { kbps: audio.kbps })}</span>
                     {#if audio.codec}<span class="format-tag">{audio.codec}</span>{/if}

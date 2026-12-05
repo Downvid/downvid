@@ -1,435 +1,223 @@
 <script lang="ts">
-  import { buildActivity, type ActivityDay } from '../lib/activity'
+  import { tick } from 'svelte'
+  import { activityBands, activityLevel, buildActivity, type ActivityDay, type ActivityRange } from '../lib/activity'
   import { app } from '../lib/store.svelte'
   import { formatDate } from '../lib/format'
   import { getLocale, t } from '../lib/i18n.svelte'
 
-  // 从真实历史聚合；没有历史时整张图是空的，不显示假数据
-  const activity = $derived(buildActivity(app.history))
-  let active = $state<ActivityDay>(activity.today)
-  let panelEl = $state<HTMLElement | null>(null)
-  let tip = $state<{ text: string; x: number; y: number } | null>(null)
-
-  const countLabel = $derived(
-    active.count === 0 ? t('activity.none') : t('activity.count', { count: active.count }),
-  )
-
+  const periods = [30, 90, 365] as const
+  let range = $state<ActivityRange>(365)
+  const activity = $derived(buildActivity(app.history, new Date(), range))
+  const days = $derived(activity.weeks.flat().filter((day): day is ActivityDay => day !== null))
+  let selectedTime = $state<number | null>(null)
+  let hovered = $state<ActivityDay | null>(null)
+  let plot = $state<HTMLElement>()
+  const selected = $derived(days.find((day) => day.date.getTime() === selectedTime) ?? activity.today)
+  const active = $derived(hovered ?? selected)
   const monthFormat = $derived(new Intl.DateTimeFormat(getLocale(), { month: 'short' }))
-  // 展示最近 44 周（约 10 个月）：格子可以从 9px 放大到 12px，热力图成为页面主体。
-  const visibleWeeks = $derived(activity.weeks.slice(-44))
-  const monthLabels = $derived.by(() => {
-    const map: Record<number, string> = {}
-    let lastMonth = -1
-    visibleWeeks.forEach((week, index) => {
-      const first = week.find((day): day is ActivityDay => day !== null)
-      if (!first) return
-      const month = first.date.getMonth()
-      if (month !== lastMonth) {
-        map[index] = monthFormat.format(first.date)
-        lastMonth = month
-      }
-    })
-    return map
-  })
-
-  function levelOf(count: number): number {
-    if (count <= 0) return 0
-    if (count <= 2) return 1
-    if (count <= 4) return 2
-    if (count <= 6) return 3
-    return 4
-  }
+  const numberFormat = $derived(new Intl.NumberFormat(getLocale()))
 
   function dayLabel(day: ActivityDay): string {
-    return formatDate(day.date.getTime()) + ' · ' + t('activity.count', { count: day.count })
+    return formatDate(day.date.getTime()) + ' · ' +
+      (day.count ? t('activity.count', { count: day.count }) : t('activity.none'))
   }
 
-  function enterCell(day: ActivityDay, event: MouseEvent): void {
-    active = day
-    const panel = panelEl?.getBoundingClientRect()
-    if (!panel) return
-    tip = {
-      text: dayLabel(day),
-      x: Math.max(38, Math.min(panel.width - 38, event.clientX - panel.left)),
-      y: event.clientY - panel.top,
-    }
+  function selectPeriod(period: ActivityRange): void {
+    range = period
+    selectedTime = null
+    hovered = null
   }
 
-  function leaveCell(): void {
-    tip = null
+  $effect(() => {
+    const period = range
+    const scroller = plot
+    // 窄窗口里完整年度若需要横移，先显示最近日期。
+    if (scroller) void tick().then(() => {
+      if (period === range) scroller.scrollLeft = scroller.scrollWidth
+    })
+  })
+
+  function onDayKey(event: KeyboardEvent, day: ActivityDay): void {
+    // 周按列排列，上下移动一天、左右移动一周。
+    const delta: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }
+    const offset = delta[event.key]
+    if (!offset) return
+    event.preventDefault()
+    const index = days.findIndex((item) => item.date.getTime() === day.date.getTime())
+    const target = days[Math.max(0, Math.min(days.length - 1, index + offset))]
+    if (!target) return
+    selectedTime = target.date.getTime()
+    hovered = null
+    plot?.querySelector<HTMLButtonElement>(`[data-day="${selectedTime}"]`)?.focus()
   }
 </script>
 
-<section class="activity-panel sheet" bind:this={panelEl}>
+<section class="activity-panel sheet" aria-label={t('activity.title')}>
   <div class="heatmap-block">
     <div class="activity-head">
-      <span class="eyebrow">{t('activity.title')}</span>
-      {#key active.date.getTime()}
-        <span class="readout num">{formatDate(active.date.getTime())} · {countLabel}</span>
-      {/key}
-    </div>
-
-    <div class="plot scroll">
-      <div class="months" aria-hidden="true">
-        {#each visibleWeeks as _week, weekIndex (weekIndex)}
-          <span class="month-slot">
-            {#if monthLabels[weekIndex]}
-              <span class="month">{monthLabels[weekIndex]}</span>
-            {/if}
-          </span>
+      <span class="readout num" aria-live="polite">{dayLabel(active)}</span>
+      <div class="seg periods" role="group" aria-label={t('activity.range')}>
+        {#each periods as period (period)}
+          <button type="button" class:is-active={range === period} aria-pressed={range === period}
+            onclick={() => selectPeriod(period)}>{t('activity.period', { days: period })}</button>
         {/each}
       </div>
+    </div>
 
-      <div
-        class="heatmap"
-        role="img"
-        aria-label={t('activity.summary', {
-          total: activity.total,
-          streak: activity.streak,
-        })}
-      >
-        {#each visibleWeeks as week}
-          <div class="week">
-            {#each week as day}
-              {#if day}
-                <span
-                  class="cell level-{levelOf(day.count)}"
-                  title={dayLabel(day)}
-                  onmouseenter={(event) => enterCell(day, event)}
-                  onmouseleave={leaveCell}
-                  onclick={() => (active = day)}
-                ></span>
-              {:else}
-                <span class="cell is-void"></span>
-              {/if}
-            {/each}
-          </div>
-        {/each}
+    <div class="plot scroll" bind:this={plot}>
+      <div class="calendar" style="--activity-weeks:{activity.weeks.length}">
+        <div class="months" aria-hidden="true">
+          {#each activity.months as label (label.week)}
+            <span class="month" style:grid-column={label.week + 1}>
+              {monthFormat.format(new Date(2000, label.month, 1))}
+            </span>
+          {/each}
+        </div>
+        <div class="heatmap">
+          {#each activity.weeks as week, index (index)}
+            <div class="week">
+              {#each week as day, row (row)}
+                {#if day}
+                  <button type="button" class="cell level-{activityLevel(day.count)}"
+                    data-day={day.date.getTime()}
+                    title={dayLabel(day)} aria-label={dayLabel(day)}
+                    aria-pressed={day === selected} tabindex={day === selected ? 0 : -1}
+                    onmouseenter={() => (hovered = day)}
+                    onmouseleave={() => (hovered = null)}
+                    onclick={() => (selectedTime = day.date.getTime())}
+                    onkeydown={(event) => onDayKey(event, day)}
+                  ></button>
+                {:else}
+                  <span class="cell is-void"></span>
+                {/if}
+              {/each}
+            </div>
+          {/each}
+        </div>
       </div>
     </div>
 
     <div class="legend">
       <span>{t('activity.less')}</span>
-      {#each [0, 1, 2, 3, 4] as level (level)}
-        <span class="legend-cell level-{level}"></span>
+      {#each activityBands as threshold, level (threshold)}
+        {@const next = activityBands[level + 1]}
+        {@const band = next === undefined ? `${threshold}+` : next === threshold + 1 ? `${threshold}` : `${threshold}–${next - 1}`}
+        <span class="legend-item"><span class="legend-cell level-{level}"></span><span class="num">{band}</span></span>
       {/each}
       <span>{t('activity.more')}</span>
     </div>
   </div>
 
-  {#if tip}
-    <div class="tip" style="left:{tip.x}px; top:{tip.y}px" role="status">{tip.text}</div>
-  {/if}
-
-  <aside class="stats">
+  <dl class="stats">
     <div class="stat">
-      <span class="stat-value display num">{activity.total.toLocaleString('en-US')}</span>
-      <span class="stat-label">{t('activity.total')}</span>
+      <dt>{t('activity.total')}</dt>
+      <dd class="display num">{numberFormat.format(activity.total)}</dd>
     </div>
     <div class="stat">
-      <span class="stat-value display num">{activity.streak}</span>
-      <span class="stat-label">{t('activity.streak')}</span>
+      <dt>{t('activity.activeDays')}</dt>
+      <dd class="display num">{numberFormat.format(activity.activeDays)}</dd>
     </div>
     <div class="stat">
-      <span class="stat-value display num">{activity.last30}</span>
-      <span class="stat-label">{t('activity.last30')}</span>
+      <dt>{t('activity.streak')}</dt>
+      <dd class="display num">{numberFormat.format(activity.streak)}</dd>
     </div>
-  </aside>
+  </dl>
 </section>
 
 <style>
   .activity-panel {
-    position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 184px;
-    padding: clamp(10px, 1.4vh, 16px) clamp(12px, 1.8vw, 18px);
-    gap: clamp(10px, 1.5vw, 16px);
-    overflow: visible;
+    grid-template-columns: minmax(0, 1fr) minmax(125px, 19%);
+    padding: clamp(12px, 1.6vh, 18px);
+    gap: clamp(12px, 2vw, 20px);
   }
-  .activity-panel::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: var(--radius-panel);
-    pointer-events: none;
-    box-shadow: inset 0 1px 0 color-mix(in oklab, white 35%, transparent);
-  }
-
-  .heatmap-block {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    min-width: 0;
-  }
+  .heatmap-block { min-width: 0; }
   .activity-head {
     display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    min-height: 16px;
+    align-items: center;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
   }
-  .readout {
-    font-size: 9.5px;
-    color: var(--color-on-surface-variant);
-    white-space: nowrap;
-    animation: readout-in 160ms var(--ease-out);
+  .readout, .legend { font-size: 10px; color: var(--color-on-surface-variant); }
+  .periods button { min-height: 26px; font-size: 10px; }
+  .plot { container-type: inline-size; overflow-x: auto; padding: 0 2px 3px; }
+  .calendar {
+    width: max-content;
+    margin-inline: auto;
   }
-  @keyframes readout-in {
-    from {
-      opacity: 0;
-      transform: translateY(2px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+  .months, .heatmap {
+    display: grid;
+    grid-template-columns: repeat(
+      var(--activity-weeks),
+      calc(clamp(7px, (100cqw + 3px) / var(--activity-weeks), 19px) - 3px)
+    );
+    gap: 3px;
   }
-
-  .tip {
-    position: absolute;
-    z-index: 6;
-    transform: translate(-50%, 12px);
-    padding: 4px 7px;
-    border-radius: var(--radius-small);
-    background: var(--panel-dark);
-    color: var(--panel-dark-fg);
+  .months { height: 15px; }
+  .month {
     font-family: var(--font-code);
     font-size: 9px;
-    white-space: nowrap;
-    pointer-events: none;
-    box-shadow: 0 8px 18px -10px color-mix(in oklab, var(--panel-dark) 80%, transparent);
-    animation: readout-in 120ms var(--ease-out);
-  }
-
-  .plot {
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-  .months {
-    display: flex;
-    gap: 3px;
-    width: max-content;
-    height: 12px;
-  }
-  .month-slot {
-    position: relative;
-    width: 12px;
-    flex: none;
-  }
-  .month {
-    position: absolute;
-    left: 0;
-    top: 0;
-    font-family: var(--font-code);
-    font-size: 8px;
-    line-height: 12px;
     color: var(--color-on-surface-variant);
     white-space: nowrap;
-    letter-spacing: 0.02em;
   }
-
-  .heatmap {
-    display: flex;
-    width: max-content;
-    gap: 3px;
-    /* 只淡入整张图，避免 WebKit 给数百个小格分别分配合成表面。 */
-    animation: heatmap-in 360ms var(--ease-out);
-  }
-  .week {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    flex: none;
+  .week { display: grid; gap: 3px; }
+  .cell, .legend-cell {
+    display: block;
+    border-radius: 3px;
+    background: var(--activity-empty);
   }
   .cell {
-    display: block;
-    width: 12px;
-    height: 12px;
-    border-radius: 2.5px;
-    background-color: color-mix(in oklab, var(--color-on-surface) 7%, transparent);
-    background-image: linear-gradient(
-      145deg,
-      color-mix(in oklab, white 16%, transparent),
-      transparent 55%
-    );
-    box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--ink) 5%, transparent);
-    transition:
-      transform 120ms var(--ease-out),
-      outline-color 120ms var(--ease-out),
-      box-shadow 120ms var(--ease-out);
-    outline: 1.5px solid transparent;
+    box-sizing: border-box;
+    padding: 0;
+    border: 0;
+    width: 100%;
+    aspect-ratio: 1;
   }
-  .cell.level-1 {
-    background-color: color-mix(in oklab, var(--accent) 24%, transparent);
+  .cell.is-void { background: transparent; }
+  .cell[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent-deep); }
+  .cell:not(.is-void):hover,
+  .cell:focus-visible {
+    outline: 2px solid var(--accent-deep);
+    outline-offset: 0;
   }
-  .cell.level-2 {
-    background-color: color-mix(in oklab, var(--accent) 42%, transparent);
-  }
-  .cell.level-3 {
-    background-color: color-mix(in oklab, var(--accent) 64%, transparent);
-  }
-  .cell.level-4 {
-    background-color: color-mix(in oklab, var(--accent) 88%, transparent);
-  }
-  .cell.is-void {
-    background: transparent;
-  }
-  .cell:not(.is-void):hover {
-    outline-color: var(--accent-deep);
-    transform: scale(1.3);
-    position: relative;
-    z-index: 1;
-    box-shadow:
-      inset 0 0 0 0.5px color-mix(in oklab, var(--ink) 8%, transparent),
-      0 0 10px color-mix(in oklab, var(--accent) 45%, transparent);
-  }
-
-  .legend {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: 1px;
-    font-size: 8.5px;
-    color: var(--color-on-surface-variant);
-  }
-  .legend-cell {
-    display: block;
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-    background: color-mix(in oklab, var(--color-on-surface) 7%, transparent);
-  }
-  .legend-cell.level-1 {
-    background: color-mix(in oklab, var(--accent) 24%, transparent);
-  }
-  .legend-cell.level-2 {
-    background: color-mix(in oklab, var(--accent) 42%, transparent);
-  }
-  .legend-cell.level-3 {
-    background: color-mix(in oklab, var(--accent) 64%, transparent);
-  }
-  .legend-cell.level-4 {
-    background: color-mix(in oklab, var(--accent) 88%, transparent);
-  }
+  .level-1 { background: var(--activity-low); }
+  .level-2 { background: var(--activity-light); }
+  .level-3 { background: var(--activity-medium); }
+  .level-4 { background: var(--activity-high); }
+  .level-5 { background: var(--activity-peak); }
+  .legend, .legend-item { display: flex; align-items: center; }
+  .legend { gap: 7px; flex-wrap: wrap; margin-top: 6px; }
+  .legend-item { gap: 3px; }
+  .legend-cell { width: 9px; height: 9px; }
   .stats {
-    display: flex;
-    flex-direction: column;
+    margin: 0;
+    display: grid;
+    grid-template-rows: repeat(3, 1fr);
     border-left: 1px solid var(--rule);
-    padding-left: 18px;
+    padding-left: 14px;
   }
   .stat {
-    flex: 1;
     display: flex;
-    flex-direction: column;
+    flex-direction: column-reverse;
     justify-content: center;
-    gap: 2px;
-    padding: 7px 0;
+    gap: 3px;
+    padding: 4px 0;
   }
-  .stat + .stat {
-    border-top: 1px solid var(--rule-soft);
-  }
-  .stat-value {
-    font-size: 28px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -0.035em;
-    color: var(--ink-strong);
-  }
-  .stat-label {
-    font-family: var(--font-code);
-    font-size: 8.5px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--color-on-surface-variant);
-  }
-
-  @keyframes heatmap-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
+  .stat + .stat { border-top: 1px solid var(--rule-soft); }
+  .stat dt { color: var(--color-on-surface-variant); font-size: 10px; }
+  .stat dd { margin: 0; color: var(--ink-strong); font-size: 23px; font-weight: 700; line-height: 1; }
   @media (max-width: 820px) {
-    .activity-panel {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .heatmap-block {
-      overflow-x: auto;
-      padding-bottom: 4px;
-    }
-    .activity-head {
-      flex-wrap: wrap;
-      gap: 4px 10px;
-    }
+    .activity-panel { grid-template-columns: minmax(0, 1fr); }
     .stats {
-      flex-direction: row;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: auto;
       border-left: 0;
       border-top: 1px solid var(--rule);
-      padding: 8px 0 0;
-    }
-    .stat {
-      flex: 1;
-      padding: 0 12px;
-    }
-    .stat:first-child {
       padding-left: 0;
+      padding-top: 7px;
     }
-    .stat + .stat {
-      border-top: 0;
-      border-left: 1px solid var(--rule-soft);
-    }
-    .stat-value {
-      font-size: 22px;
-    }
-  }
-
-  @media (max-height: 820px) and (min-width: 821px) {
-    .activity-panel {
-      grid-template-columns: minmax(0, 1fr) 184px;
-      padding: 12px 14px;
-      gap: 14px;
-    }
-    .heatmap,
-    .months,
-    .week {
-      gap: 3px;
-    }
-    .cell {
-      width: 11px;
-      height: 11px;
-      border-radius: 2px;
-    }
-    .month-slot {
-      width: 11px;
-    }
-    .months {
-      height: 11px;
-    }
-    .month {
-      font-size: 7.5px;
-      line-height: 11px;
-    }
-    .stat-value {
-      font-size: 22px;
-    }
-    .stat {
-      padding: 4px 0;
-    }
-    .legend {
-      font-size: 8px;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .heatmap {
-      animation: none;
-    }
-    .cell:not(.is-void):hover {
-      transform: none;
-    }
+    .stat + .stat { border-top: 0; padding-left: 8px; border-left: 1px solid var(--rule); }
   }
 </style>

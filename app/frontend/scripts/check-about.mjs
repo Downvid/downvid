@@ -1,199 +1,111 @@
-/**
- * 「关于」页的可见性与内容验证。
- *
- * ## 为什么需要这个脚本
- *
- * 浏览器预览没有 `window.go`，走不到真机那条路径。这里注入一个与真机
- * 同形状的 `window.go.main.App`，让 `hasBackend()` 为 true，从而走完整的
- * init → 绑定调用 → 组件渲染链路。
- *
- * ## 它拦的是什么
- *
- * 真机上曾出现过「关于页打不开」——实际是**内容被右侧「传输」浮层盖住**：
- * 窄窗口下 `.rail` 是 `position: fixed` 且默认展开，占掉半屏，
- * 用户看到一片空白。截图能看出来，DOM 断言也能（内容存在但不可见）。
- *
- * 所以这里同时断言两件事：
- *   1. 内容**存在**（版本下拉有选项、更新日志有条目）
- *   2. 内容**可见**（没有被浮层覆盖）
- */
+/** 用本地开发页 + 模拟 Wails 绑定校验「关于」页，不发真实更新请求。 */
+import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
-import fs from 'node:fs'
 
-const real = JSON.parse(fs.readFileSync('/tmp/changelog-real.json', 'utf8'))
+const origin = new URL(process.env.ABOUT_QA_URL ?? 'http://localhost:5173').origin
 const browser = await puppeteer.launch({
-  executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  headless: 'new', args: ['--no-sandbox'],
+  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  headless: true,
+  args: ['--mute-audio', '--disable-background-networking'],
 })
-const page = await browser.newPage()
-const errors = []
-page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
-page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
+try {
+  const page = await browser.newPage()
+  const errors = []
+  const sponsorRequests = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.setRequestInterception(true)
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.origin === origin || url.protocol === 'data:') return void request.continue()
+    if (url.pathname.endsWith('/sponsors.json')) {
+      sponsorRequests.push(url.href)
+      return void request.respond({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify([{ name: 'QA Sponsor', url: 'https://example.test/' }]),
+      })
+    }
+    void request.abort()
+  })
+  await page.evaluateOnNewDocument(() => {
+    window.qa = { updates: 0, changes: 0, urls: [] }
+    const trackChangelog = async () => { window.qa.changes++; return [] }
+    window.go = { main: { App: {
+      GetVersion: async () => '1.13.1',
+      GetBuildDate: async () => '2026.12.05',
+      GetPlatform: async () => 'darwin',
+      GetSettings: async () => ({ autoCheckUpdate: false, language: 'zh-CN' }),
+      GetDefaultDownloadDir: async () => '/tmp/downloads',
+      GetDiskSpace: async () => ({ free: 1e10, total: 1e11 }),
+      HistoryGet: async () => [],
+      ChangelogList: trackChangelog,
+      ChangelogCurrent: trackChangelog,
+      ChangelogHistory: trackChangelog,
+      CheckUpdate: async () => { window.qa.updates++; return { hasUpdate: false, version: '1.13.1' } },
+      OpenExternal: async (url) => { window.qa.urls.push(url); return { ok: true } },
+      IsInstallingDeps: async () => false,
+    } } }
+    window.runtime = {}
+  })
+  await page.setViewport({ width: 1200, height: 900 })
+  await page.goto(origin, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.nav-item:last-child')
+  await page.click('.nav-item:last-child')
+  await page.waitForSelector('.about-view .identity-version')
+  await page.waitForFunction(() => document.querySelector('.about-view .identity-version')?.textContent === 'v1.13.1')
 
-// 在页面脚本运行**之前**注入后端
-await page.evaluateOnNewDocument((changelog) => {
-  window.go = {
-    main: {
-      App: {
-        GetVersion: async () => '1.4.0',
-        GetPlatform: async () => 'darwin',
-        GetSettings: async () => ({}),
-        UpdateSettings: async () => ({ ok: true }),
-        ResetSettings: async () => ({ ok: true }),
-        GetDefaultDownloadDir: async () => '/tmp/downloads',
-        GetDataDir: async () => '/tmp/datadir',
-        GetDiskSpace: async () => ({ free: 1e10, total: 1e11 }),
-        DetectDependencies: async () => [
-          { kind: 'yt-dlp', found: true, path: '/x/yt-dlp', version: '2026.10.10' },
-          { kind: 'ffmpeg', found: true, path: '/x/ffmpeg', version: '9.0' },
-          { kind: 'ffprobe', found: true, path: '/x/ffprobe', version: '9.0' },
-          { kind: 'aria2', found: true, path: '/x/aria2c', version: '1.37.0' },
-        ],
-        HistoryGet: async () => [],
-        ChangelogList: async () => changelog,
-        ChangelogCurrent: async () => changelog[0],
-        ChangelogHistory: async () => changelog,
-        CheckUpdate: async () => ({ hasUpdate: false, version: '1.4.0' }),
-        IsInstallingDeps: async () => false,
-        DepsSummary: async () => ({}),
-        OpenManagedDir: async () => '/tmp/runtime',
-      },
-    },
-    // 事件订阅走 runtime 包
+  async function checkLayout(width, height, rail) {
+    await page.setViewport({ width, height })
+    // 只模拟右侧栏占用宽度，避免为了布局测试创建真实下载任务。
+    await page.$eval('.workarea', (el, enabled) => el.classList.toggle('with-rail', enabled), rail)
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {})))
+    })
+    const result = await page.evaluate(() => {
+      const scroll = document.querySelector('.main-scroll')
+      const bounds = scroll.getBoundingClientRect()
+      const controls = [...document.querySelectorAll('.about-view button')]
+      return {
+        overflow: scroll.scrollHeight - scroll.clientHeight,
+        hidden: controls.filter((el) => {
+          const r = el.getBoundingClientRect()
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          return !(r.width && r.height && r.top >= bounds.top && r.bottom <= bounds.bottom &&
+            r.left >= bounds.left && r.right <= bounds.right && el.contains(top))
+        }).map((el) => el.textContent.trim()),
+        contributors: document.querySelectorAll('.contributor-chip').length,
+        links: document.querySelectorAll('.link-card').length,
+      }
+    })
+    assert.deepEqual(result, { overflow: 0, hidden: [], contributors: 8, links: 4 },
+      `${width}×${height}${rail ? ' 有传输栏' : ''} 的关于页必须一屏显示`)
   }
-  window.runtime = {}
-}, real)
 
-await page.goto('http://localhost:5173', { waitUntil: 'networkidle0' }).catch(() => {})
-await new Promise((r) => setTimeout(r, 1500))
+  await checkLayout(1200, 900, false)
+  await checkLayout(880, 560, false)
+  await checkLayout(880, 560, true)
+  await page.click('.topbar .seg button:last-child')
+  await page.waitForFunction(() => document.querySelector('#about-contributors')?.textContent === 'Contributors')
+  await checkLayout(880, 560, true)
+  if (process.env.ABOUT_QA_SCREENSHOT) await page.screenshot({ path: process.env.ABOUT_QA_SCREENSHOT })
 
-await page.evaluate(() => {
-  const nav = [...document.querySelectorAll('.nav-item')]
-  nav.find((e) => /关于|About/.test(e.textContent))?.click()
-})
-await new Promise((r) => setTimeout(r, 1000))
+  assert.equal(await page.$('.version-select, .changelog'), null, '关于页不再渲染内嵌日志')
+  assert.equal(await page.evaluate(() => window.qa.changes), 0, '关于页不得读取内嵌日志')
+  await page.click('.about-view .update-btn')
+  await page.waitForFunction(() => window.qa.updates > 0)
+  await page.click('.link-card:first-child')
+  await page.waitForFunction(() => window.qa.urls.some((url) => url.endsWith('/issues/new')))
+  assert.equal(sponsorRequests.length, 0, '主页面不应预请求赞助名单')
 
-const state = await page.evaluate(() => {
-  const main = document.querySelector('.main')
-  return {
-    hasAbout: !!document.querySelector('.about-view'),
-    hasEmptyState: !!document.querySelector('.notes-empty'),
-    optionCount: document.querySelector('.version-select')?.options?.length ?? -1,
-    noteCount: document.querySelectorAll('.note').length,
-    firstNote: document.querySelector('.note')?.textContent?.trim().slice(0, 60) ?? '',
-    hasStrong: !!document.querySelector('.note-text strong'),
-    mainLen: main?.innerHTML.length ?? 0,
-  }
-})
-console.log('真机链路结果:', JSON.stringify(state, null, 1))
-
-// 可见性断言必须在**打开任何对话框之前**做：
-// 公告弹层的 overlay 是全屏的，它一出现，下面所有元素都会被判为「被遮挡」。
-const visibility = await page.evaluate(() => {
-  const select = document.querySelector('.version-select')
-  const note = document.querySelector('.note')
-  const hit = (el) => {
-    if (!el) return 'missing'
-    const r = el.getBoundingClientRect()
-    if (r.width === 0 || r.height === 0) return 'zero-size'
-    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    const covered = !top || !el.contains(top)
-    return covered ? 'covered-by:' + (top?.className || top?.tagName || '?') : 'visible'
-  }
-  return { select: hit(select), note: hit(note) }
-})
-console.log('可见性:', JSON.stringify(visibility))
-
-// 先截图（此时公告还没打开，看到的是关于页本身）
-await page.screenshot({ path: '/tmp/about-real.png' })
-
-// 再测「作者的话」：点开公告，看它有没有真的去拉远端
-await page.evaluate(() => {
-  const btn = [...document.querySelectorAll('button')].find((b) => /作者的话|announce/.test(b.className) || /作者的话/.test(b.textContent))
-  btn?.click()
-})
-await new Promise((r) => setTimeout(r, 2500))
-const ann = await page.evaluate(() => {
-  const dlg = document.querySelector('.dialog')
-  const badge = document.querySelector('.source-badge')
-  return {
-    opened: !!dlg,
-    title: dlg?.querySelector('h2')?.textContent?.trim() ?? '',
-    blocks: dlg?.querySelectorAll('.dialog-body p, .dialog-body h2, .dialog-body li').length ?? 0,
-    bodyText: dlg?.querySelector('.dialog-body')?.textContent?.trim().slice(0, 80) ?? '',
-    sourceBadge: badge?.textContent?.trim() ?? '(无)',
-    storeState: (() => {
-      try { return window.__probeSource ?? 'n/a' } catch { return 'n/a' }
-    })(),
-  }
-})
-console.log('作者的话:', JSON.stringify(ann, null, 1))
-if (errors.length) {
-  console.log('--- 页面错误 ---')
-  for (const e of errors.slice(0, 5)) console.log(e.slice(0, 300))
-}
-
-// ===== 折叠：每条默认只显示标题行 =====
-const collapse = await page.evaluate(() => {
-  const notes = document.querySelectorAll('.note').length
-  const summaries = document.querySelectorAll('.note-summary').length
-  const details = document.querySelectorAll('.note-detail').length
-  const firstSummary = document.querySelector('.note-summary-text')?.textContent?.trim() ?? ''
-  // 首条标题不该带展开说明（否则等于没折叠）
-  const summaryLen = firstSummary.length
-  const cardH = document.querySelector('.changelog')?.getBoundingClientRect().height ?? 0
-  return { notes, summaries, details, summaryLen, firstSummary: firstSummary.slice(0, 40), cardH: Math.round(cardH) }
-})
-console.log('折叠:', JSON.stringify(collapse))
-
-// 展开第一条
-await page.evaluate(() => document.querySelector('.note-summary')?.click())
-await new Promise((r) => setTimeout(r, 300))
-const afterExpand = await page.evaluate(() => ({
-  details: document.querySelectorAll('.note-detail').length,
-  detailLen: document.querySelector('.note-detail')?.textContent?.trim().length ?? 0,
-}))
-console.log('展开首条:', JSON.stringify(afterExpand))
-
-// 切到历史版本 —— 这是之前**完全失效**的操作
-const switched = await page.evaluate(() => {
-  const sel = document.querySelector('.version-select')
-  if (!sel || sel.options.length < 2) return { ok: false, reason: '选项不足' }
-  const before = sel.value
-  const target = sel.options[1].value
-  sel.value = target
-  sel.dispatchEvent(new Event('change', { bubbles: true }))
-  return { ok: true, before, target }
-})
-await new Promise((r) => setTimeout(r, 400))
-const afterSwitch = await page.evaluate(() => {
-  const sel = document.querySelector('.version-select')
-  return { value: sel?.value ?? '', notes: document.querySelectorAll('.note').length }
-})
-console.log('切换版本:', JSON.stringify({ ...switched, ...afterSwitch }))
-
-const fails = []
-if (!switched.ok) fails.push('无法切换版本：' + switched.reason)
-if (switched.ok && afterSwitch.value !== switched.target) {
-  fails.push(`切到 ${switched.target} 又被弹回 ${afterSwitch.value}（$effect 覆盖了用户选择）`)
-}
-if (collapse.details > 0) fails.push(`默认展开了 ${collapse.details} 条说明（应全部收起，只显示标题）`)
-if (collapse.summaryLen > 40) fails.push(`标题行太长（${collapse.summaryLen} 字），说明没拆出摘要`)
-if (afterExpand.details !== 1) fails.push('点标题没有展开说明')
-if (afterExpand.detailLen < 10) fails.push('展开的说明是空的')
-// 卡片高度：真机上 3 条就要占满一屏。折叠后应当明显更矮。
-if (collapse.cardH > 500) fails.push(`更新日志卡片高 ${collapse.cardH}px，仍然太长`)
-if (!state.hasAbout) fails.push('关于页没渲染')
-if (state.optionCount < 1) fails.push('版本下拉是空的')
-if (state.noteCount < 1) fails.push('更新日志没有条目')
-if (visibility.note !== 'visible') fails.push('更新日志被遮挡：' + visibility.note)
-if (errors.filter((e) => !e.includes('ERR_CONNECTION')).length > 0) fails.push('页面报错')
-
-console.log('截图: /tmp/about-real.png')
-if (fails.length) {
-  console.error('✗ ' + fails.join('；'))
+  await page.click('.about-view .page-foot button')
+  await page.waitForSelector('dialog[open] .support-qr img')
+  await page.waitForFunction(() => document.querySelector('dialog[open] .sponsor-name')?.textContent === 'QA Sponsor')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'))
+  assert.deepEqual(errors, [])
+  console.log('关于页校验通过：中英文桌面最小尺寸一屏显示，检查更新与支持入口可用。')
+} finally {
   await browser.close()
-  process.exit(1)
 }
-console.log('✓ 关于页正常：内容存在且可见')
-await browser.close()

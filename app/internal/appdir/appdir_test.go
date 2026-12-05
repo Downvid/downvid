@@ -16,6 +16,18 @@ func setHome(t *testing.T) string {
 	return dir
 }
 
+func TestDownloadsDirDoesNotFallBackToWorkingDirectory(t *testing.T) {
+	home := setHome(t)
+	if got, want := DownloadsDir(), filepath.Join(home, "Downloads"); got != want {
+		t.Fatalf("Downloads 不存在时的默认目录 = %q，期望 %q", got, want)
+	}
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	if got, want := DownloadsDir(), filepath.Join(os.TempDir(), "DownVid", "Downloads"); got != want {
+		t.Fatalf("没有用户目录时的备用目录 = %q，期望 %q", got, want)
+	}
+}
+
 func TestHistoryPathMigratesOldFile(t *testing.T) {
 	home := setHome(t)
 	userData := filepath.Join(home, "userdata")

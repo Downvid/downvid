@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractUrl, isDouyinPageURL } from './url'
+import { clipboardURLInput, extractUrl, isDouyinPageURL } from './url'
 
 describe('抖音链接', () => {
   it('从分享文案提取完整短链，不裁掉斜杠或查询参数', () => {
@@ -13,6 +13,16 @@ describe('抖音链接', () => {
     expect(extractUrl('https://v.douyinvod.com/video/tos/cn/obj?sig=A%2Bb%2FC&expires=123')).toBe(
       'https://v.douyinvod.com/video/tos/cn/obj?sig=A%2Bb%2FC&expires=123',
     )
+  })
+
+  it('粘贴只显示链接，不带分享文案或乱码，也不改写签名', () => {
+    expect(clipboardURLInput('6.69 :7pm 真想在评论区随便找一个嫁了 🎬\n https://v.douyin.com/3kcpz9TIDEE/ 复制此链接')).toBe(
+      'https://v.douyin.com/3kcpz9TIDEE/',
+    )
+    expect(clipboardURLInput('锟斤拷 https://v.douyin.com/abc/?token=A%2B%2F�打开')).toBe(
+      'https://v.douyin.com/abc/?token=A%2B%2F',
+    )
+    expect(clipboardURLInput(' 这是普通中文，留着编辑 🎬 ')).toBe('这是普通中文，留着编辑 🎬')
   })
 
   it('浏览器回退不匹配伪装域名、普通直链和非 HTTP 网址', () => {

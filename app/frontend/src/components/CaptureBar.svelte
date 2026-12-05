@@ -3,6 +3,7 @@
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
   import { readClipboard } from '../lib/backend'
+  import { clipboardURLInput, extractUrl } from '../lib/url'
 
   let { compact = false }: { compact?: boolean } = $props()
 
@@ -27,7 +28,7 @@
     pasting = true
     try {
       const res = await readClipboard()
-      const text = res.text.trim()
+      const text = clipboardURLInput(res.text)
       if (text) {
         app.url = text
         inputEl?.focus()
@@ -40,6 +41,15 @@
     } finally {
       pasting = false
     }
+  }
+
+  function onpaste(event: ClipboardEvent): void {
+    const text = event.clipboardData?.getData('text/plain')
+    if (!text) return
+    const url = extractUrl(text)
+    if (!url || url === text) return
+    event.preventDefault()
+    app.url = url
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -68,6 +78,7 @@
     value={app.url}
     oninput={(event) => (app.url = (event.target as HTMLInputElement).value)}
     onkeydown={onkeydown}
+    {onpaste}
     placeholder={t('capture.placeholder')}
     aria-label={t('capture.url')}
     spellcheck="false"

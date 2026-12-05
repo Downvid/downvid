@@ -156,7 +156,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if mediaInfo == nil {
 		var ok bool
 		ytdlp, ok = appdir.FindTool("yt-dlp", st.DepPaths)
-		if !ok {
+		if !ok && !parse.IsDouyin(url) {
 			return fail("没找到 yt-dlp。先打开 DownVid 在「设置 → 运行依赖」下载，或把它放进 PATH / %s", filepath.Join(appdir.Home(), "runtime", "bin"))
 		}
 	}
@@ -213,15 +213,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		att := &attempts[i]
 		var rawStderr string
 		info, err = parser.Parse(parse.ParseOptions{
-			YtdlpPath:   ytdlp,
-			URL:         url,
-			Proxy:       effectiveProxy,
-			CookieArgs:  att.Args,
-			CookiesFile: directCookies,
-			CacheDir:    appdir.ParseCacheDir(userData),
-			Timeout:     timeout,
-			RawStderr:   &rawStderr,
-			JSRuntime:   parseJS,
+			YtdlpPath:     ytdlp,
+			URL:           url,
+			Proxy:         effectiveProxy,
+			CookieArgs:    att.Args,
+			CookiesFile:   directCookies,
+			CacheDir:      appdir.ParseCacheDir(userData),
+			Timeout:       timeout,
+			DouyinBrowser: true,
+			RawStderr:     &rawStderr,
+			JSRuntime:     parseJS,
 		})
 		if err == nil {
 			chosen = i

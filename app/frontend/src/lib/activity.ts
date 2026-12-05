@@ -18,7 +18,19 @@ export interface ActivityBuild {
   today: ActivityDay
   total: number
   streak: number
-  last30: number
+  activeDays: number
+}
+
+export type ActivityRange = 30 | 90 | 365
+
+/** 图例和格子用同一组阈值，单次下载也有独立档位。 */
+export const activityBands = [0, 1, 2, 3, 5, 8] as const
+
+export function activityLevel(count: number): number {
+  for (let i = activityBands.length - 1; i > 0; i--) {
+    if (count >= activityBands[i]) return i
+  }
+  return 0
 }
 
 function startOfDay(date: Date): Date {
@@ -36,6 +48,7 @@ function startOfDay(date: Date): Date {
 export function buildActivity(
   history: Array<{ createdAt: number }> = [],
   now = new Date(),
+  range: ActivityRange = 365,
 ): ActivityBuild {
   // 先按「本地日期」聚合成 { '2026-10-17': 3 } 这样的表
   const perDay = new Map<string, number>()
@@ -48,7 +61,7 @@ export function buildActivity(
 
   const today = startOfDay(now)
   const first = new Date(today)
-  first.setDate(first.getDate() - 364)
+  first.setDate(first.getDate() - (range - 1))
 
   // 从 first 所在周的周一开始铺格子
   const mondayOffset = (first.getDay() + 6) % 7
@@ -90,12 +103,16 @@ export function buildActivity(
   })
 
   const total = days.reduce((sum, day) => sum + day.count, 0)
-  const last30 = days.slice(-30).reduce((sum, day) => sum + day.count, 0)
+  const activeDays = days.filter((day) => day.count > 0).length
   let streak = 0
-  for (let i = days.length - 1; i >= 0; i--) {
-    if (days[i].count > 0) streak += 1
-    else break
+  const recent = new Date(today)
+  const countFor = (d: Date) => perDay.get(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`) ?? 0
+  // 今天还没下载时，从昨天开始，避免凌晨就把仍可延续的纪录显示为零。
+  if (!countFor(recent)) recent.setDate(recent.getDate() - 1)
+  while (streak < 365 && countFor(recent)) {
+    streak++
+    recent.setDate(recent.getDate() - 1)
   }
 
-  return { weeks, months, today: days[days.length - 1], total, streak, last30 }
+  return { weeks, months, today: days[days.length - 1], total, streak, activeDays }
 }

@@ -42,11 +42,12 @@ func douyinVideoID(u *url.URL) string {
 // douyinMediaURL 只接受抖音视频 CDN 的文件地址，不把分享页或播放列表当成 MP4。
 func douyinMediaURL(u *url.URL) bool {
 	host := strings.ToLower(u.Hostname())
-	p := strings.ToLower(u.Path)
+	p := strings.TrimSuffix(strings.ToLower(u.Path), "/")
 	ext := path.Ext(p)
+	_, object, tos := strings.Cut(p, "/video/tos/")
 	return u.Scheme == "https" && u.User == nil && u.Port() == "" &&
 		(host == "douyinvod.com" || strings.HasSuffix(host, ".douyinvod.com")) &&
-		(ext == ".mp4" || (ext == "" && strings.Contains(p, "/video/tos/") && !strings.HasSuffix(p, "/")))
+		(ext == ".mp4" || (ext == "" && tos && object != ""))
 }
 
 // ParseDouyinMediaURL 识别用户已经取得的媒体直链，不请求详情接口，也不读取 Cookie。
@@ -210,13 +211,29 @@ func parseDouyinAPI(client *http.Client, rawURL, cookiesFile string) (*VideoInfo
 		}
 	}
 
+	info, err := fetchDouyinDetail(&scoped, videoID, rawURL, cookieHeader)
+	if err != nil {
+		return nil, douyinDetailError{id: videoID, error: err}
+	}
+	return info, nil
+}
+
+// douyinDetailError 保留已经从站内路径确认的作品 ID，不把它拼进错误文案。
+type douyinDetailError struct {
+	id string
+	error
+}
+
+func (e douyinDetailError) Unwrap() error { return e.error }
+
+func fetchDouyinDetail(client *http.Client, videoID, rawURL, cookieHeader string) (*VideoInfo, error) {
 	apiURL := &url.URL{Scheme: "https", Host: "www.douyin.com", Path: "/aweme/v1/web/aweme/detail/",
 		RawQuery: "aweme_id=" + videoID + "&aid=6383&channel=channel_pc_web&detail_list=1"}
 	req := douyinRequest(apiURL, cookieHeader)
 	req.Header.Set("Referer", "https://www.douyin.com/")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
-	resp, err := scoped.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, platformBlockedError(KindNetwork, "抖音", err)
 	}

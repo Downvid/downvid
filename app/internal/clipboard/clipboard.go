@@ -24,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -61,8 +62,9 @@ func run(ctx context.Context) (string, error) {
 	case "darwin":
 		return execText(ctx, "pbpaste")
 	case "windows":
-		// `Get-Clipboard -Raw` 保留换行；输出带 CRLF，调用方已 trim
-		return execText(ctx, "powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw")
+		// Windows PowerShell 重定向 stdout 时默认使用系统代码页。
+		return execText(ctx, "powershell", "-NoProfile", "-Command",
+			"[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-Clipboard -Raw")
 	default:
 		// 依次尝试：Wayland 的 wl-paste → X11 的 xclip → xsel。
 		// 「装了哪个」只能在运行时知道，所以逐个试。
@@ -91,6 +93,10 @@ func run(ctx context.Context) (string, error) {
 // execText 执行命令并返回 stdout。
 func execText(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	if name == "pbpaste" {
+		// Finder 启动的应用不一定继承终端的 UTF-8 locale。
+		cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
+	}
 	var out, stderr strings.Builder
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr

@@ -57,14 +57,11 @@ func UserData() string {
 
 // DownloadsDir 返回默认下载目录。
 func DownloadsDir() string {
-	if home, err := os.UserHomeDir(); err == nil {
-		downloads := filepath.Join(home, "Downloads")
-		if st, err := os.Stat(downloads); err == nil && st.IsDir() {
-			return downloads
-		}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, "Downloads")
 	}
-	wd, _ := os.Getwd()
-	return filepath.Join(wd, "downloads")
+	// 用户目录不可用时也不要把文件写进启动目录（它可能是源码仓库）。
+	return filepath.Join(os.TempDir(), "DownVid", "Downloads")
 }
 
 // SettingsPath 是 `settings.json` 的位置。

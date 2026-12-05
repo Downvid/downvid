@@ -148,6 +148,14 @@
   --danger: var(--color-error);
   --success: #4d6b43;
 
+  /* 活动日历档位：浅绿起步，下载更密集时过渡到琥珀。 */
+  --activity-empty: color-mix(in oklab, var(--color-on-surface) 8%, var(--paper-raised));
+  --activity-low: color-mix(in oklab, var(--success) 29%, var(--paper-raised));
+  --activity-light: color-mix(in oklab, var(--success) 57%, var(--paper-raised));
+  --activity-medium: color-mix(in oklab, var(--accent) 62%, var(--paper-raised));
+  --activity-high: var(--accent);
+  --activity-peak: color-mix(in oklab, var(--accent-deep) 76%, var(--ink-strong));
+
   /* 档位色：EffortSlider 的四档强调色。
      原先散落在组件里写死，且用了从未定义过的 `--primary`，
      导致 var(--primary, #2563eb) 的退化值一直在生效。
