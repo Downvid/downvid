@@ -1,152 +1,145 @@
-<p>
-  <a href="./README.md">简体中文</a> | <strong>English</strong> | <a href="./README.tr.md">Türkçe</a>
-</p>
 <div align="center">
 
-<img src="app/build/appicon.png" alt="DownVid Logo" width="116" />
+<img src="app/build/appicon.png" alt="DownVid" width="112" />
 
 <h1>DownVid</h1>
 
-<p><strong>Save the videos you like, locally.</strong></p>
-<p>Open source · Cross-platform · Simple</p>
+<p><b>Save the videos you love, right to your disk.</b><br />
+<sub>Open source · Cross-platform · No watermark · No ads · Everything runs locally</sub></p>
 
-<img src="docs/asses/appview.png" alt="DownVid desktop app preview" width="100%" />
-
+<!-- Live numbers come from shields.io; platforms and licence are static values -->
 <p>
-  <a href="https://github.com/Downvid/downvid/releases"><img src="https://img.shields.io/github/downloads/Downvid/downvid/total?style=flat&label=Downloads&logo=github&logoColor=white&color=2563eb" alt="Downloads" /></a>
-  <a href="https://github.com/Downvid/downvid/releases/latest"><img src="https://img.shields.io/github/v/release/Downvid/downvid?style=flat&label=Release&logo=github&logoColor=white&color=0284c7" alt="Latest Release" /></a>
-  <a href="https://github.com/Downvid/downvid/stargazers"><img src="https://img.shields.io/github/stars/Downvid/downvid?style=flat&label=Stars&logo=github&logoColor=white&color=eab308" alt="GitHub Stars" /></a>
-  <a href="https://alternativeto.net/software/downvid/"><img src="https://img.shields.io/badge/AlternativeTo-DownVid-0289d5?style=flat&logo=alternativeto&logoColor=white" alt="AlternativeTo" /></a>
-  <a href="https://github.com/Downvid/downvid/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/Downvid/downvid/codeql.yml?branch=main&label=CodeQL&logo=github-actions&logoColor=white&color=16a34a" alt="CodeQL" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-7c3aed?style=flat&logo=open-source-initiative&logoColor=white" alt="MIT License" /></a>
+  <a href="https://github.com/Downvid/downvid/releases/latest"><img src="https://img.shields.io/github/v/release/Downvid/downvid?style=flat-square&label=release&logo=github&color=0284c7" alt="Latest release" /></a>
+  <a href="https://github.com/Downvid/downvid/releases"><img src="https://img.shields.io/github/downloads/Downvid/downvid/total?style=flat-square&label=downloads&logo=github&color=2563eb" alt="Downloads" /></a>
+  <a href="https://github.com/Downvid/downvid/stargazers"><img src="https://img.shields.io/github/stars/Downvid/downvid?style=flat-square&label=Stars&logo=github&color=eab308" alt="Stars" /></a>
+  <a href="https://github.com/Downvid/downvid/forks"><img src="https://img.shields.io/github/forks/Downvid/downvid?style=flat-square&label=Forks&logo=github&color=64748b" alt="Forks" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-7c3aed?style=flat-square&logo=opensourceinitiative&logoColor=white" alt="MIT" /></a>
+  <img src="https://img.shields.io/badge/macOS%2011%2B%20%7C%20Windows%2010%2B%20%7C%20Linux%20x64-1f2937?style=flat-square&logo=linux&logoColor=white" alt="Platforms" />
+  <a href="https://github.com/Downvid/downvid/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/Downvid/downvid/codeql.yml?branch=main&style=flat-square&label=CodeQL&logo=github&color=16a34a" alt="CodeQL" /></a>
 </p>
 
 <p>
-  <a href="https://downvid-coral.vercel.app">Website</a>
-  ·
-  <a href="https://github.com/Downvid/downvid/releases">Download</a>
-  ·
-  <a href="https://afdian.com/a/xynrin">Sponsor (Afdian)</a>
-  ·
-  <a href="https://github.com/Downvid/downvid/issues">Report an issue</a>
-  ·
-  <a href="./docs/installation.md">Installation guide</a>
+  <a href="https://downvid-coral.vercel.app"><b>Website</b></a> ·
+  <a href="https://github.com/Downvid/downvid/releases"><b>Download</b></a> ·
+  <a href="./docs/installation.md">Install guide</a> ·
+  <a href="./docs/troubleshooting.md">Troubleshooting</a> ·
+  <a href="https://github.com/Downvid/downvid/issues">Issues</a>
 </p>
 
+<p><sub><a href="./README.md">简体中文</a> · <b>English</b> · <a href="./README.tr.md">Türkçe</a></sub></p>
 
+<a href="docs/asses/appview.png"><img src="docs/asses/appview.png" alt="DownVid UI" width="100%" /></a>
 
-<p>
-  <a href="https://www.producthunt.com/products/github-460eee39-2e5c-447d-b207-531e944feebd?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-downvid" target="_blank" rel="noopener noreferrer"><img alt="Downvid - Downvid | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1280091&amp;theme=light&amp;t=1792127974682"></a>
-  <a href="https://trendshift.io/repositories/180707?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-180707" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/180707/daily?language=TypeScript" alt="Downvid/downvid | Trendshift" width="250" height="55" /></a>
-</p>
 </div>
 
----
+> [!IMPORTANT]
+> DownVid is a GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp). It contains **no** code that
+> breaks or bypasses technical protection measures. Please respect local laws, platform terms and
+> copyright; you are responsible for how you use it. The app can load third-party **plugins** to
+> extend site support — plugins are written and published by others, **not part of this project**,
+> and are not controlled by it. See [plugin docs](docs/dev/plugins.md).
 
-## Sponsorship and business
-
-If DownVid helps you, consider buying the author a coffee to support maintenance and continuous updates:
+## Why DownVid
 
 <table>
-  <tr>
-    <td align="center" width="260" valign="top">
-      <img src="app/frontend/src/assets/donate.jpg" alt="WeChat Pay QR" width="180" /><br /><br />
-      <b>WeChat Pay Tip</b>
-    </td>
-    <td align="center" width="260" valign="top">
-      <a href="https://afdian.com/a/xynrin" target="_blank" rel="noopener noreferrer">
-        <img src="https://pic1.afdiancdn.com/static/img/welcome/button-sponsorme.png" alt="Afdian Sponsor" width="180" />
-      </a><br /><br />
-      <b><a href="https://afdian.com/a/xynrin" target="_blank" rel="noopener noreferrer">Sponsor on Afdian</a></b>
-    </td>
-  </tr>
+<tr>
+<td width="33%" valign="top">
+
+**⚡ Paste and go**
+
+A bare link, a whole share message, or a dragged file. Links are extracted automatically, results are sorted by quality, one click to download.
+
+</td>
+<td width="33%" valign="top">
+
+**🎯 Original quality**
+
+No re-encoding, no second pass. YouTube 8K / 60fps, Bilibili 4K — you get exactly the file the platform serves.
+
+</td>
+<td width="33%" valign="top">
+
+**🚀 Multi-connection**
+
+aria2 segmented downloading, 8 connections by default; resume and pause without starting over.
+
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+
+**🔒 Local only**
+
+Parsing, downloading, merging and subtitles all happen on your machine. No account, no cloud, no telemetry.
+
+</td>
+<td width="33%" valign="top">
+
+**🧩 Extensible**
+
+Install a plugin when a site isn't supported. Plugins only answer "what is this" — this app still moves the bytes.
+
+</td>
+<td width="33%" valign="top">
+
+**🖥️ Same on every OS**
+
+macOS (Universal), Windows x64 and Linux x64 share one UI and one behaviour; updates happen in-app.
+
+</td>
+</tr>
 </table>
 
-- ⚡ **Afdian**: [https://afdian.com/a/xynrin](https://afdian.com/a/xynrin)
-- ☕ **WeChat Pay**: Scan the QR code above to tip the author
-- 💖 **Other sponsorship options**: [xynrin@icloud.com](mailto:xynrin@icloud.com?subject=%5BDownVid%5D%20Sponsor)
-- 💼 **Business enquiries / Ads**: [xynrin@icloud.com](mailto:xynrin@icloud.com?subject=%5BDownVid%5D%20Business)
-
-**The software is completely open source, contains no ads and never will.** Please report issues or suggestions via [GitHub Issues](https://github.com/Downvid/downvid/issues).
-
----
-
-> [!IMPORTANT]
-> This project is a graphical front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp). It contains no code for
-> cracking or circumventing technical protection measures. Please follow your local laws, platform terms and
-> copyright requirements; you are responsible for how you use it.
-
-## Contents
-
-- [Sponsorship and business](#sponsorship-and-business)
-- [About](#about)
-- [Features](#features)
-- [Supported sites](#supported-sites)
-- [Install](#install)
-- [Build from source](#build-from-source)
-- [Documentation](#documentation)
-- [Tech stack and architecture](#tech-stack-and-architecture)
-- [Project layout](#project-layout)
-- [FAQ](#faq)
-- [Contributing](#contributing)
-- [Star history](#star-history)
-- [License and credits](#license-and-credits)
-
-## About
-
-**DownVid** is a modern, high-performance, open-source desktop video downloader for **macOS**, **Windows**, and **Linux**.
-
-Built as a graphical frontend for [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/), it removes the complexity of command-line tools and provides a clean, native, and ad-free experience.
-
-### Why DownVid?
-
-- 🌐 **1000+ Platforms Supported**: Seamlessly extracts high-quality video and audio across YouTube, Bilibili, Douyin, TikTok, Xiaohongshu, Kuaishou, Twitter/X, Instagram, and more.
-- ⚡ **Built-in Acceleration**: Optimized multi-part chunk worker queues (up to 16 threads) and optional aria2 integration ensure lightning-fast downloads.
-- 🔒 **Zero Ads & Privacy-Focused**: No popups, no bundled junkware, no telemetry, and no forced watermarks. Fully open source under the MIT license.
-- 📦 **Automated Dependency Management**: Built-in Go sidecar detects and manages yt-dlp / FFmpeg, with one-click install into `~/.downvid/runtime/bin` — no environment variables.
-- 🎨 **Modern Native UX**: Clean Material 3 design crafted with Svelte 5 and Wails v2.
+<a href="docs/asses/parse.png"><img src="docs/asses/parse.png" alt="Parsed result: video / audio / subtitle modes grouped by resolution and frame rate" width="100%" /></a>
 
 ## Features
 
-| Feature | Description |
-| --- | --- |
-| 1000+ Sites | Powered by yt-dlp; dedicated parsers for Douyin and Kuaishou |
-| Quality & Formats | 360P to 4K, audio-only (MP3), subtitles-only (SRT), and YouTube multi-audio tracks |
-| Download Manager | Queue management, pause, resume, retry, download progress, speed, ETA, and file size |
-| Acceleration | Chunked worker queue (default 8, up to 16 connections), optional aria2 |
-| Authenticated Content | Import cookies from installed browsers or import `cookies.txt` |
-| Runtime Dependencies | Detects manual paths and `~/.downvid/runtime/bin`; one-click download when missing |
-| History | Tracks your last 100 downloads with quick reveal in file manager |
-| Auto Update | Built-in updater via GitHub Releases with silent in-place installation |
+| | Capability | Details |
+|:--|:--|:--|
+| 📥 | **One-click download** | Paste a link or a share message; results grouped by resolution, frame rate and codec |
+| 🎚️ | **Quality / tracks / subtitles** | Video, audio-only and subtitles as separate modes; YouTube multi-audio and multi-language subtitles |
+| ⏸️ | **Resume** | Pause kills the whole process tree; resume continues from the bytes already written |
+| 🚀 | **Concurrent acceleration** | aria2 segmentation with adjustable connections; HLS / DASH stay on the native downloader |
+| 🗂️ | **Queue and history** | Multi-task queue, drag to reorder, retry failures; jump to the file's folder from history |
+| 🧩 | **Plugins** | Third-party plugins extend site support; permissions are declared per manifest |
+| 🌗 | **Themes and languages** | Follow the system or pick manually; 简体中文, English, Türkçe |
+| 🔄 | **In-app updates** | Check, download and install from the app, including silent updates |
 
 ## Supported sites
 
-DownVid supports **1000+ sites** via yt-dlp, including:
-- **Domestic**: Douyin, Kuaishou, Xiaohongshu, Bilibili, Xigua
-- **International**: YouTube, TikTok, Instagram, Twitter/X, Facebook, and more
+Works out of the box; many other sites work through yt-dlp's generic extractor:
 
-## Download & Install
+`YouTube` `Bilibili` `Douyin` `Kuaishou` `Xiaohongshu` `Weibo` `Twitter / X` `Instagram` `TikTok` `Vimeo` `Twitch` `SoundCloud` `Youku` `Tencent Video` `iQIYI`
 
-Download from [**GitHub Releases**](https://github.com/Downvid/downvid/releases):
+> Site redesigns can break extraction temporarily — usually fixed by updating yt-dlp in
+> **Settings → Dependencies**. For unsupported sites, try a [plugin](docs/dev/plugins.md).
 
-| Platform | Recommended Installer | Portable / Update Archive | Description |
-|:---|:---|:---|:---|
-| **macOS** | `DownVid-Wails-mac-universal-*.dmg` | `DownVid-Wails-mac-universal-*.zip` | Universal binary for both Apple Silicon and Intel |
-| **Windows** | `DownVid-Wails-windows-x64-*-installer.exe` | `DownVid-Wails-windows-x64-*.zip` | NSIS installer with shortcuts or portable zip |
-| **Linux** | `DownVid-Wails-linux-x64-*.deb` | `DownVid-Wails-linux-x64-*.tar.gz` | Debian/Ubuntu package or portable archive |
+## Install
 
-See the [Installation Guide](./docs/installation.md) for detailed steps.
+| OS | Arch | Installer | Portable |
+|:--|:--|:--|:--|
+| 🍎 **macOS 11+** | Universal<br /><sub>Apple silicon + Intel</sub> | [`.dmg`](https://github.com/Downvid/downvid/releases/latest) | [`.zip`](https://github.com/Downvid/downvid/releases/latest) |
+| 🪟 **Windows 10/11** | x64 | [`-installer.exe`](https://github.com/Downvid/downvid/releases/latest) | [`.zip`](https://github.com/Downvid/downvid/releases/latest) |
+| 🐧 **Linux** | x64 | [`.deb`](https://github.com/Downvid/downvid/releases/latest)<br /><sub>Debian / Ubuntu</sub> | [`.tar.gz`](https://github.com/Downvid/downvid/releases/latest) |
+
+- **macOS**: the app is not signed with a paid Apple certificate. If macOS blocks the first launch, allow it in **System Settings → Privacy & Security → Open Anyway**.
+- **Windows**: the installer creates shortcuts and supports silent in-app updates; the portable zip runs as-is.
+- **Linux**: extract the tarball, then `chmod +x downvid && ./downvid`.
+
+yt-dlp and FFmpeg are **not bundled**: existing system installs are reused, and missing tools can be
+downloaded from **Settings → Dependencies**. See the [install guide](docs/installation.md) for details.
 
 ## Build from source
 
-### Prerequisites
+<details>
+<summary><b>Requirements and commands</b></summary>
 
-- Node.js ≥ 22
-- pnpm ≥ 8
-- Go ≥ 1.27.3
-- Wails CLI v2.16
-
-### Steps
+| Dependency | Version |
+|:--|:--|
+| Node.js | ≥ 22 |
+| pnpm | ≥ 8 |
+| Go | ≥ 1.27.3 |
+| Wails CLI | v2.16 |
 
 ```bash
 git clone https://github.com/Downvid/downvid.git
@@ -154,36 +147,172 @@ cd downvid
 pnpm install
 pnpm --dir app/frontend install
 
-# Build standalone app with embedded sidecar
+# Full single-binary build (with the dependency sidecar)
 bash app/scripts/build.sh
 
-# Live reload during development (without sidecar)
+# UI hot-reload during development (no sidecar)
 (cd app && wails dev)
 ```
 
-## CLI
+Per-platform notes and troubleshooting live in the [build guide](docs/build-from-source.md).
 
-A headless `downvid <url>` command reuses the desktop settings and runtime
-dependencies. See the [CLI guide](./docs/cli.md) (Chinese) for build and
-install steps on macOS, Windows and Linux.
+</details>
 
-## Tech stack and architecture
+## FAQ
 
-- **Framework**: [Wails v2](https://wails.io/)
-- **Core Engine**: [Go](https://go.dev/) (17 zero-coupled internal packages)
-- **Frontend**: [Svelte 5](https://svelte.dev/) + Vite + Tailwind CSS v4
-- **Engines**: [yt-dlp](https://github.com/yt-dlp/yt-dlp) & [FFmpeg](https://ffmpeg.org/)
-- **Updater**: [wmlUpdate](https://github.com/yxxbc/wmlUpdate) (source failover, resumable download, SHA-256 verification)
-- **Testing**: [Vitest](https://vitest.dev/)
+<details>
+<summary><b>Downloads are slow, or stuck at 99%?</b></summary>
+
+Check **Settings → Dependencies** for aria2; without it acceleration is off and downloads use a
+single connection. Also note YouTube throttles above 8 connections — the app caps it at 8.
+
+</details>
+
+<details>
+<summary><b>Extraction fails with "signature required" or a CAPTCHA?</b></summary>
+
+Douyin and similar sites require a signature generated by their own scripts. The app uses a temporary
+session of your local Chrome / Edge to resolve them. If no Chromium-based browser is installed,
+install one — or configure cookies in **Settings → Cookies**.
+
+</details>
+
+<details>
+<summary><b>Why does macOS say the developer cannot be verified?</b></summary>
+
+The app is not signed with a paid Apple certificate. Allow it once in
+**System Settings → Privacy & Security**.
+
+</details>
+
+<details>
+<summary><b>Can it download members-only or paid content?</b></summary>
+
+Only content you already have access to. The app does not bypass paywalls or DRM.
+
+</details>
+
+More in [troubleshooting](docs/troubleshooting.md).
+
+## Contributing
+
+Issues and PRs are welcome. Please read [AGENTS.md](AGENTS.md) first — it documents the architecture
+boundaries, testing requirements and code style that CI enforces.
+
+```bash
+pnpm --dir app/frontend check   # type check
+pnpm --dir app/frontend test    # UI unit tests
+(cd app && go test ./...)       # Go unit tests
+pnpm test                       # cross-language contract tests
+```
+
+### Contributors
+
+Thanks to everyone who made DownVid better:
+
+<a href="https://github.com/Downvid/downvid/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Downvid/downvid" alt="Contributors" />
+</a>
+
+Turkish README by [@Burakceliks](https://github.com/Burakceliks).
+
+## Sponsorship and business
+
+**The app is fully open source, contains no advertising, and never will.** If it helps you, you can
+support ongoing maintenance:
+
+<table>
+<tr>
+<td align="center" width="240" valign="top">
+  <img src="app/frontend/src/assets/donate.jpg" alt="WeChat QR" width="168" /><br /><br />
+  <b>WeChat tip</b>
+</td>
+<td align="center" width="240" valign="top">
+  <a href="https://afdian.com/a/xynrin"><img src="https://pic1.afdiancdn.com/static/img/welcome/button-sponsorme.png" alt="Afdian" width="168" /></a><br /><br />
+  <b><a href="https://afdian.com/a/xynrin">Afdian</a></b>
+</td>
+</tr>
+</table>
+
+- 💖 **Other ways**: [xynrin@icloud.com](mailto:xynrin@icloud.com?subject=%5BDownVid%5D%20Sponsorship)
+- 💼 **Business**: [xynrin@icloud.com](mailto:xynrin@icloud.com?subject=%5BDownVid%5D%20Business)
+
+## About
+
+DownVid is an open-source, cross-platform desktop GUI for yt-dlp, maintained by the
+[DownVid](https://github.com/Downvid) organisation. It **contains no ads, and never will** — no
+banner, no bundled plugin, no telemetry. Sponsorship funds maintenance; business enquiries are for
+project-level placement on the website and README, never inside the app.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Stack**
+
+- **Go 1.27** — all business logic, 18 internal packages with no cross-imports
+- **Wails v2.16** — desktop shell, generates TypeScript bindings
+- **Svelte 5 + TypeScript** — UI with runes
+- **Tailwind v4** — CSS-first with semantic colour tokens
+- **yt-dlp + FFmpeg** — extraction, download and muxing
+- **aria2c** (optional) — segmented acceleration
+
+</td>
+<td width="50%" valign="top">
+
+**Layers**
+
+```text
+app/frontend        Svelte UI and browser preview
+app/*.go            Wails shell: plumbing only, no rules
+app/internal/*      Business logic (18 packages, unit-tested)
+  parse             extraction, format normalisation, direct URLs
+  download          yt-dlp args, progress lines, process tree
+  fetch             native segmented downloader
+  history           atomic writes with corruption backup
+  settings          normalisation and merge-writes
+  deps / sidecar    dependency detection and install
+backend/            dependency sidecar (separate binary)
+```
+
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>Repository layout</b></summary>
+
+```text
+.
+├── app/                  Wails desktop app (Go + Svelte)
+│   ├── frontend/         UI (standalone pnpm package)
+│   ├── internal/         business logic, 18 independent packages
+│   └── cmd/              CLI and container entry points
+├── backend/              dependency sidecar (yt-dlp, ffmpeg, aria2)
+├── shared/               constants shared by app, site and docs
+├── docs/                 architecture, build, plugin and troubleshooting docs
+├── scripts/              release, lint and generation scripts
+├── tests/                cross-language contract and release tests
+└── website/              marketing site (buildless static site)
+```
+
+</details>
+
+
+## Star History
+
+<a href="https://star-history.com/#Downvid/downvid&Date">
+  <img src="https://api.star-history.com/svg?repos=Downvid/downvid&type=Date" alt="Star History" width="100%" />
+</a>
 
 ## License
 
-DownVid is open source under the [MIT License](./LICENSE).
-
----
+Released under the **MIT** licence and maintained by the [DownVid](https://github.com/Downvid)
+organisation. Extraction and downloading are powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+and [FFmpeg](https://ffmpeg.org/); acceleration by [aria2](https://aria2.github.io/).
+Full copyright and licence notices are in [LICENSE](./LICENSE).
 
 <div align="center">
-
-<a href="https://github.com/Downvid/downvid">DownVid</a> · Made with care by Xynrin
-
+<br />
+<a href="https://github.com/Downvid/downvid">DownVid</a> · Made with care by <a href="https://github.com/Xynrin">Xynrin</a>
 </div>

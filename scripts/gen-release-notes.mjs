@@ -91,9 +91,9 @@ const WINDOWS_LOGO =
   ).toString('base64')
 
 const PLATFORM_META = {
-  mac: { name: 'macOS', color: '1F1F1F', logo: 'apple' },
-  windows: { name: 'Windows', color: '0078D6', logo: WINDOWS_LOGO },
-  linux: { name: 'Linux', color: 'B45309', logo: 'linux' },
+  mac: { name: 'macOS', color: '1F1F1F', logo: 'apple', emoji: '🍎' },
+  windows: { name: 'Windows', color: '0078D6', logo: WINDOWS_LOGO, emoji: '🪟' },
+  linux: { name: 'Linux', color: 'B45309', logo: 'linux', emoji: '🐧' },
 }
 
 const PLATFORM_ORDER = ['mac', 'windows', 'linux']
@@ -164,7 +164,7 @@ for (const file of all) {
   if (!groups.has(key)) groups.set(key, { platform, arch, items: new Map() })
   const group = groups.get(key)
   // 同一类型出现多个文件时只留排序后的第一个，避免同类徽章重复
-  if (!group.items.has(kind.id)) group.items.set(kind.id, { file, label: kind.label, rank: kind.rank })
+  if (!group.items.has(kind.id)) group.items.set(kind.id, { id: kind.id, file, label: kind.label, rank: kind.rank })
 }
 
 const platformRank = (platform) => {
@@ -183,51 +183,93 @@ const sortedGroups = [...groups.values()].sort(
     a.arch.localeCompare(b.arch),
 )
 
-function renderPlatform(platform) {
-  const meta = PLATFORM_META[platform]
-  const builds = sortedGroups.filter((group) => group.platform === platform)
-  const sections = []
-  for (const { arch, items } of builds) {
-    const rows = []
-    for (const item of [...items.values()].sort((a, b) => a.rank - b.rank)) {
-      // Gitee 和 CNB 上传脚本只上传清单可识别的产物。
-      const available = sources.filter((source) => source === 'github' || classifyAsset(item.file))
-      if (available.length === 0) continue
-      const recommended = rows.length === 0
-      const links = available.map((source, index) => {
-        const label = MIRRORS[source]
-        const url = downloadUrl(source, item.file)
-        return index === 0 && recommended
-          ? badge({ label: meta.name, message: label, color: meta.color, url, logo: meta.logo })
-          : `[${label}](${url})`
-      })
-      rows.push(`- **${item.label}**${recommended ? '（推荐 / Recommended）' : ''}：${links.join(' · ')}`)
-    }
-    if (rows.length) sections.push(`**${displayArch(platform, arch)}**\n\n${rows.join('\n')}`)
-  }
-  if (sections.length === 0) {
-    return `#### ${meta.name}\n\n_本版本未提供下载包 / No package in this release._`
-  }
-  if (!builds.some(({ arch }) => platform === 'mac' && arch === 'universal')) {
-    const missing = ['x64', 'arm64'].filter((arch) => !builds.some((group) => group.arch === arch))
-    if (missing.length) {
-      sections.push(`_本版本未提供 / Not in this release: ${missing.map((arch) => displayArch(platform, arch)).join('、')}._`)
-    }
-  }
-  return `#### ${meta.name}\n\n${sections.join('\n\n')}`
+/** 徽章上显示的格式短名：表格里有中英文说明，徽章空间有限。 */
+const FORMAT_BADGE = {
+  dmg: 'DMG',
+  pkg: 'PKG',
+  zip: 'ZIP',
+  installer: 'SETUP',
+  exe: 'EXE',
+  deb: 'DEB',
+  rpm: 'RPM',
+  appimage: 'APPIMAGE',
+  tarball: 'TAR.GZ',
 }
 
-const downloads = PLATFORM_ORDER.map(renderPlatform).join('\n\n')
+/**
+ * 这一页应该用哪个源链接这个产物。
+ *
+ * 镜像上传脚本只同步清单能识别的产物，所以「用户选了 Gitee」不等于
+ * 「Gitee 上有这个文件」。没同步的就回落到 GitHub，**不能**给出一个 404。
+ */
+function preferredSource(file) {
+  const first = sources[0]
+  if (first === 'github') return 'github'
+  if (classifyAsset(file)) return first
+  return 'github'
+}
 
-// ===== 平台说明 =====
+/** 每个分组里的产物（按格式重要性排序，且只留确实存在的）。 */
+function groupItems(group) {
+  return [...group.items.values()].sort((a, b) => a.rank - b.rank)
+}
 
-const notesTable = `| 🇨🇳 中文说明 | 🇺🇸 English Notes |
-|:---|:---|
-| **macOS**：推荐下载 \`.dmg\` 安装。应用未购买商业证书签名，首次打开若提示未受信任，请在「系统设置 → 隐私与安全性」中点击「仍要打开」。 | **macOS**: Recommended \`.dmg\`. Build is unsigned; if prompted about an untrusted developer, allow it in System Settings → Privacy & Security. |
-| **Windows**：推荐下载 \`-installer.exe\`，安装后自动创建快捷方式并支持应用内静默更新；亦可下载 \`.zip\` 免安装版。 | **Windows**: Recommended \`-installer.exe\` NSIS installer with shortcuts and silent in-app update; portable \`.zip\` is also available. |
-| **Linux**：Debian / Ubuntu 推荐安装 \`.deb\`；其他发行版可下载 \`.tar.gz\` 便携包，解压后执行 \`chmod +x downvid && ./downvid\`。 | **Linux**: \`.deb\` recommended for Debian/Ubuntu; other distros can extract \`.tar.gz\` and run \`chmod +x downvid && ./downvid\`. |
-| **运行依赖**：yt-dlp 与 ffmpeg **不随安装包分发**。软件会自动检测系统已有环境，若缺失可在「设置 → 运行依赖」中一键下载。 | **Dependencies**: yt-dlp & ffmpeg are not bundled. Existing system installations are reused; missing tools can be downloaded in Settings → Dependencies. |
-| **自动更新**：软件内置更新机制，可在「关于」页面检查更新并自动应用，无需手动重装。 | **Auto Update**: Built-in updater allows seamless updates without manual re-installation. |`
+// ===== 徽章条 =====
+//
+// 一个产物一枚，label 是平台、message 是格式。6 枚排成一行就是全部下载入口，
+// 比一段带链接的列表更容易扫。
+const badgeStrip = sortedGroups
+  .flatMap((group) => {
+    const meta = PLATFORM_META[group.platform]
+    return groupItems(group).map((item) =>
+      badge({
+        label: meta.name,
+        message: FORMAT_BADGE[item.id] ?? item.label,
+        color: meta.color,
+        url: downloadUrl(preferredSource(item.file), item.file),
+        logo: meta.logo,
+      }),
+    )
+  })
+  .filter(Boolean)
+  // 空格分隔：GitHub 会把同一行的徽章排成一条，换行会变成 6 个独立段落
+  .join(' ')
+
+// ===== 架构表 =====
+const TABLE_ARCH = {
+  universal: 'Universal',
+  x64: 'x64',
+  arm64: 'ARM64',
+  x86: 'x86',
+}
+
+const ARCH_NOTE = {
+  universal: 'Apple silicon + Intel',
+  x64: 'Intel / AMD',
+  arm64: 'Apple silicon / ARM',
+  x86: '32-bit',
+}
+
+const tableRows = sortedGroups
+  .map((group) => {
+    const meta = PLATFORM_META[group.platform]
+    const arch = TABLE_ARCH[group.arch] ?? group.arch
+    const note = ARCH_NOTE[group.arch]
+    const archCell = note ? `${arch}<br><sub>${note}</sub>` : arch
+    const downloads = groupItems(group)
+      .map((item) => {
+        const source = preferredSource(item.file)
+        const label = FORMAT_BADGE[item.id] ?? item.label
+        return `[${label}](${downloadUrl(source, item.file)})`
+      })
+      .join(' · ')
+    return `| ${meta.emoji} ${meta.name} | ${archCell} | ${downloads} |`
+  })
+  .join('\n')
+
+const downloadTable = `| 系统 / OS | 架构 / Architecture | 下载 / Download |
+|:---|:---|:---|
+${tableRows}`
 
 // ===== CHANGELOG 正文 =====
 function extractChangelog() {
@@ -261,31 +303,21 @@ function extractChangelog() {
 
 const changelogBody = extractChangelog()
 
+const LOGO_URL = `https://raw.githubusercontent.com/${OWNER}/${REPO}/main/app/build/appicon.png`
+
 const body = `<!-- 此正文由 scripts/gen-release-notes.mjs 生成，请勿手动编辑 -->
 
-### ⬇️ 直接下载 / Direct Downloads
-
-**v${version}** · 选系统与芯片架构，再选下载源。同一行是同一个安装包。
-
-Choose your OS and processor architecture, then a download source. All links on a row are for the same package.
-
-${downloads}
-
----
-
-### ⚠️ 各平台说明 / Platform Notes
-
-${notesTable}
-
----
-
-## 📝 更新内容 / Changelog
+## 📝 更新内容 / What's Changed
 
 ${changelogBody || `DownVid v${version} 发布。详见 [CHANGELOG.md](https://github.com/${OWNER}/${REPO}/blob/main/CHANGELOG.md)。`}
 
----
+## 🎨 Change Logo
 
-<sub>完整历史见 [CHANGELOG.md](https://github.com/${OWNER}/${REPO}/blob/main/CHANGELOG.md) · 遇到问题请先看 [故障排除 / Troubleshooting](https://github.com/${OWNER}/${REPO}/blob/main/docs/troubleshooting.md)</sub>
+<p align="center"><img src="${LOGO_URL}" width="132" alt="DownVid"></p>
+
+${badgeStrip}
+
+${downloadTable}
 `
 
 process.stdout.write(body)

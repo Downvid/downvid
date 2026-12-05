@@ -1,166 +1,144 @@
-<p>
-  <strong>简体中文</strong> | <a href="./README.en.md">English</a> | <a href="./README.tr.md">Türkçe</a>
-</p>
-
 <div align="center">
 
-<img src="app/build/appicon.png" alt="DownVid Logo" width="116" />
+<img src="app/build/appicon.png" alt="DownVid" width="112" />
 
 <h1>DownVid</h1>
 
-<p><strong>把喜欢的视频，轻松保存到本地。</strong></p>
-<p>开源 · 跨平台 · 简洁易用</p>
+<p><b>把喜欢的视频，轻松保存到本地。</b><br />
+<sub>开源 · 跨平台 · 无水印 · 无广告 · 全部解析与下载都在本机完成</sub></p>
 
-<img src="docs/asses/appview.png" alt="DownVid 桌面应用界面预览" width="100%" />
-
+<!-- 徽章数字实时更新；平台与许可证是静态值，改动时才需要动这里 -->
 <p>
-  <a href="https://github.com/Downvid/downvid/releases"><img src="https://img.shields.io/github/downloads/Downvid/downvid/total?style=flat&label=Downloads&logo=github&logoColor=white&color=2563eb" alt="Downloads" /></a>
-  <a href="https://github.com/Downvid/downvid/releases/latest"><img src="https://img.shields.io/github/v/release/Downvid/downvid?style=flat&label=Release&logo=github&logoColor=white&color=0284c7" alt="Latest Release" /></a>
-  <a href="https://github.com/Downvid/downvid/stargazers"><img src="https://img.shields.io/github/stars/Downvid/downvid?style=flat&label=Stars&logo=github&logoColor=white&color=eab308" alt="GitHub Stars" /></a>
-  <a href="https://alternativeto.net/software/downvid/"><img src="https://img.shields.io/badge/AlternativeTo-DownVid-0289d5?style=flat&logo=alternativeto&logoColor=white" alt="AlternativeTo" /></a>
-  <a href="https://github.com/Downvid/downvid/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/Downvid/downvid/codeql.yml?branch=main&label=CodeQL&logo=github-actions&logoColor=white&color=16a34a" alt="CodeQL" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-7c3aed?style=flat&logo=open-source-initiative&logoColor=white" alt="MIT License" /></a>
+  <a href="https://github.com/Downvid/downvid/releases/latest"><img src="https://img.shields.io/github/v/release/Downvid/downvid?style=flat-square&label=%E6%9C%80%E6%96%B0&logo=github&color=0284c7" alt="Latest release" /></a>
+  <a href="https://github.com/Downvid/downvid/releases"><img src="https://img.shields.io/github/downloads/Downvid/downvid/total?style=flat-square&label=%E4%B8%8B%E8%BD%BD&logo=github&color=2563eb" alt="Downloads" /></a>
+  <a href="https://github.com/Downvid/downvid/stargazers"><img src="https://img.shields.io/github/stars/Downvid/downvid?style=flat-square&label=Stars&logo=github&color=eab308" alt="Stars" /></a>
+  <a href="https://github.com/Downvid/downvid/forks"><img src="https://img.shields.io/github/forks/Downvid/downvid?style=flat-square&label=Forks&logo=github&color=64748b" alt="Forks" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-7c3aed?style=flat-square&logo=opensourceinitiative&logoColor=white" alt="MIT" /></a>
+  <img src="https://img.shields.io/badge/macOS%2011%2B%20%7C%20Windows%2010%2B%20%7C%20Linux%20x64-1f2937?style=flat-square&logo=linux&logoColor=white" alt="Platforms" />
+  <a href="https://github.com/Downvid/downvid/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/Downvid/downvid/codeql.yml?branch=main&style=flat-square&label=CodeQL&logo=github&color=16a34a" alt="CodeQL" /></a>
 </p>
 
 <p>
-  <a href="https://downvid-coral.vercel.app">官网</a>
-  ·
-  <a href="https://github.com/Downvid/downvid/releases">下载 DownVid</a>
-  ·
-  <a href="https://afdian.com/a/xynrin">爱发电赞助</a>
-  ·
-  <a href="https://github.com/Downvid/downvid/issues">反馈问题</a>
-  ·
-  <a href="./docs/installation.md">安装指南</a>
+  <a href="https://downvid-coral.vercel.app"><b>官网</b></a> ·
+  <a href="https://github.com/Downvid/downvid/releases"><b>下载</b></a> ·
+  <a href="./docs/installation.md">安装指南</a> ·
+  <a href="./docs/troubleshooting.md">故障排除</a> ·
+  <a href="https://github.com/Downvid/downvid/issues">问题反馈</a>
 </p>
 
+<p><sub><b>简体中文</b> · <a href="./README.en.md">English</a> · <a href="./README.tr.md">Türkçe</a></sub></p>
 
+<a href="docs/asses/appview.png"><img src="docs/asses/appview.png" alt="DownVid 界面" width="100%" /></a>
 
-<p>
-  <a href="https://www.producthunt.com/products/github-460eee39-2e5c-447d-b207-531e944feebd?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-downvid" target="_blank" rel="noopener noreferrer"><img alt="Downvid - Downvid | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1280091&amp;theme=light&amp;t=1792127974682"></a>
-  <a href="https://trendshift.io/repositories/180707?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-180707" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/180707/daily?language=TypeScript" alt="Downvid/downvid | Trendshift" width="250" height="55" /></a>
-</p>
 </div>
 
----
+> [!IMPORTANT]
+> DownVid 是 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 的图形界面，**自身不包含**任何破解或绕过
+> 技术保护措施的代码。请遵守当地法律法规、平台规则与内容版权，使用者自行承担使用责任。
+> 应用支持第三方插件扩展站点解析能力；插件由第三方编写与发布，**不属于本项目**，
+> 其行为与内容不由本项目控制。详见[插件说明](docs/dev/plugins.md)。
 
-## 赞助与商务合作
-
-如果 DownVid 对你有帮助，欢迎赞助支持项目的持续维护与迭代，请作者喝杯咖啡 ☕：
+## 为什么是 DownVid
 
 <table>
-  <tr>
-    <td align="center" width="260" valign="top">
-      <img src="app/frontend/src/assets/donate.jpg" alt="微信赞赏码" width="180" /><br /><br />
-      <b>微信扫码赞赏</b>
-    </td>
-    <td align="center" width="260" valign="top">
-      <a href="https://afdian.com/a/xynrin" target="_blank" rel="noopener noreferrer">
-        <img src="https://pic1.afdiancdn.com/static/img/welcome/button-sponsorme.png" alt="爱发电赞助" width="180" />
-      </a><br /><br />
-      <b><a href="https://afdian.com/a/xynrin" target="_blank" rel="noopener noreferrer">在爱发电上赞助作者</a></b>
-    </td>
-  </tr>
+<tr>
+<td width="33%" valign="top">
+
+**⚡ 粘贴即解析**
+
+链接、分享文案、拖进来的文件都行。纯链接会自动提取，解析结果按画质排好，点一下就下。
+
+</td>
+<td width="33%" valign="top">
+
+**🎯 原画质直存**
+
+不转码、不二压。YouTube 的 8K / 60fps、B 站的 4K，下下来就是平台给的那份文件。
+
+</td>
+<td width="33%" valign="top">
+
+**🚀 多连接加速**
+
+内置 aria2 分片下载，默认 8 连接；断点续传、暂停恢复都不用重来。
+
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+
+**🔒 只在本机**
+
+解析、下载、合并、字幕全部在本机完成。没有账号、没有云端、没有遥测。
+
+</td>
+<td width="33%" valign="top">
+
+**🧩 插件扩展**
+
+认不了的站点可以装插件补上；插件只回答「这是什么」，字节仍由本应用下载。
+
+</td>
+<td width="33%" valign="top">
+
+**🖥️ 三端一致**
+
+macOS（Universal）、Windows x64、Linux x64 同一套界面与行为，更新也在应用内完成。
+
+</td>
+</tr>
 </table>
 
-- ⚡ **爱发电**：[https://afdian.com/a/xynrin](https://afdian.com/a/xynrin)
-- ☕ **微信赞赏**：微信扫码赞赏
-- 💖 **其他赞助方式**：[xynrin@icloud.com](mailto:xynrin@icloud.com?subject=%5BDownVid%5D%20%E8%B5%9E%E5%8A%A9)
-- 💼 **商务合作 / 广告位**：请发邮件至 [xynrin@icloud.com](mailto:xynrin@icloud.com?subject=%5BDownVid%5D%20%E5%95%86%E5%8A%A1%E5%90%88%E4%BD%9C)
-
-**软件本身完全开源，不含任何商业广告，将来也不会有。** 缺陷反馈与需求建议请前往 [Issues](https://github.com/Downvid/downvid/issues) 提交。
-
----
-
-> [!IMPORTANT]
-> 本项目是 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 的图形界面封装。**项目自身不包含**
-> 破解或绕过技术保护措施的代码。请遵守当地法律法规、平台规则及内容版权要求，使用者需自行承担使用责任。
->
-> **关于插件**：本应用支持安装第三方插件来扩展站点解析能力。插件由第三方开发者编写并
-> 自行发布，**不是本项目的组成部分**，其行为与内容不由本项目控制。安装插件前请自行
-> 判断其可信度；插件可能访问网络、读取它自己的数据目录。若插件违反了某平台的服务条款
-> 或当地法律，责任在插件的作者与使用者，与本项目无关。详见
-> [插件说明](docs/dev/plugins.md)。
-
-## 目录
-
-- [赞助与商务合作](#赞助与商务合作)
-- [项目简介](#项目简介)
-- [核心亮点](#核心亮点)
-- [功能特性](#功能特性)
-- [支持的网站](#支持的网站)
-- [下载安装](#下载安装)
-- [从源码构建](#从源码构建)
-- [技术栈与架构](#技术栈与架构)
-- [项目结构](#项目结构)
-- [常见问题](#常见问题)
-- [参与贡献](#参与贡献)
-- [Star History](#star-history)
-- [开源协议与致谢](#开源协议与致谢)
-
-## 项目简介
-
-**DownVid** 是一款现代化、高性能、完全开源的跨平台桌面视频下载工具，原生支持 **macOS**、**Windows** 和 **Linux**。
-
-本项目作为 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 与 [FFmpeg](https://ffmpeg.org/) 的图形界面前端，抹平了复杂的命令行参数门槛，带来开箱即用、简洁无干扰的下载体验。
-
-### 核心亮点
-
-- 🌐 **全网 1000+ 站点支持**：深度覆盖主流短视频与长视频平台（抖音、快手、小红书、哔哩哔哩、YouTube、TikTok、X/Twitter、Instagram 等），支持无水印原画质提取。
-- ⚡ **多路并发与下载加速**：直链采用智能分块并发队列调度（最高 16 路），支持断点续传；可选集成 aria2 多连接加速引擎。
-- 🔒 **纯粹开源与注重隐私**：无任何弹窗广告、无捆绑插件、不添加平台强制水印、不收集用户隐私。基于 MIT 协议完全开源。
-- 📦 **开箱即用依赖管理**：内置 Go 依赖边车，统一检测并管理 yt-dlp / FFmpeg；缺失时一键下载到 `~/.downvid/runtime/bin`，无需配置环境变量。
-- 🎨 **精致现代视觉交互**：基于 Material 3 设计语言，界面纯粹干练，全平台提供流畅统一的视觉与操作体验。
-
-项目仍在积极持续演进中。遇到问题或有功能建议，欢迎提交 [Issue](https://github.com/Downvid/downvid/issues)。
+<a href="docs/asses/parse.png"><img src="docs/asses/parse.png" alt="解析结果：视频 / 音频 / 字幕三种模式，按清晰度与帧率分组" width="100%" /></a>
 
 ## 功能特性
 
-| 功能 | 说明 |
-| --- | --- |
-| 多平台解析 | 基于 yt-dlp 支持 1000+ 个视频和音频网站；抖音、快手另有专属直链解析器 |
-| 清晰度与格式 | 支持 360P 至 4K、仅音频（MP3）、仅字幕（SRT）及 YouTube 多音轨选择 |
-| 下载管理 | 队列管理、暂停、恢复、重试、下载进度、速度、剩余时间与文件大小展示 |
-| 下载加速 | 直链使用小块工作队列（默认 8 路、上限 16 路），可选 aria2 多连接；HLS/DASH 分片并发 |
-| 登录内容 | 支持读取已安装浏览器的登录状态，也可以手动导入 `cookies.txt` |
-| 运行依赖管理 | 检测手动指定的路径与 `~/.downvid/runtime/bin` 中的 yt-dlp / FFmpeg；缺失时可在应用内一键下载 |
-| 下载历史 | 自动保存最近 100 条下载记录，支持重命名与一键定位文件 |
-| 自动更新 | 内置自更新机制，支持检查更新与一键静默应用 |
+| | 能力 | 说明 |
+|:--|:--|:--|
+| 📥 | **一键解析下载** | 粘贴链接或整段分享文案自动提取；解析结果按清晰度、帧率、编码分组 |
+| 🎚️ | **画质 / 音轨 / 字幕** | 视频、仅音频、字幕三种模式；YouTube 多音轨与多语言字幕独立选择 |
+| ⏸️ | **断点续传** | 暂停终止整棵进程树，恢复时从已写入位置继续，不重下已完成部分 |
+| 🚀 | **并发加速** | aria2 分片 + 可调连接数；HLS / DASH 走原生分片下载 |
+| 🗂️ | **队列与历史** | 多任务排队、拖动排序、失败重试；历史记录可直接跳转文件所在目录 |
+| 🧩 | **插件系统** | 第三方插件扩展站点支持，权限按 manifest 逐条声明 |
+| 🌗 | **深浅色与多语言** | 跟随系统或手动切换；简体中文、English、Türkçe |
+| 🔄 | **应用内更新** | 检查、下载、安装都在应用内完成，支持静默更新 |
 
 ## 支持的网站
 
-DownVid 通过 yt-dlp 支持 **1000+ 个**视频和音频网站。以下是常见平台示例：
+开箱即用，其余站点多数通过 yt-dlp 的通用提取器也能解析：
 
-| 国内平台 | 国际平台 |
-| --- | --- |
-| 抖音、小红书、快手、西瓜视频、哔哩哔哩（B 站） | YouTube、TikTok、Instagram、X（Twitter）、Facebook |
+`YouTube` `Bilibili` `抖音` `快手` `小红书` `微博` `Twitter / X` `Instagram` `TikTok` `Vimeo` `Twitch` `SoundCloud` `优酷` `腾讯视频` `爱奇艺`
 
-其他网站请参考 [yt-dlp 支持的网站列表](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)。平台可用性可能随网站规则变化而变化。
+> 站点改版会导致解析临时失效，通常随 yt-dlp 更新修复——在「设置 → 运行依赖」里点一次更新即可。
+> 认不了的站点可以试试[插件](docs/dev/plugins.md)。
 
 ## 下载安装
 
-前往 [**GitHub Releases**](https://github.com/Downvid/downvid/releases) 下载最新版本，并按操作系统选择对应安装包：
+| 系统 | 架构 | 安装包 | 便携版 |
+|:--|:--|:--|:--|
+| 🍎 **macOS 11+** | Universal<br /><sub>Apple silicon + Intel</sub> | [`.dmg`](https://github.com/Downvid/downvid/releases/latest) | [`.zip`](https://github.com/Downvid/downvid/releases/latest) |
+| 🪟 **Windows 10/11** | x64 | [`-installer.exe`](https://github.com/Downvid/downvid/releases/latest) | [`.zip`](https://github.com/Downvid/downvid/releases/latest) |
+| 🐧 **Linux** | x64 | [`.deb`](https://github.com/Downvid/downvid/releases/latest)<br /><sub>Debian / Ubuntu</sub> | [`.tar.gz`](https://github.com/Downvid/downvid/releases/latest) |
 
-| 平台 | 推荐安装器 | 便携版 / 更新包 | 架构说明 |
-|:---|:---|:---|:---|
-| **macOS** | `DownVid-Wails-mac-universal-*.dmg` | `DownVid-Wails-mac-universal-*.zip` | 通用版本，同时支持 Apple 芯片与 Intel；拖拽安装 |
-| **Windows** | `DownVid-Wails-windows-x64-*-installer.exe` | `DownVid-Wails-windows-x64-*.zip` | x64 原生安装向导（自动生成快捷方式）或绿色免安装包 |
-| **Linux** | `DownVid-Wails-linux-x64-*.deb` | `DownVid-Wails-linux-x64-*.tar.gz` | Debian / Ubuntu 安装包或通用便携归档 |
+- **macOS**：应用未购买商业签名证书，首次打开若提示未受信任，请在「系统设置 → 隐私与安全性」中点「仍要打开」。
+- **Windows**：安装版会创建快捷方式并支持应用内静默更新；便携版解压即用。
+- **Linux**：`tar.gz` 解压后 `chmod +x downvid && ./downvid`。
 
-安装步骤与常见问题见 [安装指南](./docs/installation.md)。
+yt-dlp 与 FFmpeg **无需预先安装**：应用会优先复用系统里已有的版本，缺失时可在「设置 → 运行依赖」中一键下载。
+更细的步骤与常见问题见[安装指南](docs/installation.md)。
 
 ## 从源码构建
 
-### 环境要求
+<details>
+<summary><b>环境要求与构建命令</b></summary>
 
-- Node.js ≥ 22
-- pnpm ≥ 8
-- Go ≥ 1.27.3
-- Wails CLI v2.16
-
-yt-dlp 和 FFmpeg **无需预先安装**。运行时会优先探测并复用系统已有版本；缺失时可在应用内下载安装。
-
-### 构建步骤
+| 依赖 | 版本 |
+|:--|:--|
+| Node.js | ≥ 22 |
+| pnpm | ≥ 8 |
+| Go | ≥ 1.27.3 |
+| Wails CLI | v2.16 |
 
 ```bash
 git clone https://github.com/Downvid/downvid.git
@@ -171,120 +149,159 @@ pnpm --dir app/frontend install
 # 端到端编译单文件产物（带依赖边车）
 bash app/scripts/build.sh
 
-# 界面快速开发热重载（不带依赖边车）
+# 界面开发热重载（不带依赖边车）
 (cd app && wails dev)
 ```
 
-更多平台构建命令、依赖说明及排错步骤请查看 [从源码构建指南](./docs/build-from-source.md)。
-命令行下载器 `downvid` 的构建、安装与用法见 [CLI 指南](./docs/cli.md)。
+各平台的构建细节与排错见[构建文档](docs/build-from-source.md)。
+
+</details>
 
 ## 技术栈与架构
 
-### 技术栈
+<table>
+<tr>
+<td width="50%" valign="top">
 
-| 技术 | 用途 |
-| --- | --- |
-| [Wails v2](https://wails.io/) | 轻量桌面应用框架，调用原生系统 Webview |
-| [Go](https://go.dev/) | 核心后端（17 个零耦合 internal 包）与依赖管理边车 |
-| [Svelte 5](https://svelte.dev/) | 前端框架（Runes 响应式系统） |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 视频与音频解析引擎 |
-| [FFmpeg](https://ffmpeg.org/) | 音视频合并与转码 |
-| [wmlUpdate](https://github.com/yxxbc/wmlUpdate) | 更新发现、源链降级与下载校验 |
-| [Vitest](https://vitest.dev/) | 纯逻辑单元测试 |
+**技术栈**
 
-### 架构概览
+- **Go 1.27** — 全部业务逻辑，18 个内部包互不依赖
+- **Wails v2.16** — 桌面壳，绑定生成 TS 类型
+- **Svelte 5 + TypeScript** — 界面，runes 状态
+- **Tailwind v4** — CSS-first，语义色 token
+- **yt-dlp + FFmpeg** — 解析与下载/合并
+- **aria2c**（可选）— 分片并发加速
 
-```mermaid
-flowchart LR
-    subgraph WailsApp["DownVid 桌面应用"]
-        SvelteUI["前端界面<br/>Svelte 5 + Vite"] <-->|"Go Bindings"| GoCore["Go 核心引擎<br/>16 个 Internal 包"]
-        GoCore <-->|"嵌入调用"| Sidecar["依赖边车<br/>yt-dlp / FFmpeg / aria2"]
-    end
+</td>
+<td width="50%" valign="top">
+
+**分层**
+
+```text
+app/frontend        Svelte 界面与浏览器预览
+app/*.go            Wails 壳：只搬运，不放业务规则
+app/internal/*      业务逻辑（18 个包，各自可单测）
+  parse             解析、格式归一、平台直链
+  download          yt-dlp 参数、进度行解析、进程树
+  fetch             Go 原生分片下载
+  history           历史读写（原子写 + 损坏备份）
+  settings          设置清洗与合并写入
+  deps / sidecar    运行依赖探测与安装
+backend/            依赖边车（独立二进制）
 ```
 
-详细说明见 [项目结构文档](./docs/project-structure.md)。
+</td>
+</tr>
+</table>
 
-## 项目结构
+<details>
+<summary><b>项目结构</b></summary>
 
-| 目录 | 作用 |
-| --- | --- |
-| `app/internal/` | Go 核心，17 个包互相零依赖（解析、下载、历史、设置、自更新等） |
-| `app/frontend/` | Svelte 5 前端工程，编译后经 `go:embed` 内嵌进二进制 |
-| `app/scripts/` | 桌面端构建入口脚本（`build.sh` 等） |
-| `backend/` | Go 依赖边车，探测并安装运行依赖至 `~/.downvid/runtime/bin` |
-| `shared/` | 前端与脚本共用的坐标与常量契约 |
-| `scripts/` | 自动化生成、发布与静态校验脚本 |
-| `website/` | 官方多平台直链分发落地页 |
-| `docs/` | 安装、构建、维护与发布文档 |
+```text
+.
+├── app/                  Wails 桌面应用（Go + Svelte）
+│   ├── frontend/         界面（独立 pnpm 包）
+│   ├── internal/         业务逻辑，18 个互不依赖的包
+│   └── cmd/              CLI 与容器端入口
+├── backend/              依赖边车（探测 / 下载 yt-dlp、ffmpeg、aria2）
+├── shared/               前后端与官网共用的常量
+├── docs/                 架构、构建、插件、排错文档
+├── scripts/              发布、校验、生成脚本
+├── tests/                跨语言契约与发布流程测试
+└── website/              官网（无构建的静态站）
+```
+
+</details>
+
+## 赞助与商务合作
+
+**软件本身完全开源，不含任何商业广告，将来也不会有。** 如果它帮到了你，欢迎支持持续维护：
+
+<table>
+<tr>
+<td align="center" width="240" valign="top">
+  <img src="app/frontend/src/assets/donate.jpg" alt="微信赞赏码" width="168" /><br /><br />
+  <b>微信扫码赞赏</b>
+</td>
+<td align="center" width="240" valign="top">
+  <a href="https://afdian.com/a/xynrin"><img src="https://pic1.afdiancdn.com/static/img/welcome/button-sponsorme.png" alt="爱发电" width="168" /></a><br /><br />
+  <b><a href="https://afdian.com/a/xynrin">爱发电</a></b>
+</td>
+</tr>
+</table>
+
+- 💖 **其他赞助方式**：[xynrin@icloud.com](mailto:xynrin@icloud.com?subject=%5BDownVid%5D%20%E8%B5%9E%E5%8A%A9)
+- 💼 **商务合作**：[xynrin@icloud.com](mailto:xynrin@icloud.com?subject=%5BDownVid%5D%20%E5%95%86%E5%8A%A1%E5%90%88%E4%BD%9C)
 
 ## 常见问题
 
 <details>
-<summary><strong>提示缺少 yt-dlp 或 FFmpeg，怎么办？</strong></summary>
+<summary><b>下载很慢 / 卡在 99%？</b></summary>
 
-安装包不会预置这两个工具。应用启动时会先探测系统中的可用版本；若未找到，可在提示窗口中一键下载安装至 `~/.downvid`，或前往「设置 → 运行依赖」管理。
+先看「设置 → 运行依赖」是否检测到了 aria2；没有的话加速不会生效，只能走单连接。
+另外 YouTube 的连接数超过 8 后会被限流，速度反而更慢——应用已封顶在 8。
+
 </details>
 
 <details>
-<summary><strong>macOS 提示无法验证开发者，怎么办？</strong></summary>
+<summary><b>解析失败，提示需要签名或人机验证？</b></summary>
 
-因应用未购买商业签名，首次打开时，请前往「系统设置 → 隐私与安全性」中点击「仍要打开」。若仍遇到问题，请参考 [故障排除指南](./docs/troubleshooting.md)。
+抖音等平台会要求站点签名，应用通过本机 Chrome / Edge 的临时会话完成解析。
+若机器上没有 Chromium 系浏览器，请安装其一，或在「设置 → Cookie」配置登录信息。
+
 </details>
 
 <details>
-<summary><strong>某些视频下载失败，怎么办？</strong></summary>
+<summary><b>为什么 macOS 提示「无法验证开发者」？</b></summary>
 
-部分网站要求用户登录。请确认你有权访问该内容，并尝试在设置中读取浏览器登录状态或导入 `cookies.txt`。
+应用未购买 Apple 商业签名证书。在「系统设置 → 隐私与安全性」中点击「仍要打开」即可，只需一次。
+
 </details>
 
-更多问题见 [FAQ](./docs/faq.md) 与 [故障排除指南](./docs/troubleshooting.md)。
+<details>
+<summary><b>支持下载会员 / 付费内容吗？</b></summary>
+
+只支持你**已经有权访问**的内容。应用不会绕过付费墙或 DRM。
+
+</details>
+
+更多问题见[故障排除](docs/troubleshooting.md)。
 
 ## 参与贡献
 
-欢迎提交 Issue、改进文档或发起 Pull Request。
-
-提交前建议运行：
+欢迎提 Issue 与 PR。动手之前请先读 [AGENTS.md](AGENTS.md)：里面有架构边界、
+测试要求与代码风格，CI 会按那份约定检查。
 
 ```bash
-pnpm --dir app/frontend check
-pnpm lint:boundaries
-pnpm lint:icons
-pnpm lint:website
-pnpm test
+pnpm --dir app/frontend check   # 类型检查
+pnpm --dir app/frontend test    # 前端单测
+(cd app && go test ./...)       # Go 单测
+pnpm test                       # 跨语言契约测试
 ```
-
-更多流程请查看 [贡献指南](./CONTRIBUTING.md) 和 [仓库规范](./docs/standards.md)。
 
 ### 贡献者
 
-感谢所有为 DownVid 做出贡献的人：
+感谢每一位让 DownVid 更好用的人：
 
 <a href="https://github.com/Downvid/downvid/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=Downvid/downvid" alt="Contributors" />
 </a>
 
+土耳其语 README 由 [@Burakceliks](https://github.com/Burakceliks) 提供。
+
 ## Star History
 
-<a href="https://www.star-history.com/?repos=yxxbc%2Fdownvid&type=date&legend=bottom-right">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Downvid/downvid&type=date&theme=dark&legend=bottom-right" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Downvid/downvid&type=date&legend=bottom-right" />
-    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Downvid/downvid&type=date&legend=bottom-right" />
-  </picture>
+<a href="https://star-history.com/#Downvid/downvid&Date">
+  <img src="https://api.star-history.com/svg?repos=Downvid/downvid&type=Date" alt="Star History" width="100%" />
 </a>
 
 ## 开源协议与致谢
 
-DownVid 基于 [MIT License](./LICENSE) 开源。
-
-关于项目名称、Logo 及第三方托管服务的品牌使用规则，请参阅[品牌与商标使用政策](./TRADEMARKS.md)。
-
-DownVid 由 [Downvid](https://github.com/Downvid) 组织开发与维护。本仓库全部代码的版权与许可声明记录在 [LICENSE](./LICENSE) 中。
-
----
+以 **MIT** 协议开源，由 [DownVid](https://github.com/Downvid) 组织开发与维护。
+解析与下载能力来自 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 与 [FFmpeg](https://ffmpeg.org/)，加速来自 [aria2](https://aria2.github.io/)。
+全部版权与许可声明见 [LICENSE](./LICENSE)。
 
 <div align="center">
-
-<a href="https://github.com/Downvid/downvid">DownVid</a> · Made with care by Xynrin
-
+<br />
+<a href="https://github.com/Downvid/downvid">DownVid</a> · Made with care by <a href="https://github.com/Xynrin">Xynrin</a>
 </div>

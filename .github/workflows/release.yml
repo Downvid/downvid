@@ -118,6 +118,7 @@ jobs:
       - name: 契约与静态校验（图标 / 官网 / 依赖清单 / 边界 / 文档）
         run: |
           pnpm lint:icons
+          pnpm lint:appicon
           pnpm lint:website
           pnpm lint:boundaries
           pnpm lint:docs
@@ -626,23 +627,6 @@ jobs:
             --notes-file /tmp/release-notes.cnb.md \
             --out /tmp/manifest.cnb.json
           echo "ready=true" >> "$GITHUB_OUTPUT"
-
-      - name: 在 GitHub Release 中补充已同步的镜像入口
-        if: steps.gitee.outputs.ready == 'true' || steps.cnb.outputs.ready == 'true'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITEE_READY: ${{ steps.gitee.outputs.ready }}
-          CNB_READY: ${{ steps.cnb.outputs.ready }}
-        run: |
-          sources=github
-          if [ "$GITEE_READY" = true ]; then sources="$sources,gitee"; fi
-          if [ "$CNB_READY" = true ]; then sources="$sources,cnb"; fi
-          {
-            cat /tmp/missing-notice.md
-            node scripts/gen-release-notes.mjs artifacts "$VERSION" CHANGELOG.md --sources="$sources"
-          } > /tmp/release-notes.synced.md
-          gh release edit "v$VERSION" --notes-file /tmp/release-notes.synced.md
 
       # ===== 官网版本号：只在确认发布成功之后才刷 =====
       #

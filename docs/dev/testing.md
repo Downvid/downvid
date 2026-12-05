@@ -30,6 +30,7 @@ pnpm test
 # 静态校验
 pnpm lint:boundaries                 # G1：app/internal 包之间不得互相 import
 pnpm lint:icons                      # 图标名是否有效（写错会静默渲染成文字）
+pnpm lint:appicon                    # appicon.png 仍是自己的图标（不是 Wails 默认图）
 pnpm lint:website                    # 官网词条 / 资源 / 配色 / 产物名
 pnpm lint:docs                       # 本文件 ↔ CLAUDE.md 一致 + 引用路径真实存在
 pnpm lint:workflows                  # 「用了某工具」与「装该工具」成对

@@ -55,6 +55,7 @@ pnpm --dir app/frontend check:quality  # 文件名消歧验证（需 dev server�
 pnpm lint:i18n:app
 pnpm lint:boundaries                 # G1：internal 包之间不得互相 import
 pnpm lint:docs                       # 本文件 ↔ CLAUDE.md ↔ 代码
+pnpm lint:appicon                    # appicon.png 仍是自己的图标（Wails 会静默补默认图）
 ```
 
 测试分三层：Go 核心、Go 侧车、前端纯逻辑。细节见

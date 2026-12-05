@@ -18,3 +18,7 @@ frontend/wailsjs/
 # bin/.gitkeep 保留目录本身，否则 `//go:embed all:bin` 会编译失败。
 internal/sidecar/bin/*
 !internal/sidecar/bin/.gitkeep
+
+# 由 appicon.png 生成，不需要入库（缺失时 wails build 会自动重建）
+build/darwin/iconfile.icns
+build/windows/icon.ico

@@ -62,6 +62,7 @@ pnpm --dir app/frontend check:quality  # filename disambiguation QA (needs dev s
 pnpm lint:i18n:app
 pnpm lint:boundaries                 # G1: app/internal packages must not import each other
 pnpm lint:docs                       # this file <-> AGENTS.md <-> code
+pnpm lint:appicon                    # appicon.png is still ours (Wails silently restores its default)
 ```
 
 Three test layers: Go core, Go sidecar, frontend pure logic. Details in

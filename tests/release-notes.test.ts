@@ -4,7 +4,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-// 下载入口按系统和架构分组，同一行的每个下载源必须指向同一份资产。
+/**
+ * Release 正文的模板契约。
+ *
+ * 正文只保留四块：更新内容、Change Logo、每个产物一枚徽章、按架构的下载表。
+ * 其它内容（平台说明、依赖说明、交流群、镜像入口）一律不要——镜像由应用内
+ * 提供，页面上的重复说明只会变成噪音。
+ */
 const SCRIPT = path.resolve(import.meta.dirname, '../scripts/gen-release-notes.mjs')
 
 const ARTIFACTS = [
@@ -12,10 +18,8 @@ const ARTIFACTS = [
   'DownVid-Wails-mac-universal-1.9.0.zip',
   'DownVid-Wails-windows-x64-1.9.0-installer.exe',
   'DownVid-Wails-windows-x64-1.9.0.zip',
-  'DownVid-Wails-windows-arm64-1.9.0-installer.exe',
   'DownVid-Wails-linux-x64-1.9.0.deb',
   'DownVid-Wails-linux-x64-1.9.0.tar.gz',
-  'DownVid-Wails-linux-arm64-1.9.0.deb',
 ]
 
 const BASE = {
@@ -34,77 +38,107 @@ function render(artifacts: string[], ...args: string[]) {
   }
 }
 
-describe('gen-release-notes', () => {
-  it('每个系统、架构和格式都提供同一份包的三个下载源', () => {
-    const body = render(ARTIFACTS, '--sources=github,gitee,cnb')
-    expect(body.match(/^#### .+$/gm)).toEqual(['#### macOS', '#### Windows', '#### Linux'])
+/** 正文里的徽章数量（每个产物一个；同一行可能有多个，按出现次数算） */
+const badgeCount = (body: string) => (body.match(/img\.shields\.io/g) ?? []).length
+
+describe('gen-release-notes 模板', () => {
+  it('只有更新内容、Change Logo、徽章与下载表', () => {
+    const body = render(ARTIFACTS)
+    const headings = body.match(/^## .+$/gm) ?? []
+    expect(headings).toEqual(['## 📝 更新内容 / What\'s Changed', '## 🎨 Change Logo'])
+
+    // 徽章：6 个产物正好 6 枚，且排在下载表之前
+    expect(badgeCount(body)).toBe(6)
+    expect(body.indexOf('img.shields.io')).toBeLessThan(body.indexOf('| 系统 / OS |'))
+
+    // 下载表按「系统 / 架构 / 下载」三列，每个产物在表里出现一次
+    expect(body).toContain('| 系统 / OS | 架构 / Architecture | 下载 / Download |')
     for (const name of ARTIFACTS) {
-      const rows = body.split('\n').filter((line) => line.includes(name))
-      expect(rows, name).toHaveLength(1)
-      const urls = [...rows[0].matchAll(/\]\((https:\/\/[^)]+\/releases\/download\/[^)]+)\)/g)]
-      expect(urls.map((m) => m[1]), name).toEqual(
-        Object.values(BASE).map((base) => `${base}/${name}`),
-      )
-    }
-    expect(body).toContain('Universal（Apple 芯片 / Apple silicon + Intel）')
-    expect(body.match(/\*\*ARM64（ARM）\*\*/g)).toHaveLength(2)
-    expect(body).toContain('logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2C')
-    expect(body).not.toContain('/releases/tag/')
-  })
-
-  it('只展示就绪的下载源，各镜像以自己的地址为先且保留 GitHub', () => {
-    const github = render(ARTIFACTS)
-    for (const name of ARTIFACTS) expect(github).toContain(`${BASE.github}/${name}`)
-    expect(github).not.toContain(BASE.gitee)
-    expect(github).not.toContain(BASE.cnb)
-
-    for (const source of ['gitee', 'cnb'] as const) {
-      const other = source === 'gitee' ? 'cnb' : 'gitee'
-      const body = render(ARTIFACTS, `--sources=${source},github`)
-      expect(body).not.toContain(BASE[other])
-      for (const name of ARTIFACTS) {
-        const line = body.split('\n').find((row) => row.includes(name)) ?? ''
-        expect(line).toContain(`${BASE[source]}/${name}`)
-        expect(line).toContain(`${BASE.github}/${name}`)
-        expect(line.indexOf(BASE[source])).toBeLessThan(line.indexOf(BASE.github))
-      }
+      expect(body.split(name).length - 1, name).toBe(2) // 徽章 + 表格
     }
   })
 
-  it('缺系统、缺架构或某种格式时明确区分，不生成不存在的包', () => {
-    const body = render([
-      'DownVid-Wails-mac-arm64-1.9.0.dmg',
-      'DownVid-Wails-windows-x64-1.9.0.zip',
-      'DownVid-Wails-linux-x64-1.9.0-rc.1.deb',
-      'DownVid-Wails-windows-arm64-1.9.0-rc.1-installer.exe',
-      'DownVid-Wails-windows-arm64-1.8.9-installer.exe',
-      'DownVid-Wails-linux-x64-1.9.0.deb.sha256',
-    ], '--sources=github,gitee,cnb')
-    const [, mac, windows, linux] = body.split(/^#### (?:macOS|Windows|Linux)$/m)
-    expect(mac).toContain('**ARM64（Apple 芯片 / Apple silicon）**')
-    expect(mac).toContain('Not in this release: x64（Intel）')
-    expect(windows).toContain('Not in this release: ARM64（ARM）')
-    expect(linux).toContain('No package in this release.')
-    expect(windows).toContain('**便携版 ZIP / Portable**（推荐 / Recommended）')
-    expect(body).not.toContain('-rc.1')
-    expect(body).not.toContain('1.8.9-installer.exe')
-    expect(body).not.toContain('.deb.sha256')
-    expect(body).not.toContain('windows-x64-1.9.0-installer.exe')
-    expect(body).not.toContain('linux-arm64-1.9.0.tar.gz')
+  it('不再包含平台说明、依赖说明、交流群与页脚', () => {
+    const body = render(ARTIFACTS)
+    for (const noise of [
+      'Platform Notes',
+      '运行依赖',
+      '自动更新',
+      '交流群',
+      'qq.com',
+      'Troubleshooting',
+      '完整历史见',
+      '直接下载 / Direct Downloads',
+      'No package in this release',
+    ]) {
+      expect(body, noise).not.toContain(noise)
+    }
   })
 
-  it('没有构建时不声称可以下载，只保留安装说明', () => {
-    const body = render([])
-    expect(body.match(/No package in this release\./g)).toHaveLength(3)
-    expect(body).not.toContain('/releases/download/')
-    expect(body).toContain('Platform Notes')
-    expect(body).not.toMatch(/(?:qm|qun)\.qq\.com|logo=qq|交流群/)
+  it('GitHub 正文只链接 GitHub（镜像入口在应用内）', () => {
+    const body = render(ARTIFACTS)
+    expect(body).toContain(BASE.github)
+    expect(body).not.toContain(BASE.gitee)
+    expect(body).not.toContain(BASE.cnb)
   })
 
-  it('非镜像脚本支持的格式只链接 GitHub，不捏造镜像链接', () => {
+  it('镜像页正文优先链接自己的镜像，但每个产物只出现一次链接', () => {
+    const body = render(ARTIFACTS, '--sources=gitee,github')
+    expect(body).toContain(BASE.gitee)
+    expect(body).not.toContain(BASE.cnb)
+    // 同一产物不会同时给 Gitee 与 GitHub 两个链接（那样表格会变噪音）
+    const row = body.split('\n').find((line) => line.includes(ARTIFACTS[0])) ?? ''
+    expect(row).toContain(BASE.gitee)
+    expect(row).not.toContain(BASE.github)
+  })
+
+  it('镜像没有同步的格式回落到 GitHub，不制造 404', () => {
     const file = 'DownVid-Wails-linux-x64-1.9.0.rpm'
     const body = render([file], '--sources=cnb,github')
     expect(body).toContain(`${BASE.github}/${file}`)
     expect(body).not.toContain(BASE.cnb)
+  })
+
+  it('缺产物时表格只列实际存在的包，不捏造下载项', () => {
+    const body = render([
+      'DownVid-Wails-mac-universal-1.9.0.dmg',
+      'DownVid-Wails-windows-x64-1.9.0.zip',
+      'DownVid-Wails-linux-x64-1.9.0.deb.sha256',
+      'DownVid-Wails-windows-arm64-1.8.9-installer.exe',
+    ])
+    expect(badgeCount(body)).toBe(2)
+    expect(body).not.toContain('.sha256')
+    expect(body).not.toContain('1.8.9')
+    // macOS 只有 DMG 时，ZIP 不应出现
+    const macRow = body.split('\n').find((line) => line.startsWith('| 🍎')) ?? ''
+    expect(macRow).toContain('[DMG]')
+    expect(macRow).not.toContain('[ZIP]')
+  })
+
+  it('完全没有产物时不输出下载表体（不给空表）', () => {
+    const body = render([])
+    expect(badgeCount(body)).toBe(0)
+    expect(body).not.toContain('/releases/download/')
+    expect(body).not.toMatch(/\| 🍎/)
+  })
+
+  it('更新内容取自 CHANGELOG 对应版本', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'downvid-cl-'))
+    const changelog = path.join(dir, 'CHANGELOG.md')
+    fs.writeFileSync(
+      changelog,
+      ['# Changelog', '', '## [1.9.0] - 2026-01-01', '', '- 修好了某个东西', '', '## [1.8.0]', '- 旧版本'].join('\n'),
+    )
+    try {
+      const body = execFileSync(
+        process.execPath,
+        [SCRIPT, fs.mkdtempSync(path.join(os.tmpdir(), 'downvid-arts-')), '1.9.0', changelog],
+        { encoding: 'utf8' },
+      )
+      expect(body).toContain('修好了某个东西')
+      expect(body).not.toContain('旧版本')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

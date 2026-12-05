@@ -1,0 +1,3 @@
+# app/build/appicon.png 的 SHA-256（由 scripts/lint-app-icon.mjs --update 写入）
+# 图标是 Wails 的默认图时会与脚本里的默认哈希一致——那说明文件被误删后自动补回了。
+738c724e45f067bcfb8eb6bbecf5141450de8af197da2b833618ca06754df7ba
