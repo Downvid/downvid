@@ -426,3 +426,54 @@ func TestChunkSizeInAudioMode(t *testing.T) {
 }
 
 func ctx2() BuildArgsContext { return baseCtx() }
+
+// 前端会写 `[144p60]` / `[1080p60-137]` 这类标签，Go 侧必须认出它已经是
+// 清晰度后缀，不能重复追加 `[%(height,format_id)s]`。
+func TestBuildArgsDoesNotDoubleQualitySuffix(t *testing.T) {
+	cases := []string{
+		"%(title)s [1080p].%(ext)s",
+		"%(title)s [144p60].%(ext)s",
+		"%(title)s [1080p60-137].%(ext)s",
+	}
+	for _, tpl := range cases {
+		o := baseOptions()
+		o.FilenameTmpl = tpl
+		out, ok := valueAfter(BuildArgs(o, t.TempDir(), BuildArgsContext{}), "-o")
+		if !ok {
+			t.Fatalf("模板 %q 没有 -o", tpl)
+		}
+		if strings.Count(out, "[") != strings.Count(tpl, "[") {
+			t.Errorf("模板 %q 被重复追加了清晰度后缀：%s", tpl, out)
+		}
+	}
+}
+
+// YouTube 的连接数必须封顶在 8：更高的档位不再更快，只会触发限流、
+// 让「加速」变得不稳定（跑几秒掉速、重试）。
+func TestBuildArgsClampsYoutubeConnections(t *testing.T) {
+	for _, stop := range []int{12, 16} {
+		o := baseOptions()
+		o.URL = "https://www.youtube.com/watch?v=x"
+		o.Acceleration = &Acceleration{Enabled: boolPtr(true), MaxConnections: stop}
+		args := BuildArgs(o, t.TempDir(), BuildArgsContext{Aria2Path: "/usr/bin/aria2c"})
+
+		joined := strings.Join(args, " ")
+		if !strings.Contains(joined, "--split=8") || !strings.Contains(joined, "--max-connection-per-server=8") {
+			t.Errorf("档位 %d 在 YouTube 上应封顶 8：%s", stop, joined)
+		}
+		if strings.Contains(joined, "--split=16") || strings.Contains(joined, "--split=12") {
+			t.Errorf("档位 %d 不应原样下传：%s", stop, joined)
+		}
+	}
+}
+
+// 非 YouTube 站点保持用户的连接数：封顶只针对会限流的 googlevideo。
+func TestBuildArgsKeepsNonYoutubeConnections(t *testing.T) {
+	o := baseOptions()
+	o.URL = "https://vimeo.com/1"
+	o.Acceleration = &Acceleration{Enabled: boolPtr(true), MaxConnections: 16}
+	args := BuildArgs(o, t.TempDir(), BuildArgsContext{Aria2Path: "/usr/bin/aria2c"})
+	if !strings.Contains(strings.Join(args, " "), "--split=16") {
+		t.Errorf("非 YouTube 站点应保留 16 连接：%v", args)
+	}
+}

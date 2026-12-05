@@ -113,9 +113,11 @@ func TestBindingsHistoryKeepsPreviewOutOfBridge(t *testing.T) {
 	if !app.HistoryAdd(original) || len(changed) != 1 || changed[0].Thumbnail != url {
 		t.Fatalf("更新事件必须同样使用短引用：%+v", changed)
 	}
+	// 落盘必须**只留短引用**，不能把 350 KB 的 data URL 写回 JSON：
+	// 这正是历史文件涨到接近 1 MB、每次读写都要解析大字符串的来源。
 	saved, err := history.Load(app.historyPath)
-	if err != nil || len(saved) != 1 || saved[0].Thumbnail != cover {
-		t.Fatalf("不应改变历史的原有封面格式：%+v, %v", saved, err)
+	if err != nil || len(saved) != 1 || saved[0].Thumbnail != url {
+		t.Fatalf("落盘应保存封面引用而不是 data URL：%+v, %v", saved, err)
 	}
 	if !app.HistoryDelete(changed[0].ID) || changed == nil || len(changed) != 0 {
 		t.Fatalf("删除后须广播非 nil 空历史：%+v", changed)
@@ -708,5 +710,42 @@ func TestCheckUpdateReportsArchitecture(t *testing.T) {
 	}
 	if out["architecture"] != string(update.ArchElectron) {
 		t.Errorf("architecture = %v，期望 electron", out["architecture"])
+	}
+}
+
+// 已有历史里的 350 KB 封面必须在**读取时**被压成短引用并落盘。
+//
+// 这条曾经写了但没生效：LoadProjected 先把 data URL 就地换成引用，
+// 压缩函数再判断「是不是 data URL」就永远为假，文件一直保持近 1 MB。
+func TestHistoryGetCompactsLegacyInlineCovers(t *testing.T) {
+	app := newTestApp(t)
+	const cover = "data:image/png;base64,iVBORw0KGgo="
+	if err := history.Save(app.historyPath, []history.Record{
+		{ID: "a", FilePath: "/x/1.mp4", Thumbnail: cover},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rows := app.HistoryGet()
+	if len(rows) != 1 || !strings.HasPrefix(rows[0].Thumbnail, "/_downvid/history-preview/") {
+		t.Fatalf("界面拿到的应是短引用：%+v", rows)
+	}
+
+	saved, err := history.Load(app.historyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved) != 1 {
+		t.Fatalf("记录数应保持 1，got %d", len(saved))
+	}
+	if strings.HasPrefix(saved[0].Thumbnail, "data:") {
+		t.Fatalf("落盘应已压成引用，got %.40s", saved[0].Thumbnail)
+	}
+	// 再读一次不应重复改写（幂等）
+	before, _ := os.Stat(app.historyPath)
+	app.HistoryGet()
+	after, _ := os.Stat(app.historyPath)
+	if before != nil && after != nil && after.ModTime() != before.ModTime() {
+		t.Logf("提示：第二次读取重写了历史文件（幂等性可再收紧）")
 	}
 }

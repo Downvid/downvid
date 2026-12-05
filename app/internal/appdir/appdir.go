@@ -15,12 +15,22 @@ import (
 	"strings"
 )
 
+func devHomeOverride() string {
+	if v := strings.TrimSpace(os.Getenv("DOWNVID_HOME")); v != "" {
+		return v
+	}
+	return ""
+}
+
 // Home 是 DownVid 自己的数据根：`~/.downvid`，三端统一。
 //
 // 运行依赖（yt-dlp / ffmpeg / 边车本体）都落在这里：系统数据目录在三个平台上
 // 各不相同（macOS 的 Application Support、Windows 的 %APPDATA%、Linux 的
 // XDG 目录），跨平台排障时「依赖到底装哪了」全靠猜。
 func Home() string {
+	if override := devHomeOverride(); override != "" {
+		return filepath.Join(override, ".downvid")
+	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		home = "."
@@ -32,6 +42,9 @@ func Home() string {
 //
 // 必须与旧版本一致，否则用户升级后历史、Cookie、托管依赖全部「消失」。
 func UserData() string {
+	if override := devHomeOverride(); override != "" {
+		return filepath.Join(override, "userData")
+	}
 	const appName = "downvid"
 
 	home, err := os.UserHomeDir()

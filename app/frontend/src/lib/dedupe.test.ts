@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { findExistingDownload } from './dedupe'
+import { variantKeyOf } from './identity'
 import type { HistoryItem } from './types'
 import type { Mode } from './constants'
 
@@ -105,5 +106,48 @@ describe('findExistingDownload', () => {
     ]
     expect(findExistingDownload(history, video, URL, { quality: '720P', mode: 'video' })?.id).toBe('b')
     expect(findExistingDownload(history, video, URL, { quality: '480P', mode: 'video' })).toBeNull()
+  })
+})
+
+describe('findExistingDownload · 变体键', () => {
+  const videoWithID = { url: URL, title: '猫咪视频' }
+  const KEY = variantKeyOf('bilibili:BV1xx', 'video', '1080P')
+
+  it('变体键相同 → 拦下，即便 URL 不同（分享链接每次都不一样）', () => {
+    const got = findExistingDownload(
+      [item({ url: 'https://b23.tv/other-share', variantKey: KEY, videoId: 'bilibili:BV1xx' })],
+      videoWithID,
+      URL,
+      { quality: '1080P', mode: 'video', variantKey: KEY },
+    )
+    expect(got).not.toBeNull()
+  })
+
+  it('变体键不同 → 放行', () => {
+    const got = findExistingDownload(
+      [item({ variantKey: variantKeyOf('bilibili:BV1xx', 'video', '8K') })],
+      videoWithID,
+      URL,
+      { quality: '1080P', mode: 'video', variantKey: KEY },
+    )
+    expect(got).toBeNull()
+  })
+
+  it('旧历史没有变体键 → 回退到 URL+清晰度判据', () => {
+    const got = findExistingDownload([item({ variantKey: undefined })], videoWithID, URL, {
+      quality: '1080P',
+      mode: 'video',
+      variantKey: KEY,
+    })
+    expect(got).not.toBeNull()
+  })
+
+  it('当前没有变体键（旧任务/选择为空）→ 也回退，不误拦', () => {
+    const got = findExistingDownload([item({})], videoWithID, URL, {
+      quality: '1080P',
+      mode: 'video',
+      variantKey: '',
+    })
+    expect(got).not.toBeNull()
   })
 })

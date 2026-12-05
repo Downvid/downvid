@@ -553,8 +553,12 @@ func saveHistory(userData, url string, info *parse.VideoInfo, path, ext, quality
 		Format:    ext,
 		Quality:   quality,
 	}
+	if info.ID != "" {
+		rec.VideoID = "site:" + info.ID
+	}
 	if size > 0 {
 		rec.FileSize = download.FormatBytesInt(size)
+		rec.SizeBytes = size
 	}
 	next := history.Upsert(records, rec, newID(), nowISO(), "")
 	return history.Save(historyPath, next)

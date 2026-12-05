@@ -186,3 +186,37 @@ func TestLoadProjectedRejectsInvalidTail(t *testing.T) {
 		}
 	}
 }
+
+// Absorb 必须把 data URL 换成短引用，且缓存文件真的落盘。
+// 这是「历史文件 750 KB、每次读写都要搬大字符串」的回归测试。
+func TestAbsorbReplacesDataURLWithReference(t *testing.T) {
+	dir := t.TempDir()
+	c := PreviewCache{Dir: dir}
+	// 1x1 PNG
+	data := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+	got := c.Absorb(Record{ID: "a", Thumbnail: data})
+	if strings.HasPrefix(got.Thumbnail, "data:") {
+		t.Fatalf("Absorb 后不应保留 data URL，got %.40s", got.Thumbnail)
+	}
+	if !strings.HasPrefix(got.Thumbnail, previewPrefix) {
+		t.Fatalf("应换成预览引用，got %q", got.Thumbnail)
+	}
+	name := strings.TrimPrefix(got.Thumbnail, previewPrefix)
+	if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+		t.Fatalf("缓存文件应已写入：%v", err)
+	}
+	// 再吸收一次得到同一个引用（幂等，按内容哈希）
+	if again := c.Absorb(Record{ID: "a", Thumbnail: data}); again.Thumbnail != got.Thumbnail {
+		t.Errorf("同一张图应得到同一引用：%q vs %q", again.Thumbnail, got.Thumbnail)
+	}
+}
+
+// 远程 URL 原样保留（不能把 http 地址当成内嵌图片）。
+func TestAbsorbKeepsRemoteURL(t *testing.T) {
+	c := PreviewCache{Dir: t.TempDir()}
+	got := c.Absorb(Record{Thumbnail: "https://i.ytimg.com/vi/x/hq.jpg"})
+	if got.Thumbnail != "https://i.ytimg.com/vi/x/hq.jpg" {
+		t.Fatalf("远程 URL 不该被改写，got %q", got.Thumbnail)
+	}
+}

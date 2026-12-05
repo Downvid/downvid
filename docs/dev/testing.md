@@ -15,7 +15,14 @@ cd backend && gofmt -l . && go vet ./... && go test -shuffle=on ./...
 # 前端
 pnpm --dir app/frontend check        # svelte-check
 pnpm lint:i18n:app                   # 中英词条成对 + t() key 存在
-pnpm --dir app/frontend test         # 前端纯逻辑单测
+pnpm --dir app/frontend test         # 前端纯逻辑单测 + 跨语言契约对拍
+
+# 浏览器点击级验证（需要先起 dev server：pnpm --dir app/frontend dev）
+pnpm --dir app/frontend check:dedupe     # 同视频不同分享链接 / 换清晰度放行 / 同变体不重复
+pnpm --dir app/frontend check:progress   # 进度事件：百分比、未知总量、速度数值
+pnpm --dir app/frontend check:quality    # 同分辨率多格式生成不同文件名
+pnpm --dir app/frontend check:about      # 关于页一屏显示与入口
+pnpm --dir app/frontend check:slider     # 滑块拖动真的改值
 
 # 根目录纯逻辑单测（shared/ 与发布脚本）
 pnpm test
@@ -37,6 +44,10 @@ bash app/scripts/build.sh            # 单文件产物
 ```
 
 ## 关于测试
+
+**单测只证明判据本身，不证明接线。** 凡是「解析 → 选择 → 点击 → 后端调用」
+这类链路，至少有一个 puppeteer 脚本按真实鼠标/键盘事件走一遍（`scripts/check-*.mjs`）。
+纯函数测试仍要做变异验证：把被测逻辑改坏，确认用例真的会红。
 
 三层：**Go 核心**（`app/internal/*/**_test.go`）、**Go 侧车**（`backend/internal/*/**_test.go`）、
 **前端纯逻辑**（`app/frontend/src/lib/*.test.ts` 与 `tests/*.test.ts`）。

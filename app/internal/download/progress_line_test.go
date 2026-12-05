@@ -88,6 +88,16 @@ func TestParseLineProgress(t *testing.T) {
 	if ev.ETA != "00:02" {
 		t.Errorf("ETA = %q", ev.ETA)
 	}
+	// 数值版：界面自己反算会算错（暂停续传后是平均速度），必须由这里给准
+	if ev.TotalBytes != 10485760 || ev.BytesDone != 5242880 {
+		t.Errorf("数值字节数 = %d/%d", ev.BytesDone, ev.TotalBytes)
+	}
+	if math.Abs(ev.SpeedBps-2097152) > 0.01 {
+		t.Errorf("SpeedBps = %v", ev.SpeedBps)
+	}
+	if math.Abs(ev.ETASec-2) > 0.01 {
+		t.Errorf("ETASec = %v", ev.ETASec)
+	}
 	if !st.Started {
 		t.Error("应标记已开始")
 	}
@@ -254,3 +264,109 @@ func indexSub(s, sub string) int {
 }
 
 var _ = reflect.DeepEqual
+
+// 总大小未知（HLS / DASH、aria2 未报总量）时，Percent 只能是 0；
+// 界面必须靠 BytesDone 显示进度，否则永远停在「0%」，看起来像卡死。
+func TestParseLineProgressUnknownTotalStillReportsBytes(t *testing.T) {
+	st := &LineState{}
+	ev := ParseLine("[dvp]1048576|NA|NA|NA|NA|NA|NA", st, nil)
+
+	if ev.Kind != "progress" {
+		t.Fatalf("Kind = %q（总大小未知仍是有效进度）", ev.Kind)
+	}
+	if ev.Percent != 0 {
+		t.Errorf("Percent = %v，未知总量不应编造百分比", ev.Percent)
+	}
+	if ev.BytesDone != 1048576 {
+		t.Errorf("BytesDone = %d，界面靠它显示已下载量", ev.BytesDone)
+	}
+	if ev.TotalBytes != 0 {
+		t.Errorf("TotalBytes = %d，应保持 0 表示未知", ev.TotalBytes)
+	}
+}
+
+// 视频+音频两条流：整体百分比必须连续，不能视频下完就停在 99%。
+//
+// 真实表现（用户报的）：视频流 100% 后画面卡在 99%，然后音频整段没有进度，
+// 直到合并完成才跳到 100%。根因是界面只拿到了单条流的百分比。
+func TestParseLineTwoStreamsOverallPercent(t *testing.T) {
+	st := NewLineState(2)
+
+	send := func(line string) Event {
+		return ParseLine(line, st, nil)
+	}
+
+	// 第一条流（视频）走到 100%
+	ev := send("[dvp]950000|1000000|NA|1000|1|0|0")
+	if ev.StreamIndex != 0 || ev.StreamCount != 2 {
+		t.Fatalf("视频流应为 1/2，got %d/%d", ev.StreamIndex+1, ev.StreamCount)
+	}
+	if math.Abs(ev.OverallPercent-47.5) > 0.1 {
+		t.Errorf("视频 95%% 时整体应约 47.5%%，got %.2f", ev.OverallPercent)
+	}
+
+	ev = send("[dvp]1000000|1000000|NA|1000|1|0|0")
+	if ev.OverallPercent > 50.01 {
+		t.Errorf("视频下完整体不该到 100%%，got %.2f", ev.OverallPercent)
+	}
+
+	// 第二条流（音频）从 0 开始：整体必须是 50%，而不是回退到 0 或停在 99
+	ev = send("[dvp]0|500000|NA|1000|1|0|0")
+	if ev.StreamIndex != 1 {
+		t.Fatalf("应识别为第二条流，got index=%d", ev.StreamIndex)
+	}
+	if math.Abs(ev.OverallPercent-50) > 0.5 {
+		t.Errorf("音频开始时整体应约 50%%，got %.2f", ev.OverallPercent)
+	}
+
+	ev = send("[dvp]250000|500000|NA|1000|1|0|0")
+	if math.Abs(ev.OverallPercent-75) > 0.5 {
+		t.Errorf("音频过半时整体应约 75%%，got %.2f", ev.OverallPercent)
+	}
+}
+
+// 单流下载不能因为「百分比回退」被误判成换流（网络抖动很常见）。
+func TestParseLineSingleStreamIgnoresSmallDrops(t *testing.T) {
+	st := NewLineState(1)
+	ParseLine("[dvp]800000|1000000|NA|1000|1|0|0", st, nil)
+	ev := ParseLine("[dvp]600000|1000000|NA|1000|1|0|0", st, nil)
+	if ev.StreamIndex != 0 {
+		t.Errorf("单流时不应切换流，got index=%d", ev.StreamIndex)
+	}
+}
+
+// 实际流数比预估多时，分母要跟着变大，不能把整体进度压到 100% 之外。
+func TestParseLineMoreStreamsThanExpected(t *testing.T) {
+	st := NewLineState(1)
+	ParseLine("[dvp]1000000|1000000|NA|1000|1|0|0", st, nil)
+	ev := ParseLine("[dvp]0|1000000|NA|1000|1|0|0", st, nil)
+	if ev.StreamCount < 2 {
+		t.Fatalf("发现第二条流后 StreamCount 应 >= 2，got %d", ev.StreamCount)
+	}
+	if ev.OverallPercent > 50.01 {
+		t.Errorf("第二条流刚开始，整体不该超过 50%%，got %.2f", ev.OverallPercent)
+	}
+}
+
+// NA 与 0 必须分开：NA 是「还没采样」，0 是「真的停了」。
+//
+// 合在一起时，界面要么在限速停住时一直显示旧速度（骗人），
+// 要么在刚起步时闪成 0 B/s（看起来像卡死）。
+func TestParseLineUnknownSpeedIsNegative(t *testing.T) {
+	st := NewLineState(1)
+	ev := ParseLine("[dvp]1024|12000000|NA|NA|NA|NA|NA", st, nil)
+	if ev.SpeedBps != -1 {
+		t.Errorf("NA 速度应编码为 -1，got %v", ev.SpeedBps)
+	}
+	if ev.ETASec != -1 {
+		t.Errorf("NA ETA 应编码为 -1，got %v", ev.ETASec)
+	}
+
+	ev = ParseLine("[dvp]2048|12000000|NA|0.0|0|NA|NA", st, nil)
+	if ev.SpeedBps != 0 {
+		t.Errorf("速度 0 必须保持 0（真的停了），got %v", ev.SpeedBps)
+	}
+	if ev.ETASec != 0 {
+		t.Errorf("ETA 0 必须保持 0，got %v", ev.ETASec)
+	}
+}

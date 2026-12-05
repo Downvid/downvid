@@ -81,8 +81,14 @@ func TestDouyinBrowserInfo(t *testing.T) {
 			t.Errorf("错误页面 %s 却返回了媒体", wrongPage)
 		}
 	}
-	if got := douyinBrowserInfo(input, "", player); got != nil {
-		t.Error("没有确认作品 ID 却返回了媒体")
+	// 短链场景：调用方还不知道作品 ID，由浏览器最终落地的页面反推。
+	if got := douyinBrowserInfo(input, "", player); got == nil || got.ID != id {
+		t.Errorf("应从落地页反推作品 ID，got %+v", got)
+	}
+	homepage := player
+	homepage.Page = "https://www.douyin.com/"
+	if got := douyinBrowserInfo(input, "", homepage); got != nil {
+		t.Error("落在站点首页时不应返回媒体")
 	}
 	player.Sources = player.Sources[:4]
 	if got := douyinBrowserInfo(input, id, player); got != nil {
@@ -115,6 +121,39 @@ func TestDouyinBrowserPage(t *testing.T) {
 		if got := douyinBrowserPage(input, id); got != "https://www.douyin.com/video/123456" {
 			t.Errorf("应使用已验证的作品 ID：%q", got)
 		}
+	}
+	// 还不知道作品 ID 时只能打开用户给的原链接（短链由站点自己跳转）。
+	if got := douyinBrowserPage("https://www.douyin.com/video/123456", ""); got != "https://www.douyin.com/video/123456" {
+		t.Errorf("没有 ID 时应打开原链接：%q", got)
+	}
+}
+
+// 哪些失败值得用真实浏览器再试一次。
+//
+// 这条决定「没有 Cookie 时粘贴分享短链」能不能解析出来：
+// 抖音会把短链直接重定向到首页并拒绝详情接口，而浏览器能自己完成跳转。
+func TestDouyinBrowserEligible(t *testing.T) {
+	const id = "123456"
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"签名拦截", douyinDetailError{id, douyinStatusError(http.StatusForbidden)}, true},
+		{"需要登录", douyinDetailError{id, douyinStatusError(http.StatusUnauthorized)}, true},
+		{"空详情", douyinDetailError{id, errors.New("缺少作品详情")}, true},
+		{"短链未确认作品", douyinStatusError(http.StatusForbidden), true},
+		{"作品不存在", douyinDetailError{id, douyinStatusError(http.StatusNotFound)}, false},
+		{"无效链接", platformBlockedError(KindInvalidURL, "抖音", nil), false},
+		{"不支持的地址", platformBlockedError(KindUnsupportedURL, "抖音", nil), false},
+		{"解析成功", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := douyinBrowserEligible(tc.err); got != tc.want {
+				t.Fatalf("eligible = %v，期望 %v", got, tc.want)
+			}
+		})
 	}
 }
 

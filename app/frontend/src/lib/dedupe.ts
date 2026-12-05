@@ -22,10 +22,17 @@ export interface VideoIdentity {
   title: string
 }
 
-/** 当前选择：清晰度 + 模式。为 null 表示还没选出可比的东西 */
+/**
+ * 当前选择：清晰度 + 模式，外加可选的变体键。
+ *
+ * 变体键（`lib/identity.ts`）是**首选判据**：它把「哪条视频 + 哪种产物」压成
+ * 一个稳定字符串，跨 URL 形态与重启都成立。旧历史没有这个字段，才回退到
+ * 「URL + 清晰度 + 模式」。
+ */
 export interface PickIdentity {
   quality: string
   mode: Mode
+  variantKey?: string
 }
 
 /** 归一化：大小写、首尾与连续空白都不该影响「是不是同一个」 */
@@ -55,6 +62,15 @@ export function findExistingDownload(
   for (const h of history) {
     if (!h.fileExists) continue
 
+    // 新记录带变体键：这是唯一可靠的判据，直接比。
+    // 为什么不能「先比 URL 再比变体键」：同一条视频的分享链接每次都不一样
+    // （抖音短链、B 站 share 参数），URL 不等但变体键相等时必须拦。
+    if (pick?.variantKey && h.variantKey) {
+      if (h.variantKey === pick.variantKey) return h
+      continue
+    }
+
+    // 任一方没有变体键（旧历史 / 旧任务）→ 回退到旧判据。
     // URL 为空时（极少数解析器给不出规范化 URL）才退回标题比较：
     // 只比标题会把两个都叫《预告片》的视频误判成同一个。
     const identityMatch = sameUrl

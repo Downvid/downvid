@@ -56,6 +56,9 @@ Install the Wails CLI with `go install github.com/wailsapp/wails/v2/cmd/wails@v2
 pnpm --dir app/frontend check        # svelte-check
 pnpm --dir app/frontend test         # frontend pure-logic tests
 pnpm test                            # root tests
+pnpm --dir app/frontend check:dedupe # click-level dedupe QA (needs dev server)
+pnpm --dir app/frontend check:progress # progress events QA (needs dev server)
+pnpm --dir app/frontend check:quality  # filename disambiguation QA (needs dev server)
 pnpm lint:i18n:app
 pnpm lint:boundaries                 # G1: app/internal packages must not import each other
 pnpm lint:docs                       # this file <-> AGENTS.md <-> code
@@ -142,6 +145,10 @@ A file with ≥15% (and ≥8 lines) taken verbatim from upstream Videdown must b
   `run.go` (spawn yt-dlp)
 - **Pause must kill the whole process tree**: `detached: true`, then signal `-pid`
 - **The parse cache needs a record cap**: each entry holds a whole info JSON
+- **Dedupe uses `videoId + variantKey`, never the URL**: the same video's short links
+  and share URLs with `si` differ every time; the rule lives in
+  `app/frontend/src/lib/identity.ts`, persisted in `internal/history.Record`.
+  One copy per variant, but a different quality/mode/subtitle language must pass
 
 See [`docs/dev/download.md`](docs/dev/download.md).
 

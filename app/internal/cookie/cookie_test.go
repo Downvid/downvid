@@ -221,3 +221,81 @@ func TestGetInstalledBrowsersRequiresCookieDB(t *testing.T) {
 		t.Fatal("有 Cookies 数据库时应把 chrome 列为可用")
 	}
 }
+
+// 成功路径必须把浏览器导出的临时文件**提升为快照**。
+//
+// 这是「解析忽快忽慢、点下载要等几秒」的根因回归测试：
+// 早先调用方先 Cleanup 再 OnAttemptSuccess，文件已被删掉，
+// 快照永远不存在，于是每次都重新解浏览器 Cookie 库。
+func TestFinishPromotesSnapshotThenRemovesTemp(t *testing.T) {
+	m, dir := newTestManager(t)
+
+	tmp := filepath.Join(dir, "tmp-chrome-1.txt")
+	if err := os.WriteFile(tmp, []byte("# Netscape HTTP Cookie File\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	att := Attempt{Label: "chrome", IsBrowser: true, Browser: "chrome", TempFile: tmp, Args: []string{"--cookies-from-browser", "chrome"}}
+
+	m.Finish(att, true)
+
+	if _, err := os.Stat(m.SnapshotPath()); err != nil {
+		t.Fatalf("成功后必须生成快照：%v", err)
+	}
+	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+		t.Fatalf("临时文件应已清理，stat err = %v", err)
+	}
+}
+
+// 失败路径只清理，不留快照（失败时导出的文件通常是空的或半截的）。
+func TestFinishFailureLeavesNoSnapshot(t *testing.T) {
+	m, dir := newTestManager(t)
+	tmp := filepath.Join(dir, "tmp-chrome-2.txt")
+	if err := os.WriteFile(tmp, []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.Finish(Attempt{Label: "chrome", IsBrowser: true, Browser: "chrome", TempFile: tmp}, false)
+
+	if _, err := os.Stat(m.SnapshotPath()); !os.IsNotExist(err) {
+		t.Fatalf("失败时不应生成快照，stat err = %v", err)
+	}
+	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+		t.Fatalf("临时文件应已清理，stat err = %v", err)
+	}
+}
+
+// 进程崩溃留下的临时文件要在下一次生成尝试列表时被清掉，否则越堆越多。
+func TestGetAttemptsPrunesStaleTempFiles(t *testing.T) {
+	m, dir := newTestManager(t)
+
+	old := filepath.Join(dir, "tmp-chrome-old.txt")
+	fresh := filepath.Join(dir, "tmp-chrome-fresh.txt")
+	for _, p := range []string{old, fresh} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+
+	m.GetAttempts("", false)
+
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("超过保留期的临时文件应被清理，stat err = %v", err)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Errorf("新鲜临时文件不应被清理：%v", err)
+	}
+}
+
+// newTestManager 建一个指向临时目录的 Manager，并返回它实际使用的 Cookie 目录。
+func newTestManager(t *testing.T) (*Manager, string) {
+	t.Helper()
+	m := NewManager(t.TempDir())
+	dir := m.CookieDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return m, dir
+}

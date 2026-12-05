@@ -17,6 +17,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -245,10 +247,14 @@ func (p *Parser) Parse(opts ParseOptions) (*VideoInfo, error) {
 			// CDN 签名会过期；用户重新解析是为了换一条地址，不能再交回旧缓存。
 			return info, nil
 		}
-		if id := douyinBrowserFallbackID(err); opts.DouyinBrowser && id != "" {
-			opts.Timeout -= time.Since(started)
-			if opts.Timeout > 0 {
-				if info := parseDouyinBrowser(opts, id); info != nil {
+		// 先用已有的作品 ID（详情接口已经被签名拦掉时）；短链没能跳转到作品页时
+		// ID 为空，也交给浏览器去跳——它自己执行站点脚本，比我们伪造签名可靠。
+		if opts.DouyinBrowser && douyinBrowserEligible(err) {
+			remaining := opts.Timeout - time.Since(started)
+			if remaining > 0 {
+				withTimeout := opts
+				withTimeout.Timeout = remaining
+				if info := parseDouyinBrowser(withTimeout, douyinBrowserFallbackID(err)); info != nil {
 					return info, nil
 				}
 			}
@@ -278,6 +284,15 @@ func (p *Parser) Parse(opts ParseOptions) (*VideoInfo, error) {
 	}
 
 	isYoutube := IsYouTube(opts.URL)
+
+	// 跨进程复用上一次的解析结果（重启后、从历史重新下载时最有用）。
+	// 命中时**完全不启动 yt-dlp**，解析耗时从 6~10 秒降到几十毫秒。
+	// allowManifests 传 true：能进缓存说明上次已经成功给出过格式列表。
+	if cached := p.fromDiskCache(opts, isYoutube, true); cached != nil {
+		p.toCache(key, cached)
+		return cached, nil
+	}
+
 	state := RetryState{}
 	allowManifests := false
 	retries := 0
@@ -285,7 +300,7 @@ func (p *Parser) Parse(opts ParseOptions) (*VideoInfo, error) {
 	// 解析阶段的参数：与 electron/parsers/ytdlp.ts 的 buildBaseArgs 对齐
 	base := []string{
 		"--ignore-config", "--no-playlist", "--playlist-items", "1",
-		"--no-check-certificates", "--quiet",
+		"--no-check-certificates", "--no-check-formats", "--quiet",
 		"--socket-timeout", "10", "--extractor-retries", "1",
 		"--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		"--add-header", "Accept-Language:en-US,en;q=0.9",
@@ -804,7 +819,72 @@ func (p *Parser) writeCacheFile(opts ParseOptions, id string, line []byte) strin
 	if err := os.WriteFile(path, line, 0o644); err != nil {
 		return ""
 	}
+	// 同时写一份「URL → 缓存文件」的指针。
+	//
+	// 内存缓存只活在一个进程里：应用重启、或用户从历史点「重新下载」时，
+	// 明明有一份 2 分钟前的完整 info JSON，却仍要再跑一遍 yt-dlp 提取
+	// （YouTube 上实测 6~10 秒）。指针让跨进程复用成为可能。
+	p.writeURLCachePointer(opts, safe)
 	return path
+}
+
+// urlCachePointerMaxAge 是「URL 指针还能指回缓存」的时限。
+//
+// 比下载用的 infoJSONMaxAge（1 小时）短：解析结果里的事件、额外元数据可能过期，
+// 而用户对「刚解析过又解析」的期待就是秒出。20 分钟足够覆盖典型操作。
+const urlCachePointerMaxAge = 20 * time.Minute
+
+// urlCacheKey 是 URL + 代理的哈希，用于指针文件名。
+func urlCacheKey(opts ParseOptions) string {
+	h := sha256.Sum256([]byte(opts.URL + "|" + opts.Proxy))
+	return hex.EncodeToString(h[:8])
+}
+
+func (p *Parser) writeURLCachePointer(opts ParseOptions, safeID string) {
+	dir := opts.CacheDir
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	pointer := filepath.Join(dir, "url-"+urlCacheKey(opts)+".ptr")
+	if err := os.WriteFile(pointer, []byte(safeID), 0o644); err != nil {
+		// 指针只是加速手段，失败不影响正确性
+		return
+	}
+}
+
+// fromDiskCache 尝试用上次落盘的原始 JSON 重建解析结果。
+//
+// 只对「YT-DLP 通用解析」生效：抖音/快手的结果含短期签名直链，
+// 交回旧缓存会让用户拿到必然 403 的地址（那种情况必须重新解析）。
+func (p *Parser) fromDiskCache(opts ParseOptions, isYoutube, allowManifests bool) *VideoInfo {
+	dir := opts.CacheDir
+	if dir == "" {
+		return nil
+	}
+	pointer := filepath.Join(dir, "url-"+urlCacheKey(opts)+".ptr")
+	st, err := os.Stat(pointer)
+	if err != nil || time.Since(st.ModTime()) > urlCachePointerMaxAge {
+		return nil
+	}
+	rawID, err := os.ReadFile(pointer)
+	if err != nil {
+		return nil
+	}
+	id := strings.TrimSpace(string(rawID))
+	if id == "" || strings.ContainsAny(id, "/\\.") {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "downvid-"+id+".json"))
+	if err != nil {
+		return nil
+	}
+	var raw rawInfo
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil
+	}
+	info := p.buildInfo(&raw, isYoutube, allowManifests, opts)
+	info.CacheFile = filepath.Join(dir, "downvid-"+id+".json")
+	return info
 }
 
 // CleanupTempFiles 清理缓存里记录的临时文件（退出时调用）。

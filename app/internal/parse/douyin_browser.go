@@ -36,6 +36,35 @@ func douyinBrowserFallbackID(err error) string {
 	return detail.id
 }
 
+// douyinBrowserEligible 判断这次失败是否值得用真实浏览器再试一次。
+//
+// 与 douyinBrowserFallbackID 的区别：那个要求**已经拿到作品 ID**，
+// 所以「短链没能跳转到作品页」（没有 Cookie 时抖音把 v.douyin.com 的短链
+// 直接重定向到首页）永远轮不到浏览器兜底——用户看到的是
+// 「可能已失效、也可能需要登录 Cookie」，而他其实只是没配 Cookie。
+//
+// 这里放宽到「只要不是明确的无效链接，就用浏览器打开用户给的那条 URL」：
+// 浏览器自己会跟随短链跳转、执行站点脚本，再从最终页面的播放器取地址。
+// 无效链接/不支持的站点仍直接返回，避免白开一个浏览器。
+func douyinBrowserEligible(err error) bool {
+	if err == nil {
+		return false
+	}
+	var diagnosed wrappedError
+	if errors.As(err, &diagnosed) {
+		switch ClassifyParseError(diagnosed.Error()) {
+		case KindInvalidURL, KindUnsupportedURL, KindNotFound:
+			return false
+		}
+		return true
+	}
+	if errors.Is(err, errDouyinDeadLink) {
+		return false
+	}
+	// 需要登录 / 被签名拦截 / 网络抖动：都值得让真实浏览器试一次
+	return true
+}
+
 func parseDouyinBrowser(opts ParseOptions, id string) *VideoInfo {
 	path := chromiumExecutable()
 	proxy, proxyOK := chromiumProxy(opts.Proxy)
@@ -50,30 +79,23 @@ func parseDouyinBrowser(opts ParseOptions, id string) *VideoInfo {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	b, err := startDouyinBrowser(ctx, path, proxy, douyinBrowserPage(opts.URL, id))
+	page := douyinBrowserPage(opts.URL, id)
+	b, reused, err := acquireDouyinBrowser(ctx, path, proxy, page)
 	if err != nil {
 		return nil
 	}
-	defer b.close()
+	// 出问题时销毁实例：一个卡在验证码里的浏览器复用下去只会一直失败。
+	keep := true
+	defer func() { releaseDouyinBrowser(b, keep) }()
 
-	var targets struct {
-		TargetInfos []struct{ TargetID, Type string }
-	}
-	if b.call(ctx, "", "Target.getTargets", nil, &targets) != nil {
-		return nil
-	}
-	var targetID string
-	for _, target := range targets.TargetInfos {
-		if target.Type == "page" {
-			targetID = target.TargetID
-			break
+	if reused {
+		if err := b.navigate(ctx, page); err != nil {
+			keep = false
+			return nil
 		}
 	}
-	if targetID == "" {
-		return nil
-	}
-	var attached struct{ SessionID string }
-	if b.call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": targetID, "flatten": true}, &attached) != nil || attached.SessionID == "" {
+	if _, err := b.session(ctx); err != nil {
+		keep = false
 		return nil
 	}
 
@@ -81,18 +103,52 @@ func parseDouyinBrowser(opts ParseOptions, id string) *VideoInfo {
 	defer tick.Stop()
 	var best *VideoInfo
 	var previewUntil time.Time
+	// 不知道作品 ID（短链）时，页面上一直没有播放器就意味着这条链接
+	// 跳不回作品页。别把 20 秒全耗掉，8 秒就放弃并回落到原来的错误提示。
+	unknownIDDeadline := time.Time{}
+	if id == "" {
+		unknownIDDeadline = time.Now().Add(8 * time.Second)
+	}
+	failures := 0
 	for ctx.Err() == nil {
+		sid, err := b.session(ctx)
+		if err != nil {
+			failures++
+			if failures > 8 {
+				keep = false
+				return nil
+			}
+			time.Sleep(150 * time.Millisecond)
+			continue
+		}
 		var result struct {
 			Result struct{ Value douyinPlayerSnapshot }
 		}
-		if b.call(ctx, attached.SessionID, "Runtime.evaluate", map[string]any{
+		if b.call(ctx, sid, "Runtime.evaluate", map[string]any{
 			"expression": douyinPlayerExpression, "returnByValue": true,
 		}, &result) != nil {
-			break
+			// 刚导航完执行上下文会被销毁：重新附加再试，不要当成失败直接退出
+			// （否则复用浏览器时第二次解析必然空手而归）。
+			b.resetSession()
+			failures++
+			if failures > 12 {
+				break
+			}
+			time.Sleep(150 * time.Millisecond)
+			continue
 		}
+		failures = 0
 		snapshot := result.Result.Value
 		if snapshot.Challenge {
+			keep = false
 			return nil
+		}
+		// 短链进来时没有已知 ID：由浏览器自己跳转后的地址反推。
+		// 这也是「用户粘贴的分享短链能不能解析」的关键一步。
+		if id == "" {
+			if u, err := url.Parse(snapshot.Page); err == nil {
+				id = douyinVideoID(u)
+			}
 		}
 		if info := douyinBrowserInfo(opts.URL, id, snapshot); info != nil {
 			best = info
@@ -107,6 +163,9 @@ func parseDouyinBrowser(opts ParseOptions, id string) *VideoInfo {
 		if !previewUntil.IsZero() && time.Now().After(previewUntil) {
 			break
 		}
+		if !unknownIDDeadline.IsZero() && time.Now().After(unknownIDDeadline) {
+			return nil
+		}
 		select {
 		case <-ctx.Done():
 			return best
@@ -117,8 +176,9 @@ func parseDouyinBrowser(opts ParseOptions, id string) *VideoInfo {
 }
 
 func douyinBrowserPage(input, id string) string {
-	if u, err := url.Parse(input); err == nil && IsDouyin(input) && strings.EqualFold(u.Hostname(), "v.douyin.com") {
-		// 从原短链打开，让站点自行完成同一条分享跳转。
+	if u, err := url.Parse(input); err == nil && IsDouyin(input) &&
+		(strings.EqualFold(u.Hostname(), "v.douyin.com") || id == "") {
+		// 从原链接打开：短链由站点自行跳转；没有作品 ID 时也只能这样试。
 		u.Scheme = "https"
 		return u.String()
 	}
@@ -191,7 +251,15 @@ func douyinFrameDataURL(data string) string {
 
 func douyinBrowserInfo(inputURL, id string, player douyinPlayerSnapshot) *VideoInfo {
 	u, err := url.Parse(player.Page)
-	if player.Challenge || id == "" || err != nil || u.Scheme != "https" || douyinVideoID(u) != id {
+	if player.Challenge || err != nil || u.Scheme != "https" {
+		return nil
+	}
+	pageID := douyinVideoID(u)
+	if id == "" {
+		// 短链解析：以浏览器最终落地的作品页为准
+		id = pageID
+	}
+	if id == "" || pageID != id {
 		return nil
 	}
 	for _, src := range player.Sources {
@@ -267,6 +335,153 @@ type douyinBrowser struct {
 	done chan struct{}
 	conn *websocket.Conn
 	id   int
+
+	mu      sync.Mutex
+	sid     string // 已附加的页面会话，复用同一进程时不必每次重新附加
+	pageURL string
+}
+
+// 已附加的页面会话；没有时返回空串。
+func (b *douyinBrowser) session(ctx context.Context) (string, error) {
+	b.mu.Lock()
+	if b.sid != "" {
+		sid := b.sid
+		b.mu.Unlock()
+		return sid, nil
+	}
+	b.mu.Unlock()
+
+	var targets struct {
+		TargetInfos []struct{ TargetID, Type string }
+	}
+	if err := b.call(ctx, "", "Target.getTargets", nil, &targets); err != nil {
+		return "", err
+	}
+	for _, target := range targets.TargetInfos {
+		if target.Type != "page" {
+			continue
+		}
+		var attached struct{ SessionID string }
+		if err := b.call(ctx, "", "Target.attachToTarget", map[string]any{
+			"targetId": target.TargetID, "flatten": true,
+		}, &attached); err != nil || attached.SessionID == "" {
+			return "", errors.New("无法附加到页面")
+		}
+		b.mu.Lock()
+		b.sid = attached.SessionID
+		b.mu.Unlock()
+		return attached.SessionID, nil
+	}
+	return "", errors.New("没有可用的页面")
+}
+
+// navigate 让复用的浏览器切到新地址。首屏由启动参数加载，后续解析走这里。
+func (b *douyinBrowser) navigate(ctx context.Context, target string) error {
+	sid, err := b.session(ctx)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	same := b.pageURL == target
+	b.pageURL = target
+	b.mu.Unlock()
+	if same {
+		return nil
+	}
+	return b.call(ctx, sid, "Page.navigate", map[string]any{"url": target}, nil)
+}
+
+// resetSession 丢掉已附加的会话。
+//
+// 页面导航会销毁旧的执行上下文，之后 Runtime.evaluate 会报
+// 「Cannot find context」——那不是失败，只是要重新附加。
+func (b *douyinBrowser) resetSession() {
+	b.mu.Lock()
+	b.sid = ""
+	b.mu.Unlock()
+}
+
+func (b *douyinBrowser) alive() bool {
+	select {
+	case <-b.done:
+		return false
+	default:
+		return true
+	}
+}
+
+// douyinBrowserIdle 是复用浏览器的空闲上限。
+//
+// 抖音解析必须由真实浏览器执行站点脚本（详情接口需要 a_bogus 签名，
+// 裸 HTTP 一律 403）。每次冷启动 Chrome 要 4~5 秒，用户连点两条链接就会
+// 明显感觉到慢。保留一个空闲实例，把「第二次解析」压到 1 秒级。
+var douyinBrowserIdle = 3 * time.Minute
+
+var (
+	douyinPoolMu    sync.Mutex
+	douyinPoolInst  *douyinBrowser
+	douyinPoolProxy string
+	douyinPoolTimer *time.Timer
+)
+
+// acquireDouyinBrowser 取得可复用的实例；没有则新建。
+func acquireDouyinBrowser(ctx context.Context, executable, proxy, page string) (*douyinBrowser, bool, error) {
+	douyinPoolMu.Lock()
+	if b := douyinPoolInst; b != nil && b.alive() && douyinPoolProxy == proxy {
+		if douyinPoolTimer != nil {
+			douyinPoolTimer.Stop()
+		}
+		douyinPoolMu.Unlock()
+		return b, true, nil
+	}
+	if b := douyinPoolInst; b != nil {
+		go b.close()
+		douyinPoolInst = nil
+	}
+	douyinPoolMu.Unlock()
+
+	b, err := startDouyinBrowser(ctx, executable, proxy, page)
+	if err != nil {
+		return nil, false, err
+	}
+	b.mu.Lock()
+	b.pageURL = page
+	b.mu.Unlock()
+
+	douyinPoolMu.Lock()
+	douyinPoolInst = b
+	douyinPoolProxy = proxy
+	douyinPoolMu.Unlock()
+	return b, false, nil
+}
+
+// releaseDouyinBrowser 归还实例：健康就留着复用，出过问题（验证码/异常）就销毁。
+func releaseDouyinBrowser(b *douyinBrowser, keep bool) {
+	if keep && b.alive() {
+		douyinPoolMu.Lock()
+		if douyinPoolInst == b {
+			if douyinPoolTimer != nil {
+				douyinPoolTimer.Stop()
+			}
+			douyinPoolTimer = time.AfterFunc(douyinBrowserIdle, func() {
+				douyinPoolMu.Lock()
+				inst := douyinPoolInst
+				douyinPoolInst = nil
+				douyinPoolMu.Unlock()
+				if inst != nil {
+					inst.close()
+				}
+			})
+		}
+		douyinPoolMu.Unlock()
+		return
+	}
+	douyinPoolMu.Lock()
+	if douyinPoolInst == b {
+		douyinPoolInst = nil
+	}
+	douyinPoolMu.Unlock()
+	b.close()
 }
 
 func startDouyinBrowser(ctx context.Context, executable, proxy, page string) (*douyinBrowser, error) {
@@ -277,6 +492,9 @@ func startDouyinBrowser(ctx context.Context, executable, proxy, page string) (*d
 	args := []string{
 		"--headless=new", "--mute-audio", "--no-first-run", "--no-default-browser-check",
 		"--disable-background-mode", "--disable-background-networking", "--disable-extensions",
+		// 关掉与解析无关的后台服务（同步、翻译、默认应用）：它们会在页面加载
+		// 之后继续占网络与 CPU，实测拖慢播放器出首帧。
+		"--disable-dev-shm-usage", "--disable-sync", "--disable-translate", "--disable-default-apps",
 		"--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "--user-data-dir=" + dir,
 	}
 	if proxy != "" {
@@ -368,6 +586,12 @@ func (b *douyinBrowser) call(ctx context.Context, session, method string, params
 			if len(resp.Error) != 0 {
 				return errors.New("临时浏览器命令失败")
 			}
+			// dst 为 nil 表示调用方不关心返回值（如 Page.navigate）。
+			// 直接 Unmarshal 到 nil 会得到 "json: Unmarshal(nil)"，
+			// 把一次成功的导航误报成失败。
+			if dst == nil || len(resp.Result) == 0 {
+				return nil
+			}
 			return json.Unmarshal(resp.Result, dst)
 		}
 	}
@@ -387,4 +611,22 @@ func (b *douyinBrowser) close() {
 		<-b.done
 	}
 	_ = os.RemoveAll(b.dir)
+}
+
+// CloseDouyinBrowser 关闭复用的浏览器实例（应用退出时调用）。
+//
+// 不关的话，Chrome 会作为孤儿进程继续活到空闲超时，
+// 用户在活动监视器里看到多出来的 "Google Chrome (Headless)" 会以为是异常。
+func CloseDouyinBrowser() {
+	douyinPoolMu.Lock()
+	b := douyinPoolInst
+	douyinPoolInst = nil
+	if douyinPoolTimer != nil {
+		douyinPoolTimer.Stop()
+		douyinPoolTimer = nil
+	}
+	douyinPoolMu.Unlock()
+	if b != nil {
+		b.close()
+	}
 }

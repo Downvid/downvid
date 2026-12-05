@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -70,9 +71,22 @@ type DownloadProgress struct {
 	TotalSize string  `json:"totalSize,omitempty"`
 	Speed     string  `json:"speed,omitempty"`
 	ETA       string  `json:"eta,omitempty"`
-	Message   string  `json:"message,omitempty"`
-	FilePath  string  `json:"filePath,omitempty"`
-	Error     string  `json:"error,omitempty"`
+	// 数值版本：界面自己算速度会算错（暂停续传后是按起点平均的假速度），
+	// 展示字符串又没法参与计算，所以数值单独给一份。
+	TotalBytes int64 `json:"totalBytes"`
+	BytesDone  int64 `json:"bytesDone"`
+	// SpeedBps / ETASec **不加 omitempty**：0 是有效信息（换流、合并阶段要清掉旧速度），
+	// 省略后前端只能沿用上一帧，表现为「速度一直不动」。
+	SpeedBps float64 `json:"speedBps"`
+	ETASec   float64 `json:"etaSec"`
+	// StreamIndex 从 0 开始；StreamCount 是预期流数（视频+音频 = 2）。
+	// 前端在 StreamIndex 变化时清空速度 / ETA，避免显示上一条流的旧值。
+	StreamIndex   int     `json:"streamIndex"`
+	StreamCount   int     `json:"streamCount"`
+	StreamPercent float64 `json:"streamPercent"`
+	Message       string  `json:"message,omitempty"`
+	FilePath      string  `json:"filePath,omitempty"`
+	Error         string  `json:"error,omitempty"`
 }
 
 // DetectDependencies 探测运行依赖（调 Go 边车）。
@@ -289,14 +303,21 @@ func (a *App) startDirectDownload(opts DownloadRequest) StartDownloadResult {
 	// 进度节流：fetch 包已经节流到 200ms，这里可以直接转发
 	onProgress := func(p fetch.DirectProgress) {
 		a.emitProgress(DownloadProgress{
-			TaskID:    opts.TaskID,
-			URL:       opts.URL,
-			Status:    "downloading",
-			Percent:   p.Percent,
-			TotalSize: humanBytes(p.Total),
-			Speed:     humanSpeed(p.SpeedBps),
-			ETA:       humanETA(p.ETASec),
-			FilePath:  outputPath,
+			TaskID:        opts.TaskID,
+			URL:           opts.URL,
+			Status:        "downloading",
+			Percent:       p.Percent,
+			TotalSize:     humanBytes(p.Total),
+			Speed:         humanSpeed(p.SpeedBps),
+			ETA:           humanETA(p.ETASec),
+			TotalBytes:    p.Total,
+			BytesDone:     p.Downloaded,
+			SpeedBps:      p.SpeedBps,
+			ETASec:        float64(p.ETASec),
+			StreamIndex:   0,
+			StreamCount:   1,
+			StreamPercent: p.Percent,
+			FilePath:      outputPath,
 		})
 	}
 
@@ -411,39 +432,25 @@ func describeDirectError(err error, pageURL string) string {
 	return msg
 }
 
-// humanBytes / humanSpeed / humanETA 只用于事件里的展示字段。
+// 进度事件里的展示字段直接复用 internal/download 的格式化。
 //
-// 前端的进度条用的是 `Percent`，这三个只是给日志与兜底界面用的，
-// 因此保持简单实现即可（不做 i18n，单位是通用的）。
-func humanBytes(n int64) string {
-	if n <= 0 {
-		return ""
-	}
-	units := []string{"B", "KB", "MB", "GB"}
-	v := float64(n)
-	i := 0
-	for v >= 1024 && i < len(units)-1 {
-		v /= 1024
-		i++
-	}
-	return fmt.Sprintf("%.1f %s", v, units[i])
-}
+// 曾经这里自己写了一套（最小单位 B、一位小数），与下载进度行
+// （最小单位 KB、四舍五入）不一致：同一次下载，事件里显示 "1.0 KB"、
+// 命令行显示 "1 KB"。两套规则永远会对不上，所以只留一份。
+func humanBytes(n int64) string { return download.FormatBytesInt(n) }
 
 func humanSpeed(bps float64) string {
 	if bps <= 0 {
 		return ""
 	}
-	return humanBytes(int64(bps)) + "/s"
+	return download.FormatBytesInt(int64(bps)) + "/s"
 }
 
 func humanETA(sec int64) string {
 	if sec <= 0 {
 		return ""
 	}
-	if sec < 60 {
-		return fmt.Sprintf("%ds", sec)
-	}
-	return fmt.Sprintf("%dm%02ds", sec/60, sec%60)
+	return download.FormatETA(float64(sec))
 }
 
 // StartDownload 启动一次下载（异步：立即返回，进度走 download:progress 事件）。
@@ -455,12 +462,20 @@ func (a *App) StartDownload(opts DownloadRequest) StartDownloadResult {
 		return StartDownloadResult{OK: false, Error: "缺少 taskId 或 url"}
 	}
 
+	startedAt := time.Now()
+
 	// 直链下载不需要 yt-dlp：只有走 yt-dlp 的路径才要求它存在。
 	if opts.DirectURL != "" {
 		return a.startDirectDownload(opts)
 	}
 
 	ytdlp := a.ResolveYtdlp()
+	// 依赖探测是**同步**的：缓存命中是微秒级，未命中要起边车跑四个二进制的
+	// --version（首次可达数秒）。用户点下载后那几秒的空白就来自这里或 Cookie 导出，
+	// 有这行日志就能直接区分是哪一个。
+	if cost := time.Since(startedAt); cost > 200*time.Millisecond {
+		log.Printf("[downvid] 下载前置：依赖路径解析耗时 %.2fs", cost.Seconds())
+	}
 	if ytdlp == "" {
 		// 「版本过旧」与「没找到」给不同的话；MissingKind 都带 yt-dlp，
 		// 因为前端据此打开依赖面板——两种情况的下一步都是在那里处理。
@@ -476,14 +491,33 @@ func (a *App) StartDownload(opts DownloadRequest) StartDownloadResult {
 
 	args := a.buildArgs(opts)
 
+	// 加速是否真的生效只有日志能看清：aria2 未找到 / 连接数=1 时
+	// 走的是 yt-dlp 原生下载器，速度会差一个数量级，但界面毫无区别。
+	{
+		conns := download.AccelerationConnections(a.acceleration())
+		aria := a.resolveAria2()
+		mode := "native（aria2 未找到，连接数不起作用）"
+		if aria != "" && conns > 1 {
+			mode = "aria2×" + strconv.Itoa(conns)
+		}
+		log.Printf("[downvid] 下载引擎：%s，格式=%s，模板=%s", mode, opts.FormatID, opts.FilenameTemplate)
+	}
+
 	// 异步：Wails 的绑定方法若阻塞整个下载，界面会卡住
 	go func() {
+		prepStarted := time.Now()
 		st, _ := a.settingsStore().Load()
 		manualFile := ""
 		if st.CookieMode == "manual" {
 			manualFile = st.CookiesFile
 		}
 		attempts := a.cookieManager().GetAttempts(manualFile, true)
+		log.Printf("[downvid] 下载前置：准备 %.2fs（cookie 尝试 %d 个，首个=%s）",
+			time.Since(prepStarted).Seconds(), len(attempts), firstAttemptLabel(attempts))
+
+		// 首帧进度到达的延迟与当时的速率：用户报「点了很久才开始动」时，
+		// 这两行足以区分「进程启动慢」「网络慢」还是「只是界面没刷新」。
+		var firstReported sync.Once
 		var res download.RunResult
 		var err error
 		var failedBrowsers []string
@@ -499,39 +533,55 @@ func (a *App) StartDownload(opts DownloadRequest) StartDownloadResult {
 		}
 
 		for _, att := range attempts {
-			runArgs := args
-			runURL := opts.URL
-			if useInfo != "" {
-				runArgs = append(append([]string{}, args...), "--load-info-json", useInfo)
-				runURL = "" // 有 info JSON 时 yt-dlp 不需要 URL
-			}
-			res, err = a.runner.Run(opts.TaskID, download.RunOptions{
-				YtdlpPath:     ytdlp,
-				Args:          runArgs,
-				URL:           runURL,
-				CookieArgs:    att.Args,
-				OutputDir:     opts.OutputDir,
-				WantSubtitles: opts.Subtitles,
-				OnEvent:       func(ev download.Event) { a.forwardEvent(opts.TaskID, opts.URL, ev) },
-			})
-			att.Cleanup()
+			for {
+				runArgs := args
+				runURL := opts.URL
+				if useInfo != "" {
+					runArgs = append(append([]string{}, args...), "--load-info-json", useInfo)
+					runURL = "" // 有 info JSON 时 yt-dlp 不需要 URL
+				}
+				res, err = a.runner.Run(opts.TaskID, download.RunOptions{
+					YtdlpPath:     ytdlp,
+					Args:          runArgs,
+					URL:           runURL,
+					CookieArgs:    att.Args,
+					OutputDir:     opts.OutputDir,
+					WantSubtitles: opts.Subtitles,
+					Streams:       expectedStreams(opts),
+					OnEvent: func(ev download.Event) {
+						if ev.Kind == "progress" {
+							firstReported.Do(func() {
+								log.Printf("[downvid] 首帧进度：距发起 %.2fs（%.1f%%，%s）",
+									time.Since(prepStarted).Seconds(), ev.Percent, ev.Speed)
+							})
+						}
+						a.forwardEvent(opts.TaskID, opts.URL, ev)
+					},
+				})
 
-			if res.Paused {
-				a.emitProgress(DownloadProgress{TaskID: opts.TaskID, URL: opts.URL, Status: "paused", FilePath: res.FilePath})
-				return
-			}
-			// 缓存不可用（过期、缺 formats、被清理）→ 丢掉缓存重跑一次完整提取。
-			if useInfo != "" && (err != nil || (res.Code != nil && *res.Code != 0)) {
-				log.Printf("[downvid] --load-info-json 失败，回落完整提取：%v", err)
-				useInfo = ""
-				continue
+				if res.Paused {
+					att.Cleanup()
+					a.emitProgress(DownloadProgress{TaskID: opts.TaskID, URL: opts.URL, Status: "paused", FilePath: res.FilePath})
+					return
+				}
+				// 缓存不可用（过期、缺 formats、被清理）→ 丢掉缓存并在当前 Cookie 尝试下立刻重跑完整提取。
+				if useInfo != "" && (err != nil || (res.Code != nil && *res.Code != 0)) {
+					log.Printf("[downvid] --load-info-json 失败，回落完整提取：%v", err)
+					useInfo = ""
+					continue
+				}
+				break
 			}
 			if err != nil {
+				att.Cleanup()
 				a.emitProgress(DownloadProgress{TaskID: opts.TaskID, URL: opts.URL, Status: "error", Error: err.Error()})
 				return
 			}
 			if res.Code != nil && *res.Code == 0 {
-				a.cookieManager().OnAttemptSuccess(att)
+				// Finish 内部保证「先提升快照、再清理临时文件」。
+				// 这两步顺序写反会让快照永远建不起来，于是每次解析/下载都要
+				// 重新解一遍 Chrome 的加密 Cookie 库（多等 2~4 秒，macOS 上还可能弹 Keychain）。
+				a.cookieManager().Finish(att, true)
 				// 成功即清掉本任务的 aria2 临时目录：否则半成品会一直堆在
 				// 下载目录的 `.downvid-aria2/` 下（实测有机器堆到 36 GB）。
 				// 暂停 / 失败**不清**——那份 `.aria2` 控制文件正是续传依据。
@@ -549,8 +599,11 @@ func (a *App) StartDownload(opts DownloadRequest) StartDownloadResult {
 				if att.IsBrowser {
 					failedBrowsers = append(failedBrowsers, att.Browser)
 				}
+				att.Cleanup()
 				continue
 			}
+			// 非 0 退出但也不像 Cookie 问题：这条尝试结束，交给下面的错误分类。
+			att.Cleanup()
 			break
 		}
 
@@ -673,14 +726,25 @@ type StartDownloadResult struct {
 func (a *App) forwardEvent(taskID, url string, ev download.Event) {
 	switch ev.Kind {
 	case "progress":
+		// 多流时用整体百分比：单看 Percent 会在视频下完后停住，
+		// 音频那一段完全看不到进度（用户看到的就是「卡在 99%」）。
+		percent := ev.Percent
+		if ev.StreamCount > 0 {
+			percent = ev.OverallPercent
+		}
 		a.emitProgress(DownloadProgress{
 			TaskID: taskID, URL: url, Status: "downloading",
-			Percent: ev.Percent, TotalSize: ev.TotalSize, Speed: ev.Speed, ETA: ev.ETA,
+			Percent: percent, TotalSize: ev.TotalSize, Speed: ev.Speed, ETA: ev.ETA,
+			TotalBytes: ev.TotalBytes, BytesDone: ev.BytesDone,
+			SpeedBps: ev.SpeedBps, ETASec: ev.ETASec,
+			StreamIndex: ev.StreamIndex, StreamCount: ev.StreamCount, StreamPercent: ev.Percent,
 		})
 	case "merging":
+		// 合并阶段没有下载速度，必须显式归零：否则界面停在最后一条流的
+		// 「211 KB/s · 剩余 00:05」，看起来像卡死在 99%。
 		a.emitProgress(DownloadProgress{
 			TaskID: taskID, URL: url, Status: "merging",
-			Percent: ev.Percent, Message: ev.Message,
+			Percent: 99, Message: ev.Message, SpeedBps: 0, ETASec: 0,
 		})
 	case "file":
 		if ev.FilePath != "" {
@@ -688,6 +752,29 @@ func (a *App) forwardEvent(taskID, url string, ev download.Event) {
 				Percent: 99, FilePath: ev.FilePath})
 		}
 	}
+}
+
+// expectedStreams 估算这次下载有几条独立的流（视频+音频 = 2）。
+//
+// 与 download.ExpectedStreams 同一套规则，单独写一份是因为壳里只有
+// DownloadRequest，不构造 download.Options。
+func expectedStreams(opts DownloadRequest) int {
+	if opts.DownloadMode == "audio" || opts.DownloadMode == "subtitle" {
+		return 1
+	}
+	if opts.HasAudio || opts.DirectURL != "" {
+		return 1
+	}
+	return 2
+}
+
+// firstAttemptLabel 只用于日志：说明这次下载第一个 Cookie 来源是什么。
+// 首个是 snapshot 时不会去碰浏览器 Cookie 库；是 chrome 等则会慢好几秒。
+func firstAttemptLabel(attempts []cookie.Attempt) string {
+	if len(attempts) == 0 {
+		return "none"
+	}
+	return attempts[0].Label
 }
 
 func (a *App) emitProgress(p DownloadProgress) {
@@ -957,6 +1044,8 @@ func (a *App) Parse(url string, proxy string) (*parse.VideoInfo, error) {
 		return info, nil
 	}
 
+	parseStarted := time.Now()
+
 	// 插件优先。插件是用户自己装的，认领链接时应当先于内置解析器与 yt-dlp：
 	// 用户装它就是为了覆盖某个站点，若让 yt-dlp 先答，插件永远轮不到。
 	//
@@ -965,7 +1054,9 @@ func (a *App) Parse(url string, proxy string) (*parse.VideoInfo, error) {
 	//   - 没有插件认领（ErrNoPluginMatched）→ 继续走原来的链路，**不是错误**
 	//   - 插件出错 → 报给用户，但**不阻断**后续解析
 	//     （一个坏插件不该让用户连别的站点都解析不了）
+	pluginStarted := time.Now()
 	if info, pluginID, err := a.tryPlugins(url); info != nil {
+		log.Printf("[downvid] 解析耗时 %.2fs（插件命中 %s）", time.Since(parseStarted).Seconds(), pluginID)
 		// 插件给的是直链时，缓存它：直链有效期通常只有几分钟，
 		// 缓存是为了让「解析后马上点下载」复用同一份签名地址。
 		if pluginID != "" {
@@ -974,6 +1065,11 @@ func (a *App) Parse(url string, proxy string) (*parse.VideoInfo, error) {
 		return info, nil
 	} else if err != nil && !errors.Is(err, pluginhost.ErrNoPluginMatched) {
 		log.Printf("[downvid] 插件解析失败（继续尝试内置解析器）：%v", err)
+	}
+	// 插件阶段即使没有命中也要计时间：装了插件却全部超时，是解析忽快忽慢的
+	// 一个真实来源（每个插件单次 20 秒超时）。
+	if elapsed := time.Since(pluginStarted); elapsed > 500*time.Millisecond {
+		log.Printf("[downvid] 插件阶段耗时 %.2fs（未命中，继续 yt-dlp）", elapsed.Seconds())
 	}
 
 	ytdlp := a.ResolveYtdlp()
@@ -1014,12 +1110,19 @@ func (a *App) Parse(url string, proxy string) (*parse.VideoInfo, error) {
 		}
 	}
 
-	attempts := a.cookieManager().GetAttempts(manualFile, false)
+	// preferSnapshot=true：有 30 分钟内的浏览器 Cookie 快照时先用它。
+	//
+	// 这是「解析有时 3 秒、有时 11 秒」和「点了下载要等 3 秒」的主要原因：
+	// 快照模式下 yt-dlp 直接读一个 txt 文件；没有快照才去解 Chrome 的加密
+	// Cookie 库（macOS 上还要过 Keychain），每次都要多花几秒。
+	// 快照失效时仍会按顺序回落到浏览器导出，行为不变。
+	attempts := a.cookieManager().GetAttempts(manualFile, true)
 	var lastErr error
 	var failedBrowsers []string
 
 	for _, att := range attempts {
 		var rawStderr string
+		attemptStarted := time.Now()
 		info, err := parser.Parse(parse.ParseOptions{
 			YtdlpPath:   ytdlp,
 			URL:         url,
@@ -1035,11 +1138,15 @@ func (a *App) Parse(url string, proxy string) (*parse.VideoInfo, error) {
 			JSRuntime:     a.parseJSRuntime,
 		})
 		if err == nil {
-			att.Cleanup()
-			a.cookieManager().OnAttemptSuccess(att)
+			// 同下载路径：Finish 先提升快照、再清理临时文件
+			a.cookieManager().Finish(att, true)
+			log.Printf("[downvid] 解析耗时 %.2fs（cookie=%s，总 %.2fs）",
+				time.Since(attemptStarted).Seconds(), att.Label, time.Since(parseStarted).Seconds())
 			return info, nil
 		}
 		att.Cleanup()
+		log.Printf("[downvid] 解析尝试 cookie=%s 失败（%.2fs）：%v",
+			att.Label, time.Since(attemptStarted).Seconds(), err)
 		lastErr = err
 		checkStr := rawStderr
 		if checkStr == "" {
@@ -1592,13 +1699,11 @@ func (a *App) settingsStore() *settings.Store {
 // 失败时返回空串而不是抛错：前端用它渲染缩略图，失败应当退化成占位图，
 // 弹错误框对用户没有价值。
 func (a *App) FetchImage(url string, referer string) string {
-	a.mu.Lock()
-	client := a.imageClient
-	if client == nil {
-		client = image.NewClient()
-		a.imageClient = client
+	hc, err := netx.Client(a.currentProxy(), 15*time.Second)
+	if err != nil {
+		hc = nil
 	}
-	a.mu.Unlock()
+	client := &image.Client{HTTP: hc}
 
 	data, err := client.Fetch(url, referer)
 	if err != nil {
@@ -1607,6 +1712,39 @@ func (a *App) FetchImage(url string, referer string) string {
 		return ""
 	}
 	return data
+}
+
+// ReadHistoryPreview 读取本地历史预览缓存图片并返回 data URL（兜底开发模式等无法直连 /_downvid/ 的场景）。
+func (a *App) ReadHistoryPreview(path string) string {
+	return a.historyPreviews().DataURL(path)
+}
+
+// LoadPendingTasks 读取持久化在 dataDir/pending-tasks.json 的未完成与近期传输任务。
+func (a *App) LoadPendingTasks() string {
+	if a.dataDir == "" {
+		return "[]"
+	}
+	data, err := os.ReadFile(filepath.Join(a.dataDir, "pending-tasks.json"))
+	if err != nil || len(data) == 0 {
+		return "[]"
+	}
+	return string(data)
+}
+
+// SavePendingTasks 原子写入传输队列快照到 dataDir/pending-tasks.json，保证跨重启不丢失。
+func (a *App) SavePendingTasks(raw string) bool {
+	if a.dataDir == "" {
+		return false
+	}
+	if err := os.MkdirAll(a.dataDir, 0o755); err != nil {
+		return false
+	}
+	target := filepath.Join(a.dataDir, "pending-tasks.json")
+	tmp := target + ".tmp"
+	if err := os.WriteFile(tmp, []byte(raw), 0o644); err != nil {
+		return false
+	}
+	return os.Rename(tmp, target) == nil
 }
 
 // infoJSONMaxAge 是「解析缓存还能直接用来起下载」的时限。

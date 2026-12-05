@@ -76,11 +76,11 @@
     所以两侧共用一个条件：**有任务且用户没手动收起**。
     `with-rail` 必须同步，否则 rail 没渲染、主区仍被让出 340px，右边留一条空白。
   -->
-  <div class="workarea" class:with-rail={app.railOpen && app.hasTasks}>
+  <div class="workarea" class:with-rail={app.railOpen}>
     <main class="main">
       <div class="main-scroll scroll">
         {#key app.tab}
-          <div class="view view-enter">
+          <div class="view view-enter" class:view--about={app.tab === 'about'}>
             {#if app.tab === 'download'}
               <DownloadView />
             {:else if app.tab === 'history'}
@@ -95,7 +95,7 @@
       </div>
     </main>
 
-    {#if app.railOpen && app.hasTasks}
+    {#if app.railOpen}
       <TransferRail />
     {/if}
   </div>

@@ -174,8 +174,50 @@ func (m *Manager) tempPath(tag string) string {
 	return filepath.Join(m.CookieDir(), name)
 }
 
+// Finish 结束一次尝试。
+//
+// **成功路径必须走这里**，不要自己写 `OnAttemptSuccess` + `Cleanup`：
+// 那两步的顺序一旦写反（先清理再提升），浏览器导出的文件已经被删掉，
+// 快照永远建不起来，于是每次解析/下载都要重新解一遍浏览器的加密 Cookie 库
+// ——实测多等 2~4 秒，还可能在 macOS 上弹 Keychain。
+func (m *Manager) Finish(att Attempt, ok bool) {
+	if ok {
+		m.OnAttemptSuccess(att)
+	}
+	att.Cleanup()
+}
+
+// tempFileMaxAge 是临时 Cookie 文件的保留上限。
+//
+// 进程崩溃、任务被强杀时不会走到 Cleanup，残留文件会一直堆在
+// `ytdlp-cookies/` 里（实测一次排查就见到 6 个、约 2.5 MB）。
+const tempFileMaxAge = time.Hour
+
+// 清掉过期的临时 Cookie 文件。只在生成尝试列表时顺带跑一次，
+// 不额外起 goroutine。
+func (m *Manager) pruneTempFiles() {
+	dir := m.CookieDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-tempFileMaxAge)
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, "tmp-") || !strings.HasSuffix(name, ".txt") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+}
+
 // GetAttempts 生成按顺序尝试的 Cookie 来源。
 func (m *Manager) GetAttempts(manualFile string, preferSnapshot bool) []Attempt {
+	m.pruneTempFiles()
 	if manualFile != "" {
 		if st, err := os.Stat(manualFile); err == nil && !st.IsDir() && st.Size() > 0 {
 			// 扩展导出的 JSON 必须先转成 Netscape，否则 yt-dlp 会**静默地**

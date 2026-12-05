@@ -1,11 +1,15 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import Icon from './Icon.svelte'
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
   import { readClipboard } from '../lib/backend'
   import { clipboardURLInput, extractUrl } from '../lib/url'
 
-  let { compact = false }: { compact?: boolean } = $props()
+  let {
+    compact = false,
+    footer,
+  }: { compact?: boolean; footer?: Snippet } = $props()
 
   let inputEl = $state<HTMLInputElement | null>(null)
   let pasting = $state(false)
@@ -68,48 +72,54 @@
     app.parse()
   }}
 >
-  <span class="capture-icon">
-    <Icon name="link" size={compact ? 18 : 20} />
-  </span>
+  <div class="capture-row">
+    <span class="capture-icon">
+      <Icon name="link" size={compact ? 18 : 20} />
+    </span>
 
-  <input
-    bind:this={inputEl}
-    class="capture-input"
-    value={app.url}
-    oninput={(event) => (app.url = (event.target as HTMLInputElement).value)}
-    onkeydown={onkeydown}
-    {onpaste}
-    placeholder={t('capture.placeholder')}
-    aria-label={t('capture.url')}
-    spellcheck="false"
-    autocomplete="off"
-  />
+    <input
+      bind:this={inputEl}
+      class="capture-input"
+      value={app.url}
+      oninput={(event) => (app.url = (event.target as HTMLInputElement).value)}
+      onkeydown={onkeydown}
+      {onpaste}
+      placeholder={t('capture.placeholder')}
+      aria-label={t('capture.url')}
+      spellcheck="false"
+      autocomplete="off"
+    />
 
-  <div class="capture-actions">
-    {#if !compact}
-      <button type="button" class="btn btn-quiet btn-sm capture-paste" onclick={paste} disabled={pasting}>
-        <Icon name="content_paste" size={15} />
-        <span>{t('capture.paste')}</span>
-      </button>
-    {/if}
-    <button type="submit" class="btn btn-primary" class:btn-lg={!compact} disabled={app.parseState === 'parsing'}>
-      {#if app.parseState === 'parsing'}
-        <Icon name="progress_activity" size={16} class="spin" />
-      {:else}
-        <Icon name="bolt" size={16} />
+    <div class="capture-actions">
+      {#if !compact}
+        <button type="button" class="btn btn-quiet btn-sm capture-paste" onclick={paste} disabled={pasting}>
+          <Icon name="content_paste" size={15} />
+          <span>{t('capture.paste')}</span>
+        </button>
       {/if}
-      <span>{app.parseState === 'parsing' ? t('capture.parsing') : t('capture.parse')}</span>
-    </button>
+      <button type="submit" class="btn btn-primary" class:btn-lg={!compact} disabled={app.parseState === 'parsing'}>
+        {#if app.parseState === 'parsing'}
+          <Icon name="progress_activity" size={16} class="spin" />
+        {:else}
+          <Icon name="bolt" size={16} />
+        {/if}
+        <span>{app.parseState === 'parsing' ? t('capture.parsing') : t('capture.parse')}</span>
+      </button>
+    </div>
   </div>
+
+  {#if footer}
+    <div class="capture-foot">{@render footer()}</div>
+  {/if}
 </form>
 
 <style>
   .capture {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    height: 64px;
-    padding: 0 12px 0 18px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
     border: 1px solid var(--rule-strong);
     border-radius: var(--radius-panel);
     background: var(--paper-raised);
@@ -118,15 +128,29 @@
       border-color var(--dur-base) var(--ease-out),
       box-shadow var(--dur-base) var(--ease-out);
   }
+  .capture-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 64px;
+    min-width: 0;
+    padding: 0 12px 0 18px;
+  }
+  .capture-foot {
+    padding: 0 8px 2px 14px;
+    border-top: 1px solid var(--rule-soft);
+  }
   .capture:focus-within {
     border-color: color-mix(in oklab, var(--accent-deep) 55%, transparent);
     box-shadow:
       0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent),
       var(--shadow-lift);
   }
-  .capture--compact {
+  .capture--compact .capture-row {
     height: 48px;
     padding-left: 14px;
+  }
+  .capture--compact {
     border-color: var(--rule);
     box-shadow: none;
     border-radius: var(--radius-control);

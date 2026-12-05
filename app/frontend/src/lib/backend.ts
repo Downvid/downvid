@@ -101,6 +101,15 @@ export interface BackendProgress {
   totalSize?: string
   speed?: string
   eta?: string
+  /** 数值版本：百分比为 0（总大小未知）时界面靠 bytesDone 显示已下载量 */
+  totalBytes?: number
+  bytesDone?: number
+  speedBps?: number
+  etaSec?: number
+  /** 多流进度（视频+音频 = 2）。后端保证这两个字段总会给。 */
+  streamIndex?: number
+  streamCount?: number
+  streamPercent?: number
   message?: string
   filePath?: string
   error?: string
@@ -159,6 +168,9 @@ type Bindings = {
   ResetSettings(): Promise<{ ok: boolean; error?: string }>
   GetDiskSpace(dir: string): Promise<{ free: number; total: number; error?: string }>
   FetchImage(url: string, referer: string): Promise<string>
+  ReadHistoryPreview?(path: string): Promise<string>
+  LoadPendingTasks?(): Promise<string>
+  SavePendingTasks?(raw: string): Promise<boolean>
   OpenPath(path: string): Promise<{ ok: boolean; error?: string }>
   ShowInFolder(path: string): Promise<{ ok: boolean; error?: string }>
   OpenExternal(url: string): Promise<{ ok: boolean; error?: string }>
@@ -300,6 +312,8 @@ export function toVideoInfo(info: BackendVideoInfo, url: string, cookieReady = f
   }))
 
   return {
+    // 平台 ID 是判重依据（lib/identity.ts），必须原样带过来
+    id: info.id || '',
     url: effectiveUrl,
     platformId: platform.id,
     platformName: platform.name,
@@ -511,6 +525,23 @@ export async function onHistoryUpdated(cb: (rows: Array<Record<string, unknown>>
   }
 }
 
+/**
+ * 订阅后端的数据错误事件（`history:error` / `settings:error`）。
+ *
+ * 这两类事件此前只 emit、没人订阅：历史文件损坏或设置写盘失败时，
+ * 界面表现为「列表空了 / 设置没保存」，用户与日志都没有线索。
+ * 现在统一落到 Toast。
+ */
+export function onDataError(
+  event: 'history:error' | 'settings:error',
+  cb: (message: string, backup?: string) => void,
+): Promise<() => void> {
+  return subscribe(event, (data) => {
+    const row = (data ?? {}) as { message?: unknown; backup?: unknown }
+    cb(String(row.message ?? ''), typeof row.backup === 'string' ? row.backup : undefined)
+  })
+}
+
 export async function historyAdd(record: Record<string, unknown>): Promise<boolean> {
   const b = await backend()
   if (!b) return false
@@ -671,6 +702,49 @@ export async function fetchImage(url: string, referer = ''): Promise<string> {
     return await b.FetchImage(url, referer)
   } catch {
     return ''
+  }
+}
+
+export async function readHistoryPreview(path: string): Promise<string> {
+  const b = await backend()
+  if (!b?.ReadHistoryPreview) return ''
+  try {
+    return await b.ReadHistoryPreview(path)
+  } catch {
+    return ''
+  }
+}
+
+export async function loadPendingTasks(): Promise<string> {
+  const b = await backend()
+  if (!b?.LoadPendingTasks) {
+    try {
+      return localStorage.getItem('downvid.tasks.v1') || '[]'
+    } catch {
+      return '[]'
+    }
+  }
+  try {
+    return (await b.LoadPendingTasks()) || '[]'
+  } catch {
+    return '[]'
+  }
+}
+
+export async function savePendingTasks(raw: string): Promise<void> {
+  const b = await backend()
+  if (!b?.SavePendingTasks) {
+    try {
+      localStorage.setItem('downvid.tasks.v1', raw)
+    } catch {
+      // ignore
+    }
+    return
+  }
+  try {
+    await b.SavePendingTasks(raw)
+  } catch {
+    // ignore
   }
 }
 

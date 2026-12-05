@@ -25,14 +25,11 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 await page.goto(BASE, { waitUntil: 'networkidle0' }).catch(() => {})
 await new Promise((r) => setTimeout(r, 1200))
 
-// 用**轨道**做坐标基准，不是 `[role="slider"]`。
-//
-// bits-ui 把 role=slider 放在 **Thumb** 上（那个 18×18 的圆点），
-// 拿它当基准算出来的坐标全在轨道外——鼠标按下根本没落在滑块上，
-// 于是「拖动无效」的结论是测试自己造成的假象。
-const slider = await page.$('.effort-slider')
+// 用**轨道**做坐标基准。`role="slider"` 在轨道自身上（左右留白 9px），
+// 直接用它的 boundingBox 会包含两端刻度，坐标会偏半格。
+const slider = await page.$('.effort-track')
 if (!slider) {
-  console.error('✗ 页面上找不到 role=slider 的元素')
+  console.error('✗ 页面上找不到 .effort-track 轨道')
   await browser.close()
   process.exit(1)
 }
@@ -43,7 +40,8 @@ if (!box) {
   process.exit(1)
 }
 
-const readout = async () => page.$eval('.effort-value', (el) => el.textContent.trim())
+// 档位名称是文案（「均衡 (8 · 推荐)」），比较数值必须读 aria-valuenow。
+const readout = async () => Number(await page.$eval('.effort-track', (el) => el.getAttribute('aria-valuenow')))
 const before = await readout()
 
 // 真实鼠标拖拽：按下 → 移动 → 抬起（分步移动，模拟人手）
@@ -59,7 +57,7 @@ await page.mouse.up()
 await new Promise((r) => setTimeout(r, 300))
 
 const after = await readout()
-const ok = Number(after) > Number(before)
+const ok = after > before
 console.log(`滑块轨道盒：${Math.round(box.width)}×${Math.round(box.height)}`)
 console.log(`拖动前 ${before} → 拖动后 ${after}`)
 console.log(ok ? '✓ 拖动生效（数值变大了）' : '✗ 拖动无效（数值没变）')
@@ -71,7 +69,7 @@ await page.mouse.move(box.x + 2, box.y + box.height / 2, { steps: 10 })
 await page.mouse.up()
 await new Promise((r) => setTimeout(r, 300))
 const back = await readout()
-const okBack = Number(back) < Number(after)
+const okBack = back < after
 console.log(`拖回左侧 ${after} → ${back}`)
 console.log(okBack ? '✓ 反向拖动也生效' : '✗ 反向拖动无效')
 

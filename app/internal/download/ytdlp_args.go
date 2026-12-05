@@ -133,6 +133,11 @@ func NormalizeAcceleration(a *Acceleration) Acceleration {
 	return out
 }
 
+// youtubeMaxConnections 是 YouTube 上有效的并发连接上限。
+//
+// 不是「越多越快」：超过这个值 googlevideo 会开始限流，整体反而更慢且抖动。
+const youtubeMaxConnections = 8
+
 // AccelerationConnections 返回实际使用的连接数。
 //
 // 关闭加速时**恒为 1**：调用方据此判断是否启用 aria2（connections > 1 && aria2Path != ""）。
@@ -179,6 +184,23 @@ type BuildArgsContext struct {
 //
 // 已含音轨的格式直接下载；否则合并最佳音轨，找不到可合并的音轨时退回该格式本身
 // （旧逻辑在无 m4a 音轨时会退化成 `bestaudio`，只下载到纯音频）。
+// ExpectedStreams 估算一次下载会产生几条独立的流。
+//
+// 视频与音频分开下载时是两条流，各自从 0% 开始；界面必须用整体百分比，
+// 否则视频下完就卡在 99%，音频那一段完全没有进度。
+func ExpectedStreams(o Options) int {
+	if o.DownloadMode == "audio" || o.DownloadMode == "subtitle" {
+		return 1
+	}
+	if o.HasAudio {
+		return 1
+	}
+	if o.AudioTrack != nil && o.AudioTrack.IsM3U8 {
+		return 1
+	}
+	return 2
+}
+
 func BuildFormatSelector(o Options) string {
 	if o.DownloadMode == "audio" {
 		return o.FormatID
@@ -237,8 +259,13 @@ func hasQualityField(template string) bool {
 	return literalQualitySuffix.MatchString(template)
 }
 
-// literalQualitySuffix 匹配已经写死的清晰度后缀，如 `[1080p]`。
-var literalQualitySuffix = regexp.MustCompile(`\[\d{3,4}p\]`)
+// literalQualitySuffix 匹配已经写死的清晰度后缀。
+//
+// 必须同时接受 `[1080p]`、`[144p60]`（同分辨率不同帧率）与
+// `[1080p60-137]`（编码也不同）——前端 `qualityTag()` 会写这三种形态。
+// 只认第一种时，前端加过的后缀不算数，这里会再追加一遍 `[%(height,format_id)s]`，
+// 文件名就变成 `标题 [144p60] [144,30076].mp4`。
+var literalQualitySuffix = regexp.MustCompile(`\[\d{3,4}p\d*(?:-[A-Za-z0-9_-]+)?\]`)
 
 // IsYouTube 判断是否 YouTube 链接。
 //
@@ -258,6 +285,15 @@ func BuildArgs(o Options, outputDir string, ctx BuildArgsContext) []string {
 	isYoutube := IsYouTube(o.URL)
 
 	connections := AccelerationConnections(o.Acceleration)
+	// YouTube 的连接数单独收口。
+	//
+	// 实测（同一 8K 视频，aria2 --split=8/12/16）：超过 8 连接后速度不再上涨，
+	// 反而更容易触发 googlevideo 的限流——表现为「跑几秒掉到 300 KB/s、
+	// 再慢慢爬回来、偶尔重试」。用户看到的就是「加速不稳定」。
+	// 上限固定 8（与默认档一致），四档滑块在 YouTube 上一律按 8 执行。
+	if isYoutube && connections > youtubeMaxConnections {
+		connections = youtubeMaxConnections
+	}
 
 	userTemplate := o.FilenameTmpl
 	if userTemplate == "" {
@@ -309,6 +345,7 @@ func BuildArgs(o Options, outputDir string, ctx BuildArgsContext) []string {
 
 	args := []string{
 		"-o", outputTemplate, "--no-playlist", "--playlist-items", "1", "--encoding", "utf-8",
+		"--continue", "--retries", "3", "--fragment-retries", "3",
 		// --print 隐含 --quiet，用 --progress 保留进度输出，最终路径由 after_move 精确给出
 		"--newline", "--progress",
 		"--progress-template", ProgressTemplate,
@@ -333,7 +370,8 @@ func BuildArgs(o Options, outputDir string, ctx BuildArgsContext) []string {
 		if isAudioOnly {
 			args = append(args, "-x", "--audio-format", "mp3", "--audio-quality", "0",
 				// 写入 id3v1 标签：兼容旧播放器（实测部分车载/老播放器读不到 id3v2）
-				"--postprocessor-args", "FFmpegMetadata:-write_id3v1 1")
+				"--postprocessor-args", "FFmpegMetadata:-write_id3v1 1",
+				"--postprocessor-args", "FFmpegExtractAudio:-threads 0")
 		} else {
 			args = append(args, "--merge-output-format", "mp4")
 		}
@@ -353,9 +391,10 @@ func BuildArgs(o Options, outputDir string, ctx BuildArgsContext) []string {
 			"--downloader", "http:"+ctx.Aria2Path,
 			"--downloader", "dash,m3u8:native",
 			"--downloader-args", fmt.Sprintf(
-				"aria2c:--no-conf=true --max-connection-per-server=%d --split=%d --min-split-size=1M "+
-					"--file-allocation=none --max-tries=3 --retry-wait=2 --connect-timeout=15 --timeout=30 "+
-					"--auto-save-interval=1 --check-certificate=true --enable-color=false "+
+				"aria2c:--no-conf=true --continue=true --auto-file-renaming=false --allow-overwrite=true "+
+					"--max-connection-per-server=%d --split=%d --min-split-size=1M "+
+					"--file-allocation=none --max-tries=3 --retry-wait=1 --connect-timeout=10 --timeout=15 "+
+					"--lowest-speed-limit=10K --auto-save-interval=1 --check-certificate=true --enable-color=false "+
 					"--human-readable=false --truncate-console-readout=false --summary-interval=1",
 				connections, connections),
 		)

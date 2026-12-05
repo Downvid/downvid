@@ -108,13 +108,19 @@ func registerCoreMethods(s *server.Server, dataDir, downloadsDir string) {
 			return nil, errInvalid("history:add 需要一条记录")
 		}
 		rec := history.Record{
-			Title:     str(record["title"]),
-			Thumbnail: str(record["thumbnail"]),
-			URL:       str(record["url"]),
-			FilePath:  str(record["filePath"]),
-			Format:    str(record["format"]),
-			Quality:   str(record["quality"]),
-			FileSize:  str(record["fileSize"]),
+			Title:      str(record["title"]),
+			Thumbnail:  str(record["thumbnail"]),
+			URL:        str(record["url"]),
+			FilePath:   str(record["filePath"]),
+			Format:     str(record["format"]),
+			Quality:    str(record["quality"]),
+			FileSize:   str(record["fileSize"]),
+			Mode:       str(record["mode"]),
+			VideoID:    str(record["videoId"]),
+			VariantKey: str(record["variantKey"]),
+		}
+		if n, ok := record["sizeBytes"].(float64); ok && n > 0 {
+			rec.SizeBytes = int64(n)
 		}
 		if rec.FilePath == "" {
 			return nil, errInvalid("记录缺少 filePath")

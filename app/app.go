@@ -150,8 +150,15 @@ func (a *App) startup(ctx context.Context) {
 
 // shutdown 在退出时清理。
 func (a *App) shutdown(ctx context.Context) {
-	// 目前没有需要清理的资源。留这个函数是因为一旦加上「退出时清理临时
-	// info JSON」之类的工作（TS 侧挂在 will-quit 上），这里是唯一正确的落点。
+	// 抖音解析共用的无头浏览器必须显式关掉：它是独立进程，
+	// 不关会在退出后残留一个 Chrome（用户会当成异常）。
+	parse.CloseDouyinBrowser()
+
+	// 解析缓存里的原始 info JSON 也在这里清：否则 /tmp 式的临时文件
+	// 会一直堆到系统重启。
+	if a.parser != nil {
+		a.parser.CleanupTempFiles()
+	}
 }
 
 // ===== 应用信息 =====
@@ -235,7 +242,20 @@ func (a *App) HistoryGet() []history.Record {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	previews := a.historyPreviews()
-	records, err := history.LoadProjected(a.historyPath, previews.Project)
+	// 先读**原始**记录再压缩：LoadProjected 会把 data URL 就地换成引用，
+	// 之后再判断「有没有内嵌封面」就永远为假，压缩逻辑形同虚设。
+	records, err := history.Load(a.historyPath)
+	if err == nil {
+		// 旧版本把 350 KB 的封面 data URL 直接写进了历史 JSON（实测 957 KB）。
+		// 读的时候顺手压一次：换成缓存引用后只有几 KB，后续读写都便宜。
+		records = a.compactHistory(records)
+		// 传给界面的副本换成短引用（原始 data URL 已在上面被吸收）
+		view := make([]history.Record, len(records))
+		for i, r := range records {
+			view[i] = previews.Project(r)
+		}
+		records = view
+	}
 	if err != nil {
 		log.Printf("[downvid] 历史文件读取异常：%v", err)
 		a.emit("history:error", map[string]any{
@@ -247,6 +267,29 @@ func (a *App) HistoryGet() []history.Record {
 		previews.Prune(records)
 	}
 	return history.AttachFileState(records, nil)
+}
+
+// compactHistory 把历史里残留的内嵌封面落成缓存引用，并只在真的有变化时重写文件。
+//
+// 幂等：已经是引用或远程 URL 的记录原样返回，不会每次打开历史页都写盘。
+func (a *App) compactHistory(records []history.Record) []history.Record {
+	changed := false
+	out := make([]history.Record, len(records))
+	for i, r := range records {
+		if strings.HasPrefix(r.Thumbnail, "data:") {
+			r = a.historyPreviews().Absorb(r)
+			changed = true
+		}
+		out[i] = r
+	}
+	if !changed {
+		return records
+	}
+	if err := history.Save(a.historyPath, out); err != nil {
+		log.Printf("[downvid] 历史封面压缩后写入失败：%v", err)
+		return records
+	}
+	return out
 }
 
 // emitHistory 发给界面的快照只带封面引用，不影响刚落盘的原始记录。
@@ -271,6 +314,10 @@ func (a *App) HistoryAdd(record history.Record) bool {
 	if record.FilePath == "" {
 		return false
 	}
+
+	// 写入前把内嵌封面落成缓存文件：否则 350 KB 的 data URL 会原样进 JSON，
+	// 让历史文件涨到几百 KB，每次读写都要解析/重写一遍。
+	record = a.historyPreviews().Absorb(record)
 
 	records, _ := history.Load(a.historyPath)
 	next := history.Upsert(records, record, newID(), nowISO(), "")

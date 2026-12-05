@@ -28,12 +28,34 @@ import (
 type Event struct {
 	// Kind 是事件种类：progress / merging / file / subs / ignored
 	Kind string
-	// Percent 是 0~100（仅 Kind=progress/merging 时有意义）
+	// Percent 是**当前这条流**的 0~100（仅 Kind=progress/merging 时有意义）
 	Percent float64
+	// OverallPercent 是整次下载的 0~100。
+	//
+	// 视频+音频是两条独立的流，各自从 0% 开始。界面若直接用 Percent，
+	// 视频下完到 100%、音频再从头开始，就表现为「卡在 99% 很久」。
+	// 多流时必须用 OverallPercent。
+	OverallPercent float64
+	// StreamIndex / StreamCount 描述多流进度（视频=1/2，音频=2/2）。
+	// 单流时为 0/1。
+	StreamIndex int
+	StreamCount int
 	// TotalSize / Speed / ETA 是**已格式化**的展示字符串（"12.3 MB" / "1.2 MB/s" / "01:23"）
+	//
+	// 界面不要拿它们反算数值：单位与舍入都丢了精度。数值版本在下面三个字段里。
 	TotalSize string
 	Speed     string
 	ETA       string
+	// 数值版本。Percent 为 0 时（总大小未知的流）界面靠 BytesDone 显示已下载量，
+	// 而不是卡在「0%」不动。
+	TotalBytes int64
+	BytesDone  int64
+	// SpeedBps / ETASec 为**负值表示「这一帧不知道」**（yt-dlp 输出 NA）。
+	//
+	// 必须与 0 分开：0 是「真的停了」（卡在限速或断流），NA 只是「还没采样」。
+	// 合在一起会让界面上限速停住时仍显示旧速度，或者刚起步就闪成 0 B/s。
+	SpeedBps float64
+	ETASec   float64
 	// Message 用于 merging 时的说明文案（"正在合并音视频..."）
 	Message string
 	// FilePath 是下载完成的文件路径（Kind=file/subs 时）
@@ -44,6 +66,70 @@ type Event struct {
 type LineState struct {
 	// Started 表示已经开始下载（收到过进度）
 	Started bool
+	// Streams 是预期的下载流数（视频+音频 = 2；单流 = 1）。
+	// 0 表示调用方没告诉我，按单流处理。
+	Streams int
+	// streamIndex 是当前流的序号（0-based）
+	streamIndex int
+	// lastPercent 是当前流上一帧的百分比，用来发现「换了一条流」
+	lastPercent float64
+	hasLast     bool
+}
+
+// NewLineState 创建带预期流数的状态。
+func NewLineState(streams int) *LineState {
+	if streams < 1 {
+		streams = 1
+	}
+	return &LineState{Streams: streams}
+}
+
+// 识别换流：yt-dlp 下完一条流后从 **0% 附近**重新开始下一条。
+//
+// 判据必须同时满足「之前已经在正常推进」与「现在回到接近 0」：
+// 只看回退幅度会把网络抖动（80% → 60%）误判成换流，
+// 结果是一条流被算成两条，进度条突然跳到一半。
+const (
+	streamRestartFrom = 30.0 // 上一帧至少到过 30%
+	streamRestartTo   = 5.0  // 新一帧落在 5% 以内
+)
+
+// advanceStream 在百分比从高位回到接近 0 时切到下一条流。
+func (st *LineState) advanceStream(percent float64) {
+	if st.hasLast && st.lastPercent >= streamRestartFrom && percent <= streamRestartTo {
+		st.streamIndex++
+		if st.Streams > 0 && st.streamIndex > st.Streams-1 {
+			// 实际流数比预估多（例如回落到 bv*+ba）：以真实发生的为准，
+			// 不能把进度压死在 100% 之外的错误分母上。
+			st.Streams = st.streamIndex + 1
+		}
+	}
+	st.lastPercent = percent
+	st.hasLast = true
+}
+
+// overall 把「第几条流 + 该流百分比」换算成整次下载的百分比。
+func (st *LineState) overall(percent float64) float64 {
+	streams := st.Streams
+	if streams < 1 {
+		streams = 1
+	}
+	idx := st.streamIndex
+	if idx < 0 {
+		idx = 0
+	}
+	if idx > streams-1 {
+		idx = streams - 1
+	}
+	value := (float64(idx) + percent/100) / float64(streams) * 100
+	if value > 99.9 && idx < streams-1 {
+		// 还有流没下：绝不能显示 100%
+		value = 99
+	}
+	if value > 100 {
+		value = 100
+	}
+	return value
 }
 
 // 进度模板的字段顺序（与 ProgressTemplate 一一对应）。
@@ -65,7 +151,18 @@ func ParseLine(line string, state *LineState, wantSubtitles []string) Event {
 		if p.Total > 0 {
 			percent = math.Min(99, float64(p.Downloaded)/float64(p.Total)*100)
 		}
-		ev := Event{Kind: "progress", Percent: percent, TotalSize: FormatBytesInt(p.Total)}
+		state.advanceStream(percent)
+		ev := Event{
+			Kind:           "progress",
+			Percent:        percent,
+			OverallPercent: state.overall(percent),
+			StreamIndex:    state.streamIndex,
+			StreamCount:    maxInt(1, state.Streams),
+			TotalSize:      FormatBytesInt(p.Total),
+			TotalBytes:     p.Total,
+			BytesDone:      p.Downloaded,
+			SpeedBps:       float64(p.Speed),
+		}
 		if p.Speed > 0 {
 			ev.Speed = FormatBytesInt(p.Speed) + "/s"
 			ev.ETA = FormatETA(float64(p.Total-p.Downloaded) / float64(p.Speed))
@@ -107,7 +204,7 @@ func parseDownloadProgress(body string, state *LineState) Event {
 	}
 	fragIdx := num(fields[5])
 	fragCount := num(fields[6])
-	speed := num(fields[3])
+	speed := unknownIfNA(fields[3])
 
 	var percent float64
 	switch {
@@ -121,17 +218,26 @@ func parseDownloadProgress(body string, state *LineState) Event {
 	}
 
 	state.Started = true
+	state.advanceStream(percent)
 	ev := Event{
-		Kind:      "progress",
-		Percent:   percent,
-		TotalSize: FormatBytesInt(int64(total)),
+		Kind:           "progress",
+		Percent:        percent,
+		OverallPercent: state.overall(percent),
+		StreamIndex:    state.streamIndex,
+		StreamCount:    maxInt(1, state.Streams),
+		TotalSize:      FormatBytesInt(int64(total)),
+		TotalBytes:     int64(total),
+		BytesDone:      int64(done),
+		SpeedBps:       speed,
 	}
 	if speed > 0 {
 		ev.Speed = FormatBytesInt(int64(speed)) + "/s"
 	}
 	// eta 可能是字面量 "NA"（yt-dlp 在总大小未知时这么写）
-	if eta := strings.TrimSpace(fields[4]); eta != "" && eta != "NA" {
-		ev.ETA = FormatETA(num(eta))
+	sec := unknownIfNA(fields[4])
+	ev.ETASec = sec
+	if sec >= 0 {
+		ev.ETA = FormatETA(sec)
 	}
 	return ev
 }
@@ -255,3 +361,22 @@ func pad2(n int64) string {
 
 func fmt1(v float64) string { return strconv.FormatFloat(math.Round(v*10)/10, 'f', 1, 64) }
 func fmt2(v float64) string { return strconv.FormatFloat(math.Round(v*100)/100, 'f', 2, 64) }
+
+// unknownIfNA 解析数值字段，NA/空/非法一律返回 -1（表示「不知道」）。
+func unknownIfNA(raw string) float64 {
+	text := strings.TrimSpace(raw)
+	if text == "" || text == "NA" {
+		return -1
+	}
+	if f, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(f) {
+		return f
+	}
+	return -1
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

@@ -88,6 +88,13 @@ export interface MusicInfo {
 }
 
 export interface VideoInfo {
+  /**
+   * 平台侧的视频 ID（yt-dlp 的 `info.id`）。
+   *
+   * 判重的第一依据：同一条视频在不同分享入口下 URL 不同，但 ID 相同。
+   * 见 `lib/identity.ts`。
+   */
+  id: string
   url: string
   platformId: PlatformId
   platformName: string
@@ -124,6 +131,10 @@ export interface VideoInfo {
 /** 一条下载历史（对应后端 `history.Record`） */
 export interface HistoryItem {
   id: string
+  /** 视频身份（`平台:ID`），判重用；旧记录没有 */
+  videoId?: string
+  /** 下载变体键（视频身份 + 模式 + 清晰度/字幕），判重首选；旧记录没有 */
+  variantKey?: string
   title: string
   thumbnail: string
   url: string
@@ -140,14 +151,25 @@ export interface HistoryItem {
 /** 一个下载任务 */
 export interface TaskItem {
   id: string
+  /** 视频身份，跨 URL 形态稳定（见 lib/identity.ts） */
+  videoId?: string
+  /** 下载变体键；同一视频的同一产物只能有一个 */
+  variantKey?: string
   title: string
   thumbnail: string
   url: string
   mode: Mode
   quality: string
+  /** 文件名里的清晰度标签（`144p` / `144p60`），见 lib/filename.ts */
+  qualityTag?: string
   ext: string
   totalBytes: number
+  /** 后端本次实际报告的总字节数；0 表示「流没有总量」（HLS/DASH），与解析估算分开 */
+  reportedTotal?: number
   bytesDone: number
+  /** 多流进度：第几条 / 共几条（视频+音频 = 2） */
+  streamIndex?: number
+  streamCount?: number
   progress: number
   speedBps: number
   etaSec: number

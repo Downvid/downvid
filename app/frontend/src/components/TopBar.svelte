@@ -12,6 +12,17 @@
     { id: 'about', key: 'nav.about', icon: 'info' },
   ]
 
+  const runningCount = $derived(app.activeTasks.length + app.queuedTasks.length)
+
+  function toggleQueueRail(): void {
+    if (app.tab !== 'download' && app.tab !== 'history') {
+      app.setTab('download')
+      app.railOpen = true
+      return
+    }
+    app.railOpen = !app.railOpen
+  }
+
 </script>
 
 <!--
@@ -44,16 +55,22 @@
   </nav>
 
   <div class="topbar-right">
-    {#if app.hasTasks && !app.railOpen && (app.tab === 'download' || app.tab === 'history')}
-      <button
-        class="btn btn-ghost btn-sm rail-reopen"
-        onclick={() => (app.railOpen = true)}
-        title={t('queue.expand')}
-      >
+    <button
+      class="announce rail-trigger"
+      class:is-active={app.railOpen && (app.tab === 'download' || app.tab === 'history')}
+      onclick={toggleQueueRail}
+      title={app.railOpen ? t('queue.collapse') : t('queue.expand')}
+      aria-pressed={app.railOpen && (app.tab === 'download' || app.tab === 'history')}
+    >
+      {#if runningCount > 0}
+        <span class="rail-dot" aria-hidden="true"></span>
+      {:else}
         <Icon name="swap_vert" size={15} />
-        <span>{t('status.tasks', { count: app.activeTasks.length + app.queuedTasks.length })}</span>
-      </button>
-    {/if}
+      {/if}
+      <span class="rail-label">
+        {runningCount > 0 ? t('status.tasks', { count: runningCount }) : t('queue.rail')}
+      </span>
+    </button>
 
     <button
       class="announce"
@@ -206,6 +223,18 @@
     border-radius: 50%;
     background: var(--accent);
   }
+  .rail-trigger.is-active {
+    border-color: color-mix(in oklab, var(--accent-deep) 45%, transparent);
+    color: var(--ink);
+    background: color-mix(in oklab, var(--accent-wash) 42%, transparent);
+  }
+  .rail-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--success);
+    flex: none;
+  }
 
 
   .mobile-nav {
@@ -219,7 +248,8 @@
     .nav-item {
       padding: 0 9px;
     }
-    .announce-label {
+    .announce-label,
+    .rail-label {
       display: none;
     }
     .announce {

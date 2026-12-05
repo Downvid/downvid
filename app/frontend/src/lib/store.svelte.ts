@@ -40,6 +40,8 @@ import {
   diskSpace,
   errorMarker,
   fetchImage,
+  loadPendingTasks,
+  savePendingTasks,
   getCookieStatus,
   type CookieStatus,
   historyAdd,
@@ -47,6 +49,7 @@ import {
   historyDelete,
   historyList,
   onHistoryUpdated,
+  onDataError,
   installDeps,
   installPlugin,
   loadSettings,
@@ -109,7 +112,8 @@ function toggle(list: string[], value: string): string[] {
   return list.includes(value) ? list.filter((x) => x !== value) : [...list, value]
 }
 import { findExistingDownload } from './dedupe'
-import { applyQualityDisambiguation } from './filename'
+import { variantKeyFor, videoIdentity } from './identity'
+import { applyQualityDisambiguation, audioQualityTag, qualityTag } from './filename'
 import { snapshotForRun } from './snapshot'
 import { dayGroup, formatBytes as formatBytesUtil } from './format'
 
@@ -179,7 +183,7 @@ class AppStore {
   // ===== 导航 =====
   tab = $state<Tab>('download')
   dialog = $state<Dialog>('none')
-  railOpen = $state(true)
+  railOpen = $state(false)
   settingsSection = $state<SettingsSection>('download')
 
   // ===== 解析 =====
@@ -317,6 +321,13 @@ class AppStore {
   private started = false
   private toastSeq = 0
   private cleanups: Array<() => void> = []
+  private taskHeights = new Map<string, number>()
+  private parseCache = new Map<string, { video: VideoInfo; at: number }>()
+  private pumping = false
+  private pumpPending = false
+  private lastTaskPersistAt = 0
+  private readonly maxConcurrentTasks = 3
+  private readonly parseCacheTtlMs = 3 * 60 * 1000
 
   // ============================================================
   // 生命周期
@@ -325,6 +336,8 @@ class AppStore {
   async init(): Promise<void> {
     if (this.started) return
     this.started = true
+
+    await this.restoreTasks()
 
     this.applyTheme(this.settings.theme)
     this.applyRadius(this.settings.radius)
@@ -356,6 +369,20 @@ class AppStore {
     // 订阅后端事件。**必须保存 unsubscribe 并在 destroy 时调用**，
     // 否则热重载会累积监听（旧版漏过，表现为「用久了越来越卡」）。
     this.cleanups.push(await onHistoryUpdated((rows) => this.applyHistorySnapshot(rows)))
+    // 数据层错误必须可见：历史文件损坏 / 设置写盘失败时，界面否则只会「静默不生效」
+    this.cleanups.push(
+      await onDataError('history:error', (message, backup) => {
+        this.toast(
+          backup ? t('toast.historyErrorBackup', { message, backup }) : t('toast.historyError', { message }),
+          'error',
+        )
+      }),
+    )
+    this.cleanups.push(
+      await onDataError('settings:error', (message) => {
+        this.toast(t('toast.settingsError', { message }), 'error')
+      }),
+    )
     void this.loadHistory()
     this.cleanups.push(await onProgress((p) => this.onBackendProgress(p as never)))
     this.cleanups.push(
@@ -491,12 +518,22 @@ class AppStore {
 
     this.url = extracted
     this.video = null
-    this.parseState = 'parsing'
-    this.parseStage = 0
-    this.parseElapsed = 0
     this.parseError = ''
     this.parseErrorDetail = ''
     this.parseErrorKind = ''
+
+    const cacheKey = `${extracted}|${this.settings.bypassProxy ? 'direct' : this.settings.proxy}|${this.settings.cookieMode}`
+    const cached = this.parseCache.get(cacheKey)
+    if (cached && Date.now() - cached.at < this.parseCacheTtlMs) {
+      this.video = cached.video
+      this.parseState = 'done'
+      this.applyDefaults(cached.video)
+      return
+    }
+
+    this.parseState = 'parsing'
+    this.parseStage = 0
+    this.parseElapsed = 0
 
     // 解析阶段拿不到真实进度（yt-dlp 只在下载阶段输出进度行），
     // 所以只显示已用秒数 + 一个不确定进度条。
@@ -522,12 +559,23 @@ class AppStore {
       this.parseState = 'done'
       this.applyDefaults(outcome.video)
 
+      // 写入短时解析缓存，重复解析同一链接时秒出；最多保留 10 条
+      this.parseCache.set(cacheKey, { video: outcome.video, at: Date.now() })
+      if (this.parseCache.size > 10) {
+        const oldest = this.parseCache.keys().next().value
+        if (oldest) this.parseCache.delete(oldest)
+      }
+
       // B 站封面有防盗链，得由主进程代抓（带 Referer）
       const parsed = this.video
       if (/^https?:\/\//i.test(parsed.thumbnail)) {
         const referer = outcome.video.host ? `https://${outcome.video.host}/` : ''
         const dataUrl = await fetchImage(parsed.thumbnail, referer)
-        if (dataUrl && this.video === parsed) this.video = { ...parsed, thumbnail: dataUrl }
+        if (dataUrl && this.video === parsed) {
+          const updated = { ...parsed, thumbnail: dataUrl }
+          this.video = updated
+          this.parseCache.set(cacheKey, { video: updated, at: Date.now() })
+        }
       }
     } finally {
       clearInterval(timer)
@@ -574,7 +622,7 @@ class AppStore {
   private findExistingDownload(
     video: VideoInfo,
     url: string,
-    pick: { quality: string; mode: Mode } | null,
+    pick: { quality: string; mode: Mode; variantKey?: string } | null,
   ): HistoryItem | null {
     // 判据抽在 lib/dedupe.ts：那里是不碰 runes 的纯函数，vitest 能直接测。
     return findExistingDownload(this.history, video, url, pick)
@@ -676,6 +724,10 @@ class AppStore {
     hasAudio: boolean
     /** 分辨率高度；0 / undefined 表示这一格式没有高度（纯音频、直链等） */
     height?: number
+    /** 帧率。同分辨率的两档（144P / 144P 60fps）靠它区分文件名 */
+    fps?: number
+    /** 音频码率（仅音频模式） */
+    kbps?: number
   } | null {
     const v = this.video
     if (!v) return null
@@ -689,12 +741,22 @@ class AppStore {
             totalBytes: f.sizeBytes,
             hasAudio: Boolean(f.hasAudio),
             height: f.height,
+            fps: f.fps,
           }
         : null
     }
     if (this.mode === 'audio') {
       const a = v.audios.find((x) => x.id === this.selectedAudioId)
-      return a ? { formatId: a.id, quality: a.label, ext: a.ext, totalBytes: a.sizeBytes, hasAudio: true } : null
+      return a
+        ? {
+            formatId: a.id,
+            quality: a.label,
+            ext: a.ext,
+            totalBytes: a.sizeBytes,
+            hasAudio: true,
+            kbps: a.kbps,
+          }
+        : null
     }
     // 字幕：后端按 formatId 无意义，传视频格式即可（后端看 downloadMode）
     const f = v.formats.find((x) => x.id === this.selectedFormatId)
@@ -717,6 +779,7 @@ class AppStore {
     return this.findExistingDownload(video, this.url || video.url, {
       quality: pick?.quality ?? '',
       mode: this.mode,
+      variantKey: this.currentVariantKey,
     })
   }
 
@@ -732,6 +795,47 @@ class AppStore {
     const track = this.video?.tracks.find((x) => x.id === this.selectedTrackId)
     if (!track) return undefined
     return { formatId: track.formatId, language: track.lang, isM3u8: track.isM3u8 }
+  }
+
+  /** 当前视频的稳定身份（判重第一依据，见 lib/identity.ts） */
+  get currentVideoId(): string {
+    return this.video ? videoIdentity(this.video) : ''
+  }
+
+  /**
+   * 当前选择的下载变体键。
+   *
+   * 同一条视频 + 同一 mode + 同一 format（或同一组字幕语言）= 同一个文件。
+   * 用 format id 而不是清晰度文案：144P 与 144P 60fps 的文案可能重复，
+   * format id 才能稳定区分（见 lib/identity.ts）。
+   */
+  get currentVariantKey(): string {
+    const video = this.video
+    if (!video) return ''
+    const pick = this.currentPick()
+    const selector = pick?.formatId || (pick?.quality ?? '')
+    const langs = this.mode === 'subtitle' ? [...this.subtitles, ...this.autoSubtitles] : []
+    return variantKeyFor(video, this.mode, selector, langs)
+  }
+
+  /**
+   * 这次下载要追加到文件名的清晰度标签（不含方括号）。
+   *
+   * 只带分辨率会让「144P」与「144P 60fps」算出同一个文件名，yt-dlp 配合
+   * `--continue` 直接判定「已存在」并报成功——用户看到下载完成，目录里却只有一份。
+   * 规则见 `lib/filename.ts` 的 `qualityTag`。
+   */
+  get currentQualityTag(): string {
+    const video = this.video
+    const pick = this.currentPick()
+    if (!video || !pick) return ''
+    if (this.mode === 'audio') {
+      return audioQualityTag({ kbps: pick.kbps, formatId: pick.formatId }, video.audios.map((a) => ({ kbps: a.kbps })))
+    }
+    return qualityTag(
+      { height: pick.height, fps: pick.fps, formatId: pick.formatId },
+      video.formats,
+    )
   }
 
   /** 是否可下载（界面的按钮 enable 条件） */
@@ -760,14 +864,34 @@ class AppStore {
       return
     }
 
+    // 避免同一变体在队列/下载中时重复触发第二次下载。
+    // 首选变体键：同一条视频的分享链接每次不同，按 URL 比会漏拦。
+    const variantKey = this.currentVariantKey
+    const active = (x: TaskItem) =>
+      x.status === 'queued' || x.status === 'downloading' || x.status === 'merging'
+    const duplicate = this.tasks.find((x) =>
+      variantKey && x.variantKey
+        ? x.variantKey === variantKey && active(x)
+        : x.url === video.url && x.formatId === pick.formatId && x.mode === this.mode && active(x),
+    )
+    if (duplicate) {
+      this.railOpen = true
+      return
+    }
+
     const task: TaskItem = {
       id: uid(),
+      videoId: videoIdentity(video),
+      variantKey,
       title: video.title,
       thumbnail: video.thumbnail,
       url: video.url,
       mode: this.mode,
       quality: pick.quality,
       ext: pick.ext,
+      // 文件名标签固化在任务上：暂停/续传/重启后重新拉起时，
+      // 解析面板可能已经换了选择，重新算会得到另一个文件名，续传就断了。
+      qualityTag: this.currentQualityTag,
       // 把选择**固化到任务上**：暂停后「继续」要用它，而不是读解析面板。
       // 详见 TaskItem.formatId 的注释（读面板会把续传变成「按当前格式重下」）。
       formatId: pick.formatId,
@@ -791,9 +915,39 @@ class AppStore {
       filePath: '',
     }
     this.tasks = [task, ...this.tasks]
+    if (pick.height) this.taskHeights.set(task.id, pick.height)
+    this.persistTasks(true)
     this.railOpen = true
 
-    await this.launch(task, pick.height)
+    await this.pumpQueue()
+  }
+
+  /** 仅统计真正占用并发槽位的活跃任务（暂停不占槽） */
+  private get runningTaskCount(): number {
+    return this.tasks.filter((task) => task.status === 'downloading' || task.status === 'merging').length
+  }
+
+  /** 按并发上限拉起排队中的任务（先进先出，防重入） */
+  private async pumpQueue(): Promise<void> {
+    if (this.pumping) {
+      this.pumpPending = true
+      return
+    }
+    this.pumping = true
+    try {
+      do {
+        this.pumpPending = false
+        while (this.runningTaskCount < this.maxConcurrentTasks) {
+          const next = this.queuedTasks[0]
+          if (!next) break
+          const height = this.taskHeights.get(next.id)
+          this.taskHeights.delete(next.id)
+          await this.launch(next, height)
+        }
+      } while (this.pumpPending)
+    } finally {
+      this.pumping = false
+    }
   }
 
   /** 真正发起一次下载（也用于重试） */
@@ -802,9 +956,12 @@ class AppStore {
     // 这条规则被 7 条用例钉住（见 lib/snapshot.test.ts）。
     const snap = snapshotForRun(task, null)
     if (!snap) return
-    // YouTube 上 yt-dlp 要重新提取一次（网页 + player API + nsig），实测 15~25 秒，
-    // 这段时间既没有进度事件也没有任何文字——用户看到的就是「点了下载没反应」。
-    this.patchTask(task.id, { statusMessage: t('queue.preparing') })
+    // 先占位再调后端：防止连续 pumpQueue 重复拉起同一个 queued 任务
+    this.patchTask(task.id, {
+      status: 'downloading',
+      startedAt: Date.now(),
+      statusMessage: t('queue.preparing'),
+    })
     const res = await startDownload({
       taskId: task.id,
       url: task.url,
@@ -827,7 +984,10 @@ class AppStore {
       // 纯音频/直链这类没有高度的格式，`%(height)s` 会渲染成 `NA`，
       // 产物名就成了 `标题 [NAp].mp4`。这里提前删掉那个占位符，
       // 比让 yt-dlp 事后回退到 format_id（`[mp4]`）更干净。
-      filenameTemplate: applyQualityDisambiguation(this.settings.filenameTemplate, height),
+      filenameTemplate: applyQualityDisambiguation(
+        this.settings.filenameTemplate,
+        task.qualityTag ?? qualityTag({ height }),
+      ),
     })
 
     if (!res.ok) {
@@ -841,27 +1001,98 @@ class AppStore {
         this.dialog = 'deps'
         void this.checkDeps(true)
       }
+      void this.pumpQueue()
       return
     }
 
-    this.patchTask(task.id, { status: 'downloading', startedAt: Date.now(), statusMessage: undefined })
+    this.patchTask(task.id, { statusMessage: undefined })
+  }
+
+  private async restoreTasks(): Promise<void> {
+    try {
+      const raw = await loadPendingTasks()
+      if (!raw) return
+      const parsed = JSON.parse(raw)
+      if (!Array.isArray(parsed)) return
+      const restored: TaskItem[] = []
+      for (const item of parsed) {
+        if (!item || typeof item !== 'object' || typeof item.id !== 'string' || typeof item.url !== 'string') continue
+        // 重启后原下载进程已退出，进行中/排队中的任务恢复为「已暂停」，用户点击继续即可用原 task.id 断点续传
+        const status =
+          item.status === 'downloading' || item.status === 'merging' || item.status === 'queued'
+            ? 'paused'
+            : item.status
+        restored.push({
+          ...item,
+          status,
+          speedBps: 0,
+          etaSec: 0,
+          statusMessage: undefined,
+          speedHistory: [],
+        })
+      }
+      if (restored.length > 0 && this.tasks.length === 0) {
+        this.tasks = restored
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+  }
+
+  /**
+   * 把任务列表写进 `pending-tasks.json`（用于重启后恢复）。
+   *
+   * ## 为什么必须先瘦身
+   *
+   * 缩略图在界面里是 **data URL**（B 站有防盗链，主进程代抓后返回 base64），
+   * 一条 8K 视频的封面就有 **350 KB**。把它原样写进恢复文件后：
+   *   - 文件涨到 700 KB 以上；
+   *   - 下载中每次进度更新都要 `JSON.stringify` 整份再通过 RPC 落盘，
+   *     实测每 1.5 秒一次——主线程被大字符串拖住，界面卡、速度显示不动。
+   *
+   * 恢复只需要「这条任务是什么、下到哪了」，封面可以没有（列表会显示占位）。
+   * 所以持久化时去掉 data URL，只保留普通 http(s) 地址。
+   */
+  private persistTasks(force = false): void {
+    const now = Date.now()
+    if (!force && now - this.lastTaskPersistAt < 1500) return
+    this.lastTaskPersistAt = now
+    const unfinished = this.tasks.filter((t) => t.status !== 'completed' && t.status !== 'error')
+    const finished = this.tasks.filter((t) => t.status === 'completed' || t.status === 'error').slice(0, 3)
+    const slim = [...unfinished, ...finished].map((task) => ({
+      ...task,
+      // data URL 不进恢复文件：它是体积的全部来源，且恢复后可以重新解析拿到
+      thumbnail: /^https?:\/\//i.test(task.thumbnail) ? task.thumbnail : '',
+      speedHistory: task.speedHistory.slice(-8),
+    }))
+    void savePendingTasks(JSON.stringify(slim))
   }
 
   private patchTask(id: string, patch: Partial<TaskItem>): void {
     this.tasks = this.tasks.map((x) => (x.id === id ? { ...x, ...patch } : x))
+    this.persistTasks(patch.status !== undefined)
   }
 
   /**
    * 后端进度事件。
    *
-   * 后端推的字段是 `percent` 0..100、`totalSize`/`speed`/`eta` 是**已格式化的字符串**
-   * （`"12.3 MB"`）——那是给人看的，前端画折线需要数值，所以这里只取 percent，
-   * 速度用上一帧差分估算。
+   * 数值用后端的 `speedBps` / `totalBytes` / `bytesDone`，**不要自己算**：
+   * 早先用「总大小 × 百分比 ÷ 从开始到现在的秒数」估速度，暂停后续传会把
+   * 起点重置成现在，于是速度先显示成天文数字再掉到 0；总大小未知的流
+   * （HLS/DASH）则永远算出 0，界面一直停在「0.00 B/s」。
+   * `totalSize` / `speed` / `eta` 三个字符串只作为兜底，不参与计算。
    */
   private onBackendProgress(p: {
     taskId: string
     status: string
     percent?: number
+    totalBytes?: number
+    bytesDone?: number
+    speedBps?: number
+    etaSec?: number
+    streamIndex?: number
+    streamCount?: number
+    streamPercent?: number
     filePath?: string
     error?: string
     message?: string
@@ -869,41 +1100,73 @@ class AppStore {
     const task = this.tasks.find((x) => x.id === p.taskId)
     if (!task) return
 
-    // 已暂停/已取消的任务忽略所有进度（包括迟到的 completed）：
-    // 主进程 kill 子进程时可能还会残留一条结束事件，照单全收会把任务
-    // 标成「已完成」并清掉暂停标记，用户就只能重新下载了。
-    if (task.status === 'paused' || task.status === 'error') return
+    // 已完成/已暂停/已出错的任务忽略所有后续进度事件，防止迟到的 merging/downloading 事件把任务重新拉回传输队列
+    if (task.status === 'completed' || task.status === 'paused' || task.status === 'error') return
 
-    const now = Date.now()
     switch (p.status) {
       case 'downloading': {
+        // 后端给的是**整体**百分比（多流已折算）。不要再 cap 到 0.99：
+        // 那正是「视频下完 → 音频开始时卡在 99%」的来源。
         const percent = Math.max(0, Math.min(100, p.percent ?? 0))
-        const bytesDone = task.totalBytes > 0 ? (task.totalBytes * percent) / 100 : 0
-        const dt = (now - (task.startedAt || now)) / 1000
-        const speed = dt > 0 ? bytesDone / dt : 0
+        const reportedTotal = p.totalBytes && p.totalBytes > 0 ? p.totalBytes : 0
+        const totalBytes = reportedTotal || task.totalBytes
+        const reportedDone = p.bytesDone && p.bytesDone > 0 ? p.bytesDone : 0
+
+        // 换流（视频 → 音频）时 yt-dlp 的百分比会从头开始，但整体百分比是连续的；
+        // 速度/ETA 必须清零，否则界面停在上一条流的「211 KB/s · 剩余 00:05」。
+        const streamChanged = (p.streamIndex ?? 0) !== (task.streamIndex ?? 0)
+        const progress = reportedTotal > 0 ? Math.min(1, percent / 100) : task.progress
+        const bytesDone = Math.max(
+          task.bytesDone,
+          reportedDone,
+          reportedTotal > 0 ? reportedTotal * progress : 0,
+        )
+
+        // 后端用**负值**表示「这一帧不知道」（yt-dlp 输出 NA），0 表示「真的停了」。
+        // 两者必须分开：NA 帧沿用上一帧，真停了就显示 0，不能一直挂着旧速度。
+        // 换流时一律以新流为准（上一条流的速度对新流毫无意义）。
+        const speed = streamChanged
+          ? Math.max(0, p.speedBps ?? 0)
+          : p.speedBps === undefined || p.speedBps < 0
+            ? task.speedBps
+            : p.speedBps
+        const etaSec = streamChanged
+          ? Math.max(0, Math.round(p.etaSec ?? 0))
+          : p.etaSec === undefined || p.etaSec < 0
+            ? task.etaSec
+            : Math.round(p.etaSec)
+
         this.patchTask(task.id, {
-          progress: percent / 100,
+          progress,
+          totalBytes,
+          reportedTotal,
           bytesDone,
+          streamIndex: p.streamIndex ?? task.streamIndex,
+          streamCount: p.streamCount ?? task.streamCount,
           speedBps: speed,
-          etaSec: speed > 0 && task.totalBytes > 0 ? Math.max(0, Math.round((task.totalBytes - bytesDone) / speed)) : 0,
+          etaSec,
           speedHistory: [...task.speedHistory, speed].slice(-24),
           filePath: p.filePath || task.filePath,
         })
         break
       }
       case 'merging':
-        this.patchTask(task.id, { status: 'merging', progress: 1, speedBps: 0, statusMessage: p.message })
+        // 合并阶段进度停在 99%（文件还没生成，不能显示 100%），速度归零
+        this.patchTask(task.id, { status: 'merging', progress: 0.99, speedBps: 0, etaSec: 0, statusMessage: p.message })
         break
       case 'completed':
         this.patchTask(task.id, { status: 'completed', progress: 1, speedBps: 0, etaSec: 0, filePath: p.filePath || task.filePath })
         this.recordHistory({ ...task, filePath: p.filePath || task.filePath })
         this.toast(t('toast.completed', { title: task.title.slice(0, 28) }), 'success')
+        void this.pumpQueue()
         break
       case 'paused':
         this.patchTask(task.id, { status: 'paused', speedBps: 0 })
+        void this.pumpQueue()
         break
       case 'error':
         this.patchTask(task.id, { status: 'error', error: stripMarker(p.error || '') || t('error.downloadFailed') })
+        void this.pumpQueue()
         break
     }
   }
@@ -912,6 +1175,10 @@ class AppStore {
   private recordHistory(task: TaskItem): void {
     const item: HistoryItem = {
       id: task.id,
+      // 身份与变体键必须落盘：重启后没有它们，「下过 1080P 就再也下不了」
+      // 与「同一条视频反复出现在历史里」两个回归会一起回来。
+      videoId: task.videoId,
+      variantKey: task.variantKey,
       title: task.title,
       thumbnail: task.thumbnail,
       url: task.url,
@@ -933,6 +1200,10 @@ class AppStore {
       url: item.url,
       format: item.ext,
       quality: item.quality,
+      mode: item.mode,
+      sizeBytes: item.sizeBytes,
+      videoId: item.videoId,
+      variantKey: item.variantKey,
       createdAt: new Date(item.createdAt).toISOString(),
     })
   }
@@ -965,20 +1236,18 @@ class AppStore {
       // 在这期间毫无反应（「点了暂停像没点」）。真失败时下面的补丁会纠正。
       this.patchTask(id, { status: 'paused', speedBps: 0 })
       const ok = await pauseDownload(task.id)
-      if (!ok) this.patchTask(id, { status: task.status, speedBps: task.speedBps })
+      if (!ok) {
+        this.patchTask(id, { status: task.status, speedBps: task.speedBps })
+      } else {
+        void this.pumpQueue()
+      }
       return
     }
 
     if (task.status === 'paused') {
-      // 继续 = 重新发起一次下载（yt-dlp 会从 .part 续传）。
-      //
-      // 用**任务自己**的 formatId / subtitles（`launch` 内部从 task 读）。
-      // 早先这里取 `this.currentPick()`——即解析面板当前选中的格式，
-      // 而用户暂停后很可能已经解析了别的视频：续传会下成另一个清晰度，
-      // 甚至下成另一个视频的格式，而任务标题还是旧的。
-      //
-      // **没有跨重启恢复**：任务列表只活在内存里，重启后已暂停的任务不会自己回来。
-      await this.launch(task)
+      // 继续 = 回到 queued 排队，由 pumpQueue 按并发槽位拉起（暂停不占槽）
+      this.patchTask(id, { status: 'queued', statusMessage: undefined })
+      await this.pumpQueue()
     }
   }
 
@@ -988,7 +1257,10 @@ class AppStore {
     if (task.status === 'downloading' || task.status === 'merging') {
       await pauseDownload(id)
     }
+    this.taskHeights.delete(id)
     this.tasks = this.tasks.filter((x) => x.id !== id)
+    this.persistTasks(true)
+    void this.pumpQueue()
   }
 
   async retryTask(id: string): Promise<void> {
@@ -997,11 +1269,12 @@ class AppStore {
     // 重试同样用任务自己的格式：失败的那个任务与「当前选中的格式」
     // 完全可能是两回事（用户已经往下操作了）。
     this.patchTask(id, { status: 'queued', progress: 0, bytesDone: 0, speedBps: 0, etaSec: 0, error: undefined, speedHistory: [] })
-    await this.launch(task)
+    await this.pumpQueue()
   }
 
   clearCompleted(): void {
     this.tasks = this.tasks.filter((x) => x.status !== 'completed')
+    this.persistTasks(true)
   }
 
   /**
@@ -1089,13 +1362,18 @@ class AppStore {
       const old = previous.get(filePath)
       return {
         id: String(r.id ?? ''),
+        videoId: typeof r.videoId === 'string' && r.videoId ? r.videoId : old?.videoId,
+        variantKey:
+          typeof r.variantKey === 'string' && r.variantKey ? r.variantKey : old?.variantKey,
         title: String(r.title ?? ''),
         thumbnail: String(r.thumbnail ?? ''),
         url: String(r.url ?? ''),
         filePath,
         quality: String(r.quality ?? ''),
         ext: String(r.format ?? 'mp4'),
-        mode: old?.mode ?? 'video',
+        // 落盘字段缺省时才回退内存值：重启后 `old` 是空的，
+        // 旧实现因此把所有历史的模式判成 video、大小判成 0。
+        mode: (typeof r.mode === 'string' && r.mode ? r.mode : old?.mode ?? 'video') as Mode,
         sizeBytes: Number(r.sizeBytes ?? r.size ?? old?.sizeBytes ?? 0),
         createdAt: Date.parse(String(r.createdAt ?? '')) || Date.now(),
         fileExists: Boolean(r.fileExists),

@@ -17,7 +17,7 @@
       class:toast--success={toast.kind === 'success'}
       class:toast--error={toast.kind === 'error'}
       role="status"
-      transition:fly={{ y: 10, duration: 180 }}
+      transition:fly={{ y: -14, duration: 200 }}
     >
       <Icon name={iconFor(toast.kind)} size={16} />
       <span class="toast-text">{toast.text}</span>
@@ -31,28 +31,37 @@
 <style>
   .toasts {
     position: fixed;
-    left: 16px;
-    bottom: 42px;
+    top: 52px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 95;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    align-items: center;
+    gap: 8px;
     pointer-events: none;
   }
   .toast {
     display: flex;
     align-items: center;
-    gap: 8px;
-    max-width: min(520px, calc(100vw - 48px));
-    padding: 9px 10px 9px 12px;
+    gap: 10px;
+    max-width: min(560px, calc(100vw - 48px));
+    padding: 10px 12px 10px 14px;
     border-radius: var(--radius-control);
-    border: 1px solid color-mix(in oklab, var(--panel-dark-fg) 16%, transparent);
+    border: 1px solid color-mix(in oklab, var(--panel-dark-fg) 22%, transparent);
+    border-left: 3.5px solid var(--accent);
     background: var(--panel-dark);
     color: var(--panel-dark-fg);
-    box-shadow: 0 10px 28px -12px color-mix(in oklab, var(--panel-dark) 70%, transparent);
-    font-size: 11.5px;
+    box-shadow: 0 14px 34px -10px color-mix(in oklab, var(--panel-dark) 80%, transparent);
+    font-size: 12.5px;
+    font-weight: 500;
     pointer-events: auto;
+  }
+  .toast--success {
+    border-left-color: var(--success);
+  }
+  .toast--error {
+    border-left-color: var(--danger);
   }
   .toast :global(.msi) {
     color: var(--accent);
@@ -87,9 +96,10 @@
 
   @media (max-width: 820px) {
     .toasts {
-      left: 10px;
-      right: 10px;
-      bottom: 66px;
+      top: 48px;
+      left: 12px;
+      right: 12px;
+      transform: none;
     }
     .toast {
       max-width: 100%;

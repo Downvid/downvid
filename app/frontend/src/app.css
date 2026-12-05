@@ -156,17 +156,6 @@
   --activity-high: var(--accent);
   --activity-peak: color-mix(in oklab, var(--accent-deep) 76%, var(--ink-strong));
 
-  /* 档位色：EffortSlider 的四档强调色。
-     原先散落在组件里写死，且用了从未定义过的 `--primary`，
-     导致 var(--primary, #2563eb) 的退化值一直在生效。
-     这里收成 token，深浅两套各自定义。 */
-  --level-0: #059669;
-  --level-1: #2563eb;
-  --level-2: #d97706;
-  --level-3: #7c5ce6;
-  --level-apex: #8b7ad0;
-  --level-apex-flash: #d9d2f5;
-
   /* 固定白：只用于「压在彩色/深色底上的图标与文字」，
      不随主题反转（深色主题下这些面依然是深色） */
   --on-solid: #ffffff;
@@ -208,6 +197,10 @@
   --shadow-pop:
     0 1px 0 color-mix(in oklab, var(--color-on-surface) 5%, transparent),
     0 24px 60px -28px color-mix(in oklab, var(--color-on-surface) 48%, transparent);
+
+  /* 下载加速滑块分档色默认值（组件按档位覆盖） */
+  --effort-c: var(--accent);
+  --effort-c-deep: var(--accent-deep);
 }
 
 
@@ -299,14 +292,6 @@
   --teal: var(--color-secondary);
   --danger: var(--color-error);
   --success: #9ac58a;
-
-  /* 档位色在深色下提亮一档：同样的蓝/绿压在 #171310 上会发闷 */
-  --level-0: #34d399;
-  --level-1: #60a5fa;
-  --level-2: #fbbf24;
-  --level-3: #a78bfa;
-  --level-apex: #a896e8;
-  --level-apex-flash: #e4dcf9;
 
   --on-solid: #ffffff;
 
@@ -921,6 +906,13 @@ select.field {
   padding: clamp(14px, 2.2vh, 26px) clamp(18px, 3vw, 32px);
   min-height: 100%;
   box-sizing: border-box;
+}
+
+/* 关于页内容短、且不会再长：垂直居中，避免下半屏一整片空白。
+   `safe` 是必要的：窗口矮到放不下时退回顶部对齐，而不是把顶栏内容裁掉。 */
+.view--about {
+  display: grid;
+  align-content: safe center;
 }
 
 .statusbar {

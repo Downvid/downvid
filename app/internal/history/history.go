@@ -60,6 +60,20 @@ type Record struct {
 	Format     string `json:"format"`
 	Quality    string `json:"quality"`
 	FileSize   string `json:"fileSize,omitempty"`
+	// SizeBytes 是数值型文件大小（界面排序与展示用）。
+	//
+	// 与 FileSize 并存是**兼容**需要：FileSize 是旧版与 CLI 写的展示字符串，
+	// 数值才是判重与统计能用的。新写入一律两个都填，读取优先 SizeBytes。
+	SizeBytes int64 `json:"sizeBytes,omitempty"`
+	// Mode 是产物类型（video / audio / subtitle）。
+	//
+	// 不落盘会让重启后所有历史都被当成视频：音频记录参与「视频模式已下载」
+	// 判定，用户会发现「下过的 1080P 不见了」或相反。
+	Mode string `json:"mode,omitempty"`
+	// VideoID 是视频身份（`平台:ID`），VariantKey 是「视频 + 产物」的键。
+	// 判重首选 VariantKey；旧记录没有这两个字段时前端回退到 URL+清晰度。
+	VideoID    string `json:"videoId,omitempty"`
+	VariantKey string `json:"variantKey,omitempty"`
 	CreatedAt  string `json:"createdAt"`
 }
 

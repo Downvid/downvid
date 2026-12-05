@@ -2,11 +2,14 @@
   import Icon from './Icon.svelte'
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
-  import { formatEta, formatSpeed } from '../lib/format'
+  import { formatBytes, formatEta, formatSpeed } from '../lib/format'
   import type { TaskItem } from '../lib/types'
 
   let { task }: { task: TaskItem } = $props()
 
+  // 总大小未知（HLS / DASH 的 live 流、某些直链）时没有百分比可算，
+  // 显示已下载字节数；否则会一直停在「0%」，看起来像卡死。
+  const unknownTotal = $derived((task.reportedTotal ?? 0) <= 0)
   const percent = $derived(Math.round(task.progress * 100))
   const sparkPoints = $derived(buildSparkline(task.speedHistory))
 
@@ -43,7 +46,13 @@
     <div class="task-info">
       <div class="task-title-row">
         <span class="task-title">{task.title}</span>
-        <span class="task-pct num">{percent}<small>%</small></span>
+        <span class="task-pct num">
+          {#if unknownTotal && task.status === 'downloading'}
+            {formatBytes(task.bytesDone)}
+          {:else}
+            {percent}<small>%</small>
+          {/if}
+        </span>
       </div>
       <div class="task-track">
         <div class="task-fill" style="transform:scaleX({task.progress})"></div>
@@ -56,10 +65,23 @@
             {task.statusMessage || t('queue.queued')}
           {:else if task.status === 'merging'}
             <span class="merging-text pulse-soft">{t('queue.merging')}</span>
+          {:else if task.progress === 0 && task.bytesDone === 0}
+            <!-- 点了下载到第一字节之间，yt-dlp 要启动、选格式、可能还要解 Cookie；
+                 这段时间显示「0 B/s」看起来就是卡住了，改成明确的连接提示。 -->
+            <span class="pulse-soft">{t('queue.connecting')}</span>
           {:else}
+            {#if (task.streamCount ?? 1) > 1}
+              <span class="stream-label">
+                {t('queue.stream', {
+                  index: (task.streamIndex ?? 0) + 1,
+                  count: task.streamCount ?? 1,
+                })}
+              </span>
+              <span class="stat-sep">·</span>
+            {/if}
             {formatSpeed(task.speedBps)}
             <span class="stat-sep">·</span>
-            {t('queue.eta')} {formatEta(task.etaSec)}
+            {t('queue.eta')} {task.etaSec > 0 ? formatEta(task.etaSec) : '—'}
           {/if}
         </span>
         {#if task.status === 'downloading' && task.speedHistory.length > 2}

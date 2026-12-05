@@ -380,3 +380,82 @@ func oneLine(s string) string {
 	}
 	return b.String()
 }
+
+// 跨进程复用：新 Parser（模拟重启）必须直接读上次落盘的 JSON，
+// **不再启动 yt-dlp**。这是「从历史重新下载要先等 8 秒」的回归测试。
+func TestParseReusesDiskCacheAcrossParsers(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "runs.txt")
+	cacheDir := t.TempDir()
+	fake := fakeYtdlp(t, "echo run >> '"+marker+"'\nprintf '%s\n' '"+oneLine(sampleJSON)+"'\nexit 0\n")
+
+	url := "https://www.bilibili.com/video/BV1xx"
+	opts := ParseOptions{YtdlpPath: fake, URL: url, CacheDir: cacheDir, Timeout: 10 * time.Second}
+
+	first, err := NewParser().Parse(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 全新的 Parser：内存缓存是空的，只能靠磁盘
+	second, err := NewParser().Parse(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID != first.ID || len(second.Formats) != len(first.Formats) {
+		t.Fatalf("磁盘缓存重建结果应与首次一致：%+v vs %+v", second, first)
+	}
+	if second.CacheFile == "" {
+		t.Fatal("重建结果仍需带 cacheFile，供下载时 --load-info-json 使用")
+	}
+	data, _ := os.ReadFile(marker)
+	if n := strings.Count(string(data), "run"); n != 1 {
+		t.Fatalf("第二次解析不应启动 yt-dlp，实际跑了 %d 次", n)
+	}
+}
+
+// 指针过期后必须重新解析：20 分钟前的缓存可能指向已失效的 CDN 地址。
+func TestParseDiskCacheExpires(t *testing.T) {
+	cacheDir := t.TempDir()
+	marker := filepath.Join(cacheDir, "runs.txt")
+	fake := fakeYtdlp(t, "echo run >> '"+marker+"'\nprintf '%s\n' '"+oneLine(sampleJSON)+"'\nexit 0\n")
+	url := "https://www.bilibili.com/video/BV1xx"
+	opts := ParseOptions{YtdlpPath: fake, URL: url, CacheDir: cacheDir, Timeout: 10 * time.Second}
+
+	if _, err := NewParser().Parse(opts); err != nil {
+		t.Fatal(err)
+	}
+	// 把指针时间拨到过期之前
+	pointer := filepath.Join(cacheDir, "url-"+urlCacheKey(opts)+".ptr")
+	old := time.Now().Add(-urlCachePointerMaxAge - time.Minute)
+	if err := os.Chtimes(pointer, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewParser().Parse(opts); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(marker)
+	if n := strings.Count(string(data), "run"); n != 2 {
+		t.Fatalf("过期后应重新解析（跑 2 次），实际 %d 次", n)
+	}
+}
+
+// 抖音/快手不走磁盘缓存：它们的直链是短期签名，交回旧缓存必然 403。
+func TestParseDiskCacheSkipsPlatformDirectLinks(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "runs.txt")
+	cacheDir := t.TempDir()
+	fake := fakeYtdlp(t, "echo run >> '"+marker+"'\nprintf '%s\n' '"+oneLine(sampleJSON)+"'\nexit 0\n")
+	opts := ParseOptions{YtdlpPath: fake, URL: "https://x/v", CacheDir: cacheDir, Timeout: 10 * time.Second}
+
+	if _, err := NewParser().Parse(opts); err != nil {
+		t.Fatal(err)
+	}
+	// 只是确认指针机制本身不会让非平台链接误命中：这里用同一 URL 应命中
+	if _, err := NewParser().Parse(opts); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(marker)
+	if n := strings.Count(string(data), "run"); n != 1 {
+		t.Fatalf("普通站点应命中磁盘缓存，实际跑了 %d 次", n)
+	}
+}

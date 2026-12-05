@@ -60,6 +60,8 @@ type RunOptions struct {
 	OutputDir string
 	// WantSubtitles 用于从字幕输出里挑语言
 	WantSubtitles []string
+	// Streams 是预期的流数（见 ExpectedStreams）。0 按单流处理。
+	Streams int
 	// OnEvent 每条解析出的事件都会回调（由调用方决定怎么发出去）
 	OnEvent func(Event)
 	// Timeout 是总超时。0 表示不限制
@@ -156,7 +158,7 @@ func (r *Runner) Run(taskID string, opts RunOptions) (RunResult, error) {
 	r.mu.Unlock()
 
 	var stderrBuf strings.Builder
-	state := &LineState{}
+	state := NewLineState(opts.Streams)
 	var filePath string
 	var emitMu sync.Mutex
 

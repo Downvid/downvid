@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyQualityDisambiguation } from './filename'
+import { applyQualityDisambiguation, audioQualityTag, qualityTag } from './filename'
 
 /**
  * 文件名模板的清晰度消歧。
@@ -55,5 +55,81 @@ describe('applyQualityDisambiguation', () => {
     expect(applyQualityDisambiguation(tpl, 1080)).not.toBe(
       applyQualityDisambiguation(tpl, 2160),
     )
+  })
+})
+
+/**
+ * 同分辨率多格式的消歧。
+ *
+ * 真实故障：同一视频的第 1 档是 `144P`，第 2 档是 `144P 60fps`。旧实现只写
+ * `[144p]`，两次下载算出**同一个文件名**；yt-dlp 带 `--continue`，看到文件已存在
+ * 就报成功退出——用户看到「下载完成」，下载目录里只有一份。
+ */
+describe('qualityTag', () => {
+  it('该分辨率只有一档 → 只带高度', () => {
+    const formats = [{ height: 1080, fps: 60 }, { height: 720, fps: 30 }]
+    expect(qualityTag({ height: 1080, fps: 60 }, formats)).toBe('1080p')
+  })
+
+  it('同分辨率有不同帧率 → 带上帧率', () => {
+    const formats = [
+      { height: 144, fps: 30 },
+      { height: 144, fps: 60 },
+    ]
+    expect(qualityTag({ height: 144, fps: 30 }, formats)).toBe('144p30')
+    expect(qualityTag({ height: 144, fps: 60 }, formats)).toBe('144p60')
+    // 两档必须真的不同，否则等于没修
+    expect(qualityTag({ height: 144, fps: 30 }, formats)).not.toBe(
+      qualityTag({ height: 144, fps: 60 }, formats),
+    )
+  })
+
+  it('同分辨率同帧率仍有多档（编码不同）→ 追加 format id', () => {
+    const formats = [
+      { height: 1080, fps: 60 },
+      { height: 1080, fps: 60 },
+    ]
+    expect(qualityTag({ height: 1080, fps: 60, formatId: '137' }, formats)).toBe('1080p60-137')
+    expect(qualityTag({ height: 1080, fps: 60, formatId: '399' }, formats)).toBe('1080p60-399')
+  })
+
+  it('没有高度 → 空标签（不能让文件名出现 [NAp]）', () => {
+    expect(qualityTag({})).toBe('')
+    expect(qualityTag({ height: 0 })).toBe('')
+    expect(qualityTag({ height: NaN })).toBe('')
+  })
+
+  it('浮点帧率不入文件名（60.0000000001 那类）', () => {
+    const formats = [
+      { height: 720, fps: 30 },
+      { height: 720, fps: 59.94 },
+    ]
+    expect(qualityTag({ height: 720, fps: 59.94 }, formats)).toBe('720p60')
+  })
+})
+
+describe('audioQualityTag', () => {
+  it('同码率多档 → 带 format id；单档只带码率', () => {
+    expect(audioQualityTag({ kbps: 128 }, [{ kbps: 128 }])).toBe('128kbps')
+    expect(audioQualityTag({ kbps: 128, formatId: '251' }, [{ kbps: 128 }, { kbps: 128 }])).toBe(
+      '128kbps-251',
+    )
+  })
+
+  it('码率未知 → 空标签', () => {
+    expect(audioQualityTag({})).toBe('')
+    expect(audioQualityTag({ kbps: 0 })).toBe('')
+  })
+})
+
+describe('applyQualityDisambiguation + 标签', () => {
+  it('带帧率的标签完整进文件名', () => {
+    expect(applyQualityDisambiguation('%(title)s.%(ext)s', '144p60')).toBe(
+      '%(title)s [144p60].%(ext)s',
+    )
+  })
+
+  it('空标签 → 不加后缀（纯音频/本地文件）', () => {
+    expect(applyQualityDisambiguation('%(title)s.%(ext)s', '')).toBe('%(title)s.%(ext)s')
   })
 })

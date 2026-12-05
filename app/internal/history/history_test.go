@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -336,4 +337,72 @@ func TestFileKeyPlatformDifference(t *testing.T) {
 	}
 	// POSIX 视图下反斜杠不是分隔符，两者本就不同——不做断言，
 	// 以免把「反斜杠在 POSIX 上是普通字符」这个事实写成期望值。
+}
+
+// 新增的身份 / 变体 / 大小字段必须原样往返。
+//
+// 为什么单独钉：这些字段是「判重」与「重启后历史显示」的依据，
+// 漏掉 json tag 的表现不是编译失败，而是重启后大小归零、模式变 video——
+// 也就是这一版之前的样子。
+func TestIdentityFieldsSurviveRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "h.json")
+
+	in := []Record{{
+		ID:         "a",
+		Title:      "猫咪视频",
+		FilePath:   "/v/a.mp4",
+		Format:     "mp4",
+		Quality:    "1080P",
+		Mode:       "audio",
+		SizeBytes:  123456,
+		VideoID:    "bilibili:BV1xx",
+		VariantKey: "bilibili:BV1xx|audio|1080p",
+		CreatedAt:  "2026-01-01T00:00:00Z",
+	}}
+	if err := Save(path, in); err != nil {
+		t.Fatal(err)
+	}
+
+	// 键名是**跨语言契约**：前端按 `sizeBytes` / `variantKey` 读。
+	// 只做 Go 往返测不出 tag 写错（同一份 tag 读写都错得一致）。
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"sizeBytes"`, `"mode"`, `"videoId"`, `"variantKey"`} {
+		if !strings.Contains(string(raw), key) {
+			t.Fatalf("落盘 JSON 缺少字段 %s：%s", key, raw)
+		}
+	}
+
+	out, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 {
+		t.Fatalf("应读回 1 条，got %d", len(out))
+	}
+	got := out[0]
+	if got.Mode != "audio" || got.SizeBytes != 123456 ||
+		got.VideoID != "bilibili:BV1xx" || got.VariantKey != "bilibili:BV1xx|audio|1080p" {
+		t.Fatalf("身份字段丢失或串位：%+v", got)
+	}
+}
+
+// 旧记录（没有新字段）必须能读，不能因为 omitempty 的零值报错。
+func TestLegacyRecordStillLoads(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "h.json")
+	legacy := `[{"id":"a","title":"旧记录","filePath":"/v/a.mp4","format":"mp4","quality":"720P","fileSize":"1.20 MB","createdAt":"2025-01-01T00:00:00Z"}]`
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 || out[0].VideoID != "" || out[0].SizeBytes != 0 {
+		t.Fatalf("旧记录应可读且新字段为零值，got %+v", out)
+	}
 }

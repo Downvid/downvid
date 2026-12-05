@@ -102,3 +102,20 @@ func TestFindToolManualThenManaged(t *testing.T) {
 		t.Fatalf("managed: %q %v", got, ok)
 	}
 }
+
+func TestDownvidHomeOverride(t *testing.T) {
+	realHome := setHome(t)
+	t.Setenv("DOWNVID_HOME", "")
+	if got := Home(); got != filepath.Join(realHome, ".downvid") {
+		t.Fatalf("未设置 DOWNVID_HOME 时应回落默认：%q", got)
+	}
+
+	devRoot := t.TempDir()
+	t.Setenv("DOWNVID_HOME", devRoot)
+	if got := Home(); got != filepath.Join(devRoot, ".downvid") {
+		t.Fatalf("Home() = %q, want %q", got, filepath.Join(devRoot, ".downvid"))
+	}
+	if got := UserData(); got != filepath.Join(devRoot, "userData") {
+		t.Fatalf("UserData() = %q, want %q", got, filepath.Join(devRoot, "userData"))
+	}
+}

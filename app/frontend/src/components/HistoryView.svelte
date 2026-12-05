@@ -130,7 +130,7 @@
             {#each group.items as item (item.id)}
               <li class="row" class:is-missing={!item.fileExists}>
                 <span class="thumb" aria-hidden="true">
-                  <HistoryThumbnail src={item.thumbnail} />
+                  <HistoryThumbnail src={item.thumbnail} url={item.url} />
                 </span>
 
                 <div class="row-main">
@@ -190,7 +190,7 @@
 
 <style>
   .history-view {
-    max-width: 1040px;
+    max-width: 1000px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;

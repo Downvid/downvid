@@ -20,6 +20,65 @@
   let dragging = $state(false)
   let dragDepth = 0
 
+  let railEl = $state<HTMLElement | null>(null)
+  let canScrollLeft = $state(false)
+  let canScrollRight = $state(false)
+  let railDragging = $state(false)
+  let railStartX = 0
+  let railStartScroll = 0
+  let railMoved = false
+
+  function syncRailNav(): void {
+    if (!railEl) {
+      canScrollLeft = false
+      canScrollRight = false
+      return
+    }
+    const max = railEl.scrollWidth - railEl.clientWidth
+    canScrollLeft = railEl.scrollLeft > 4
+    canScrollRight = max - railEl.scrollLeft > 4
+  }
+
+  function scrollRail(dir: -1 | 1): void {
+    if (!railEl) return
+    const step = Math.max(220, Math.round(railEl.clientWidth * 0.68))
+    railEl.scrollBy({ left: dir * step, behavior: 'smooth' })
+  }
+
+  function onRailPointerDown(event: PointerEvent): void {
+    if (!railEl || event.button !== 0) return
+    railDragging = true
+    railMoved = false
+    railStartX = event.clientX
+    railStartScroll = railEl.scrollLeft
+  }
+
+  function onRailPointerMove(event: PointerEvent): void {
+    if (!railDragging || !railEl) return
+    const dx = event.clientX - railStartX
+    if (Math.abs(dx) > 5) railMoved = true
+    if (railMoved) {
+      railEl.scrollLeft = railStartScroll - dx
+    }
+  }
+
+  function onRailPointerEnd(): void {
+    railDragging = false
+  }
+
+  function onRailWheel(event: WheelEvent): void {
+    if (!railEl) return
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && railEl.scrollWidth > railEl.clientWidth) {
+      event.preventDefault()
+      railEl.scrollLeft += event.deltaY
+    }
+  }
+
+  $effect(() => {
+    void recent.length
+    queueMicrotask(syncRailNav)
+  })
+
   function isLinkDrag(event: DragEvent): boolean {
     const types = event.dataTransfer?.types
     if (!types) return false
@@ -70,6 +129,10 @@
   }
 
   function openRecent(): void {
+    if (railMoved) {
+      railMoved = false
+      return
+    }
     app.setTab('history')
   }
 
@@ -109,7 +172,8 @@
 
       <div class="capture-block">
         <CaptureBar />
-        <div class="slider-row">
+
+        <div class="accel-strip">
           <EffortSlider
             compact
             label={t('settings.accel')}
@@ -133,50 +197,86 @@
           </button>
         </div>
 
-        <div class="recent-bento">
-          {#if recent[0]}
-            <button
-              class="feature"
-              title={t('history.view')}
-              onclick={openRecent}
-            >
-              <span class="feature-frame">
-                <span class="feature-thumb" aria-hidden="true">
-                  <HistoryThumbnail src={recent[0].thumbnail} eager />
-                </span>
-                <span class="feature-shade"></span>
-                <span class="feature-index num">01</span>
-                <span class="feature-quality num">{recent[0].quality}</span>
-                <span class="feature-copy">
-                  <span class="feature-title">{recent[0].title}</span>
-                  <span class="feature-meta num">
-                    {recent[0].ext} · {app.formatBytes(recent[0].sizeBytes)} · {formatClock(recent[0].createdAt)}
-                  </span>
-                </span>
-                <span class="feature-action"><Icon name="history" size={16} /></span>
-              </span>
-            </button>
-          {/if}
-
-          <div class="recent-list">
-            {#each recent.slice(1) as item, index (item.id)}
-              <button class="recent-row" onclick={openRecent}>
-                <span class="row-index num">{String(index + 2).padStart(2, '0')}</span>
-                <span class="row-thumb" aria-hidden="true">
-                  <HistoryThumbnail src={item.thumbnail} />
-                </span>
-                <span class="row-main">
-                  <span class="row-title">{item.title}</span>
-                  <span class="row-meta num">
-                    {item.quality} · {item.ext} · {app.formatBytes(item.sizeBytes)}
-                  </span>
-                </span>
-                <span class="row-time num">{formatClock(item.createdAt)}</span>
-                <span class="row-arrow"><Icon name="north_east" size={13} /></span>
-              </button>
-            {/each}
+        {#if recent.length === 0}
+          <div class="recent-empty">
+            <span class="recent-empty-icon"><Icon name="history" size={20} /></span>
+            <div class="recent-empty-copy">
+              <strong>{t('history.empty')}</strong>
+              <span>{t('history.emptyHint')}</span>
+            </div>
           </div>
-        </div>
+        {:else}
+          <div class="recent-rail-wrap">
+            {#if canScrollLeft}
+              <button
+                type="button"
+                class="rail-nav rail-nav--left"
+                aria-label={t('hero.recentPrev')}
+                onclick={() => scrollRail(-1)}
+              >
+                <Icon name="chevron_left" size={18} />
+              </button>
+            {/if}
+
+            <div
+              bind:this={railEl}
+              class="recent-rail"
+              class:is-dragging={railDragging}
+              onscroll={syncRailNav}
+              onpointerdown={onRailPointerDown}
+              onpointermove={onRailPointerMove}
+              onpointerup={onRailPointerEnd}
+              onpointercancel={onRailPointerEnd}
+              onwheel={onRailWheel}
+            >
+              {#each recent as item, index (item.id)}
+                <button
+                  type="button"
+                  class="recent-card"
+                  title={t('history.view')}
+                  onclick={openRecent}
+                >
+                  <span class="card-media">
+                    <span class="card-thumb" aria-hidden="true">
+                      <HistoryThumbnail src={item.thumbnail} url={item.url} eager />
+                    </span>
+                    <span class="card-shade" aria-hidden="true"></span>
+                    <span class="card-top">
+                      <span class="card-index num">
+                        <span class="card-dot" aria-hidden="true"></span>
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span class="card-quality num">{item.quality}</span>
+                    </span>
+                  </span>
+
+                  <span class="card-body">
+                    <span class="card-title">{item.title}</span>
+                    <span class="card-foot">
+                      <span class="card-meta num">
+                        {item.ext} · {app.formatBytes(item.sizeBytes)} · {formatClock(item.createdAt)}
+                      </span>
+                      <span class="card-arrow" aria-hidden="true">
+                        <Icon name="north_east" size={13} />
+                      </span>
+                    </span>
+                  </span>
+                </button>
+              {/each}
+            </div>
+
+            {#if canScrollRight}
+              <button
+                type="button"
+                class="rail-nav rail-nav--right"
+                aria-label={t('hero.recentNext')}
+                onclick={() => scrollRail(1)}
+              >
+                <Icon name="chevron_right" size={18} />
+              </button>
+            {/if}
+          </div>
+        {/if}
       </section>
     </section>
   {:else if app.parseState === 'parsing'}
@@ -293,7 +393,7 @@
   .download-view {
     position: relative;
     min-height: 100%;
-    max-width: 900px;
+    max-width: 1000px;
     margin: 0 auto;
   }
   .working {
@@ -333,12 +433,14 @@
   .capture-block {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
+    padding-bottom: 2px;
   }
-  .slider-row {
-    display: flex;
-    align-items: center;
-    width: 100%;
+  .accel-strip {
+    padding: 4px 14px 6px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--rule);
+    background: var(--paper-raised);
   }
 
   .link-btn {
@@ -377,14 +479,14 @@
   }
   .section-label {
     font-family: var(--font-code);
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--color-on-surface-variant);
   }
   .section-count {
-    font-size: 9.5px;
+    font-size: 10px;
     color: var(--color-on-surface-variant);
     opacity: 0.65;
   }
@@ -491,207 +593,246 @@
     }
   }
 
-  /* 「最近下载」吃掉余下的纵向空间：条目少时主卡跟着长高，
-     而不是底部留一大片空白（原先主卡被 max-height:145px 钉死）。 */
+  /* 「最近下载」吃掉余下的纵向空间：主卡 + 精工卡片队列 */
   .recent {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
   }
-  .recent-bento {
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    gap: 16px;
-    align-items: stretch;
-    flex: 1;
-    min-height: clamp(160px, 24vh, 250px);
-  }
-
-  .feature {
+  .recent-empty {
     display: flex;
-    flex-direction: column;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-    text-align: left;
-  }
-  .feature-frame {
-    position: relative;
-    display: block;
-    flex: 1;
-    min-height: 0;
-    border-radius: var(--radius-card);
-    border: 1px solid var(--rule);
-    background: var(--paper-sunk);
-    overflow: hidden;
-  }
-  .feature-shade {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(
-      to top,
-      color-mix(in oklab, var(--panel-dark) 88%, transparent) 0%,
-      color-mix(in oklab, var(--panel-dark) 34%, transparent) 46%,
-      transparent 72%
-    );
-  }
-  .feature-thumb {
-    position: absolute;
-    inset: 0;
-    transition: transform 420ms var(--ease-out);
-  }
-  .feature:hover .feature-thumb {
-    transform: scale(1.035);
-  }
-  .feature-index {
-    position: absolute;
-    top: 8px;
-    left: 9px;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: color-mix(in oklab, var(--panel-dark) 70%, transparent);
-    color: var(--panel-dark-fg);
-    font-size: 10px;
-    font-weight: 600;
-  }
-  .feature-quality {
-    position: absolute;
-    top: 8px;
-    right: 9px;
-    padding: 1px 5px;
-    border-radius: 3px;
-    background: color-mix(in oklab, var(--panel-dark) 62%, transparent);
-    color: var(--panel-dark-fg);
-    font-size: 9px;
-  }
-  .feature-action {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    opacity: 0;
-    transition: opacity var(--dur-base) var(--ease-out);
-  }
-  .feature-action :global(.msi) {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: color-mix(in oklab, var(--panel-dark) 74%, transparent);
-    color: var(--panel-dark-fg);
-    font-size: 16px !important;
-  }
-  .feature:hover .feature-action {
-    opacity: 1;
-  }
-  .feature-copy {
-    position: absolute;
-    left: 12px;
-    right: 44px;
-    bottom: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    color: var(--panel-dark-fg);
-  }
-  .feature-title {
-    font-family: var(--font-display);
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: -0.02em;
-    color: var(--panel-dark-fg);
-    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .feature-meta {
-    font-size: 9.5px;
-    color: color-mix(in oklab, var(--panel-dark-fg) 72%, transparent);
-  }
-
-  .recent-list {
-    display: flex;
-    flex-direction: column;
-    justify-content: stretch;
-    height: 100%;
-    border-top: 1px solid var(--rule);
-  }
-  .recent-row {
-    flex: 1;
-    display: grid;
-    grid-template-columns: 22px 66px minmax(0, 1fr) auto 16px;
     align-items: center;
     gap: 12px;
-    min-width: 0;
-    padding: 10px 8px;
-    border: 0;
-    border-bottom: 1px solid var(--rule);
-    background: none;
-    text-align: left;
-    transition: background-color var(--dur-fast) var(--ease-out);
+    padding: 18px 20px;
+    border-radius: var(--radius-card);
+    border: 1px dashed var(--rule-strong);
+    background: color-mix(in oklab, var(--paper-sunk) 55%, transparent);
+    color: var(--color-on-surface-variant);
   }
-  .recent-row:last-child {
-    border-bottom: 0;
-  }
-  .recent-row:hover {
-    background: color-mix(in oklab, var(--accent-wash) 40%, transparent);
-  }
-  .row-index {
-    font-size: 10px;
-    color: var(--accent-deep);
-  }
-  .row-thumb {
-    display: block;
-    width: 66px;
-    height: 38px;
-    border-radius: var(--radius-small);
+  .recent-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-control);
+    background: var(--paper-raised);
     border: 1px solid var(--rule);
-    background-color: var(--paper-sunk);
-    overflow: hidden;
+    color: var(--accent-deep);
+    flex: none;
   }
-  .row-main {
+  .recent-empty-copy {
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
   }
-  .row-title {
+  .recent-empty-copy strong {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .recent-empty-copy span {
     font-size: 11.5px;
+    color: var(--color-on-surface-variant);
+  }
+
+  .recent-rail-wrap {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    min-height: 0;
+  }
+  .recent-rail {
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+    width: 100%;
+    padding: 4px 2px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    cursor: grab;
+  }
+  .recent-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .recent-rail.is-dragging {
+    cursor: grabbing;
+    scroll-snap-type: none;
+  }
+
+  .rail-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--rule-strong);
+    background: var(--paper-raised);
+    color: var(--ink);
+    box-shadow: var(--shadow-lift);
+    transform: translateY(-50%);
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+  .rail-nav--left {
+    left: -10px;
+  }
+  .rail-nav--right {
+    right: -10px;
+  }
+  .rail-nav:hover {
+    border-color: color-mix(in oklab, var(--accent-deep) 55%, var(--rule-strong));
+    color: var(--accent-deep);
+    transform: translateY(-50%) scale(1.06);
+  }
+
+  .recent-card {
+    flex: 0 0 clamp(218px, 30%, 268px);
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--rule);
+    background: var(--paper-raised);
+    box-shadow: var(--shadow-sheet);
+    overflow: hidden;
+    text-align: left;
+    transition:
+      border-color var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out),
+      transform var(--dur-base) var(--ease-out);
+  }
+  .recent-card:hover {
+    border-color: color-mix(in oklab, var(--accent-deep) 45%, var(--rule));
+    box-shadow: var(--shadow-lift);
+    transform: translateY(-2px);
+  }
+
+  .card-media {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: var(--paper-sunk);
+    overflow: hidden;
+  }
+  .card-thumb {
+    position: absolute;
+    inset: 0;
+    display: block;
+    transition: transform 380ms var(--ease-out);
+  }
+  .recent-card:hover .card-thumb {
+    transform: scale(1.045);
+  }
+  .card-shade {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--panel-dark) 44%, transparent) 0%,
+      transparent 48%,
+      color-mix(in oklab, var(--panel-dark) 26%, transparent) 100%
+    );
+  }
+  .card-top {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .card-index {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: color-mix(in oklab, var(--panel-dark) 74%, transparent);
+    border: 1px solid color-mix(in oklab, var(--panel-dark-fg) 14%, transparent);
+    color: var(--panel-dark-fg);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+  .card-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .card-quality {
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: color-mix(in oklab, var(--panel-dark) 74%, transparent);
+    border: 1px solid color-mix(in oklab, var(--panel-dark-fg) 14%, transparent);
+    color: var(--panel-dark-fg);
+    font-size: 9.5px;
+    font-weight: 600;
+  }
+
+  .card-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    flex: 1;
+    padding: 9px 11px 10px;
+    min-width: 0;
+  }
+  .card-title {
+    font-size: 12.5px;
     font-weight: 600;
     line-height: 1.35;
     color: var(--ink);
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
-  .row-meta {
-    font-size: 9px;
+  .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+  .card-meta {
+    font-size: 10px;
     color: var(--color-on-surface-variant);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .row-time {
-    font-size: 9px;
-    color: var(--color-on-surface-variant);
-  }
-  .row-arrow {
+  .card-arrow {
     display: grid;
     place-items: center;
+    flex: none;
     color: var(--color-on-surface-variant);
-    opacity: 0;
-    transition: opacity var(--dur-base) var(--ease-out);
+    opacity: 0.45;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
   }
-  .recent-row:hover .row-arrow {
+  .recent-card:hover .card-arrow {
     opacity: 1;
     color: var(--accent-deep);
+    transform: translate(1px, -1px);
   }
 
   /* ---------- 拖放区 ---------- */
@@ -817,37 +958,24 @@
       padding-bottom: 6px;
       margin-bottom: 8px;
     }
-    .feature-frame {
-      aspect-ratio: 3.15 / 1;
+    .recent-card {
+      flex: 0 0 clamp(196px, 27%, 242px);
     }
-    .feature-title {
-      font-size: 14px;
+    .card-body {
+      padding: 7px 9px 8px;
+      gap: 4px;
     }
-    .feature-meta {
-      font-size: 9px;
-    }
-    .recent-row {
-      padding: 4px 6px;
-    }
-    .recent-row .row-thumb {
-      width: 48px;
-      height: 27px;
-    }
-    .row-title {
-      font-size: 11px;
+    .card-title {
+      font-size: 11.5px;
     }
   }
 
   @media (max-width: 760px) {
-    .recent-bento {
-      grid-template-columns: minmax(0, 1fr);
+    .recent-card {
+      flex: 0 0 74%;
     }
-    .recent-list {
-      border-top: 0;
-    }
-    .recent-row {
-      min-height: 62px;
-      border-top: 1px solid var(--rule);
+    .rail-nav {
+      display: none;
     }
   }
 </style>

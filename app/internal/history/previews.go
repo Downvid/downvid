@@ -61,6 +61,24 @@ func (c PreviewCache) Project(record Record) Record {
 	return record
 }
 
+// Absorb 把内嵌的 data URL 落成缓存文件，并在记录里换成短引用。
+//
+// 与 Project 的区别：Project 只改「传给界面」的那份副本，原始 data URL
+// 仍会写进 `download-history.json`；Absorb 直接**把原文替换掉**，用于写入前。
+//
+// 为什么必须这么做：一条 8K 视频的封面 data URL 有 350 KB，历史里存上两三条
+// 就是 750 KB。每次下载完成都要完整解析 + 重写这个文件，打开历史页也要再解析
+// 一遍——纯属把大字符串在磁盘与 JSON 之间搬来搬去。换成短引用后只有几 KB。
+func (c PreviewCache) Absorb(record Record) Record {
+	if c.Dir == "" || !strings.HasPrefix(record.Thumbnail, "data:") {
+		return record
+	}
+	projected := c.Project(record)
+	// Project 失败时会把超长 data URL 清空；这里保留空串（比写回 350KB 好），
+	// 封面本身是可重建的缓存。
+	return projected
+}
+
 func (c PreviewCache) cacheImage(name, data string) error {
 	target := filepath.Join(c.Dir, name)
 	if st, err := os.Lstat(target); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
@@ -147,4 +165,32 @@ func (c PreviewCache) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Cache-Control", "private, max-age=3600, immutable")
 	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+// DataURL 安全读取预览缓存图片并转为 data URL（用于开发模式等 HTTP 路径不可达时的兜底）。
+func (c PreviewCache) DataURL(path string) string {
+	name, ok := strings.CutPrefix(path, previewPrefix)
+	mime := previewType(name)
+	if c.Dir == "" || !ok || mime == "" {
+		return ""
+	}
+	root, err := os.OpenRoot(c.Dir)
+	if err != nil {
+		return ""
+	}
+	defer root.Close()
+	f, err := root.Open(name)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > (8<<20) {
+		return ""
+	}
+	data, err := io.ReadAll(io.LimitReader(f, (8<<20)+1))
+	if err != nil || len(data) == 0 || len(data) > (8<<20) {
+		return ""
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
 }

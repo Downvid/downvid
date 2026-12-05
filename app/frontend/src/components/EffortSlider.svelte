@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * 下载加速 / 推理强度滑块（离散四档：4, 8, 16, 32）。
-   * 采用 ~/project/gqy 的推理滑块视觉体系与指针动力学交互。
-   * 支持 32 之前各档位（4/8/16）的动态主题色彩、能量流动光效与精确几何布局。
+   * 下载加速滑块（离散四档，取值来自 CONNECTION_STOPS：4/8/12/16）。
+   * 指针动力学交互沿用 ~/project/gqy 的滑块；配色收敛到单一强调色（琥珀），
+   * 不再按档位换色——同屏出现第二套强调色会和主操作抢注意力。
    */
   import { untrack } from 'svelte'
   import { CONNECTION_STOPS, nearestConnectionStop } from '../lib/constants'
@@ -17,22 +17,29 @@
 
   let { value, onchange, label = '', compact = false }: Props = $props()
 
-  const STOPS = CONNECTION_STOPS // [4, 8, 16, 32]
+  const STOPS = CONNECTION_STOPS // [4, 8, 12, 16]
   const MAX_INDEX = STOPS.length - 1
 
-  const STOP_NAMES = [
-    '轻量 (4)',
-    '均衡 (8 · 推荐)',
-    '高速 (16)',
-    '极速 (32)',
-  ]
+  // 名称里的数字**必须**来自 STOPS：曾经写死 4/8/16/32，
+  // 而实际连接数是 4/8/12/16，最后两档一直显示错的值。
+  const STOP_KEYS = [
+    'settings.effortLight',
+    'settings.effortBalanced',
+    'settings.effortFast',
+    'settings.effortAggressive',
+  ] as const
 
-  const STOP_DESCS = [
-    '轻量单线程低开销，对弱网与公共 Wi-Fi 极友好',
-    '推荐默认档：多线程并发加速，速度与稳定性达到最佳平衡',
-    '高速多分段迸发，充分释放百兆/千兆家庭宽带潜能',
-    '满载极致极速下载，最大化榨干服务器带宽（高能量 Apex 模式）',
-  ]
+  const STOP_DESC_KEYS = [
+    'settings.effortLightHint',
+    'settings.effortBalancedHint',
+    'settings.effortFastHint',
+    'settings.effortAggressiveHint',
+  ] as const
+
+  function stopName(index: number): string {
+    const suffix = index === 1 ? ` · ${t('settings.recommended')}` : ''
+    return `${t(STOP_KEYS[index] ?? STOP_KEYS[0])} (${STOPS[index] ?? STOPS[0]}${suffix})`
+  }
 
   let trackEl = $state<HTMLElement | null>(null)
   let matrixEl = $state<HTMLElement | null>(null)
@@ -61,8 +68,8 @@
   let ghostText = $state('')
 
   const activeIndex = $derived(pressed ? live : selected)
-  const currentName = $derived(STOP_NAMES[activeIndex] ?? STOP_NAMES[0])
-  const currentDesc = $derived(STOP_DESCS[activeIndex] ?? STOP_DESCS[0])
+  const currentName = $derived(stopName(activeIndex))
+  const currentDesc = $derived(t(STOP_DESC_KEYS[activeIndex] ?? STOP_DESC_KEYS[0]))
   const isApex = $derived(activeIndex === MAX_INDEX)
 
   $effect(() => {
@@ -186,10 +193,10 @@
 </script>
 
 <div
-  class="effort level-{activeIndex}"
+  class="effort"
   class:is-compact={compact}
   class:is-apex={isApex}
-  class:is-hot={activeIndex >= 2}
+  data-stop={activeIndex}
 >
   <div class="effort-head">
     <span class="effort-label">{label || t('settings.accel')}</span>
@@ -207,10 +214,9 @@
 
   {#if !compact}
     <div class="effort-ends">
-      <span>轻量 (4)</span>
-      <span>均衡 (8)</span>
-      <span>高速 (16)</span>
-      <span>极速 (32)</span>
+      {#each STOPS as stop, i (stop)}
+        <span>{t(STOP_KEYS[i])} ({stop})</span>
+      {/each}
     </div>
   {/if}
 
@@ -251,7 +257,7 @@
       {/each}
     </div>
 
-    <!-- 32 档 Apex 矩阵 -->
+    <!-- 最高档 Apex 矩阵 -->
     <div bind:this={matrixEl} class="effort-matrix" aria-hidden="true"></div>
 
     <!-- 滑块旋钮 -->
@@ -262,6 +268,16 @@
       <span class="knob-core"></span>
     </div>
   </div>
+
+  {#if compact}
+    <!-- 紧凑模式不显示档位名称，但四个停靠点必须有数字刻度，
+         否则只知道「能拖」，不知道拖到哪。 -->
+    <div class="effort-scale num" aria-hidden="true">
+      {#each STOPS as stop (stop)}
+        <span>{stop}</span>
+      {/each}
+    </div>
+  {/if}
 
   {#if !compact}
     <p class="effort-desc">{currentDesc}</p>
@@ -286,10 +302,53 @@
       background 0.22s ease;
   }
   .effort.is-compact {
-    padding: 4px 6px 6px;
+    padding: 9px 0 5px;
     background: transparent;
     border: none;
-    max-width: 480px;
+    border-radius: 0;
+    max-width: none;
+    gap: 0;
+  }
+  .effort.is-compact .effort-head {
+    gap: 7px;
+  }
+  .effort.is-compact .effort-label {
+    font-size: 11px;
+  }
+  .effort.is-compact .effort-value {
+    font-size: 11.5px;
+  }
+  .effort.is-compact .effort-track {
+    margin-top: 6px;
+    height: 24px;
+  }
+  .effort.is-compact .effort-track::before,
+  .effort.is-compact .effort-fill {
+    height: 18px;
+    margin-top: -9px;
+    border-radius: 6px;
+  }
+  .effort.is-compact .effort-knob {
+    width: 16px;
+    height: 22px;
+    margin-top: -11px;
+    border-radius: 5px;
+  }
+  .effort.is-compact .effort-matrix {
+    height: 18px;
+    margin-top: -9px;
+  }
+  .effort.is-compact .effort-scale {
+    padding: 3px 9px 0;
+  }
+  .effort-scale {
+    display: flex;
+    justify-content: space-between;
+    height: 12px;
+    font-size: 9px;
+    line-height: 12px;
+    color: var(--color-on-surface-variant);
+    opacity: 0.7;
   }
   .effort-head {
     display: flex;
@@ -335,18 +394,30 @@
     animation: effortSwapOut 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
   }
 
-  /* 档位专属色彩体系与文字动效 */
-  .effort.level-0 .effort-value {
-    color: var(--level-0);
+  /* 四档分色与渐进动效：全部基于语义 token 派生，自动适配明暗主题 */
+  .effort {
+    --effort-c: var(--accent);
+    --effort-c-deep: var(--accent-deep);
   }
-  .effort.level-1 .effort-value {
-    color: var(--level-1);
+  .effort[data-stop='0'] {
+    --effort-c: var(--color-secondary);
+    --effort-c-deep: var(--color-secondary-dim);
   }
-  .effort.level-2 .effort-value {
-    color: var(--level-2);
+  .effort[data-stop='1'] {
+    --effort-c: var(--success);
+    --effort-c-deep: color-mix(in oklab, var(--success) 76%, var(--ink-strong));
   }
-  .effort.level-3 .effort-value {
-    color: var(--level-3);
+  .effort[data-stop='2'] {
+    --effort-c: var(--accent);
+    --effort-c-deep: var(--accent-deep);
+  }
+  .effort[data-stop='3'] {
+    --effort-c: color-mix(in oklab, var(--danger) 70%, var(--accent));
+    --effort-c-deep: var(--danger);
+  }
+
+  .effort .effort-value {
+    color: var(--effort-c-deep);
   }
 
   @keyframes effortSwapIn {
@@ -408,7 +479,7 @@
     transition: background 0.2s ease;
   }
   .effort-track:focus-visible::before {
-    box-shadow: 0 0 0 2px var(--level-1);
+    box-shadow: 0 0 0 2px var(--accent-deep);
   }
 
   /* 填充条（按档位渲染渐变光效） */
@@ -428,38 +499,65 @@
       opacity 0.2s ease;
   }
 
-  .effort.level-0 .effort-fill {
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.3), rgba(16, 185, 129, 0.55));
-    box-shadow: 0 0 10px rgba(16, 185, 129, 0.2);
-  }
-  .effort.level-1 .effort-fill {
-    background: linear-gradient(90deg, rgba(59, 130, 246, 0.32), rgba(37, 99, 235, 0.6));
-    box-shadow: 0 0 12px rgba(37, 99, 235, 0.24);
-  }
-  .effort.level-2 .effort-fill {
-    background: linear-gradient(90deg, rgba(245, 158, 11, 0.35), rgba(234, 88, 12, 0.65));
-    box-shadow: 0 0 14px rgba(234, 88, 12, 0.3);
-  }
-  .effort.level-3 .effort-fill {
-    background: linear-gradient(90deg, rgba(139, 122, 208, 0.35), rgba(124, 92, 230, 0.7));
+  .effort .effort-fill {
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--effort-c) 34%, transparent),
+      color-mix(in oklab, var(--effort-c) 84%, transparent)
+    );
+    box-shadow: 0 0 12px color-mix(in oklab, var(--effort-c-deep) 22%, transparent);
   }
 
-  /* 32 之前的动态光泽微流动 */
+  /* 分档差异化动效：轻量缓呼吸 -> 平衡匀速流光 -> 疾速双倍脉冲 -> 极速矩阵闪烁 */
   .fill-shimmer {
     position: absolute;
     inset: 0;
     background: linear-gradient(
       90deg,
       transparent 0%,
-      rgba(255, 255, 255, 0.22) 50%,
+      color-mix(in oklab, var(--panel-dark-fg) 26%, transparent) 50%,
       transparent 100%
     );
     background-size: 200% 100%;
     pointer-events: none;
   }
-  /* 保留渐变与交互时的动效，空闲时不持续重绘背景。 */
-  .effort-track:is(:hover, :focus-visible, [data-dragging]) .fill-shimmer {
-    animation: fillShimmer 3s infinite linear;
+  @media (prefers-reduced-motion: no-preference) {
+    .effort[data-stop='0'] .fill-shimmer {
+      opacity: 0.45;
+      animation: fillBreath 3.6s ease-in-out infinite;
+    }
+    .effort[data-stop='1'] .fill-shimmer {
+      animation: fillShimmer 2.5s linear infinite;
+    }
+    .effort[data-stop='2'] .fill-shimmer {
+      background: linear-gradient(
+        105deg,
+        transparent 10%,
+        color-mix(in oklab, var(--panel-dark-fg) 40%, transparent) 50%,
+        transparent 90%
+      );
+      background-size: 200% 100%;
+      animation: fillShimmer 1.25s linear infinite;
+    }
+    .effort[data-stop='2'] .effort-fill {
+      animation: fillPulse 1.6s ease-in-out infinite;
+    }
+  }
+  @keyframes fillBreath {
+    0%, 100% {
+      opacity: 0.25;
+    }
+    50% {
+      opacity: 0.65;
+    }
+  }
+  @keyframes fillPulse {
+    0%, 100% {
+      box-shadow: 0 0 10px color-mix(in oklab, var(--effort-c-deep) 20%, transparent);
+    }
+    50% {
+      box-shadow: 0 0 16px color-mix(in oklab, var(--effort-c) 45%, transparent);
+    }
   }
   @keyframes fillShimmer {
     0% {
@@ -492,13 +590,11 @@
       box-shadow 0.2s ease;
   }
   .effort-tick.is-passed {
-    background: rgba(255, 255, 255, 0.7);
-    box-shadow: 0 0 4px rgba(255, 255, 255, 0.6);
+    background: color-mix(in oklab, var(--accent-ink) 55%, transparent);
   }
   .effort-tick.is-active {
-    background: var(--on-solid);
+    background: var(--accent-ink);
     transform: translateX(-50%) scale(1.3);
-    box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
   }
 
   /* 旋钮 (Knob) */
@@ -527,35 +623,15 @@
     width: 4px;
     height: 10px;
     border-radius: 2px;
-    background: var(--color-on-surface-variant);
+    background: var(--effort-c-deep);
     transition: background 0.22s ease;
   }
 
-  .effort.level-0 .effort-knob {
+  .effort .effort-knob {
     box-shadow:
-      0 1px 4px rgba(0, 0, 0, 0.22),
-      0 0 8px rgba(16, 185, 129, 0.4);
-  }
-  .effort.level-0 .knob-core {
-    background: var(--level-0);
-  }
-
-  .effort.level-1 .effort-knob {
-    box-shadow:
-      0 1px 5px rgba(0, 0, 0, 0.24),
-      0 0 10px rgba(37, 99, 235, 0.45);
-  }
-  .effort.level-1 .knob-core {
-    background: var(--level-1);
-  }
-
-  .effort.level-2 .effort-knob {
-    box-shadow:
-      0 1px 5px rgba(0, 0, 0, 0.25),
-      0 0 12px rgba(234, 88, 12, 0.5);
-  }
-  .effort.level-2 .knob-core {
-    background: var(--level-2);
+      0 1px 4px color-mix(in oklab, var(--ink-strong) 22%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--ink-strong) 8%, transparent),
+      0 0 10px color-mix(in oklab, var(--effort-c-deep) 32%, transparent);
   }
 
   .effort-track[data-dragging] .effort-knob,
@@ -569,7 +645,7 @@
       0 0 0 1px rgba(20, 20, 19, 0.1);
   }
 
-  /* 32 档 Apex 矩阵特效 */
+  /* 最高档 Apex 矩阵特效 */
   .effort-matrix {
     position: absolute;
     left: 0;
@@ -592,31 +668,36 @@
     opacity: 0;
   }
   :global(.effort-cell) {
-    background: var(--level-apex);
+    background: var(--effort-c);
     border-radius: 1px;
   }
-  .effort-track:is(:hover, :focus-visible, [data-dragging]) :global(.effort-cell) {
-    animation: effortFlash 2.6s infinite ease-in-out;
+  @media (prefers-reduced-motion: no-preference) {
+    .effort.is-apex :global(.effort-cell) {
+      animation: effortFlash 1.8s infinite ease-in-out;
+    }
   }
   @keyframes effortFlash {
     0%, 14% {
-      background: var(--level-apex);
+      background: var(--effort-c);
     }
-    20%, 34% {
-      background: var(--level-apex-flash);
+    22%, 38% {
+      background: color-mix(in oklab, var(--accent) 75%, var(--paper-raised));
+    }
+    52%, 64% {
+      background: color-mix(in oklab, var(--effort-c) 28%, var(--paper-raised));
     }
     100% {
-      background: var(--level-apex);
+      background: var(--effort-c);
     }
   }
   .effort.is-apex .effort-knob {
-    background: color-mix(in srgb, var(--level-apex) 22%, var(--paper-raised));
+    background: color-mix(in oklab, var(--effort-c) 22%, var(--paper-raised));
     box-shadow:
-      0 0 12px color-mix(in srgb, var(--level-apex) 80%, transparent),
-      0 0 0 1px color-mix(in srgb, var(--level-apex) 40%, transparent);
+      0 0 14px color-mix(in oklab, var(--effort-c) 82%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--effort-c) 46%, transparent);
   }
   .effort.is-apex .knob-core {
-    background: var(--level-3);
+    background: var(--effort-c-deep);
   }
 
   .effort-desc {

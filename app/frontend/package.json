@@ -14,7 +14,10 @@
     "check:slider": "node scripts/check-slider.mjs",
     "check:drag": "node scripts/check-drag.mjs",
     "check:migration": "node scripts/check-migration.mjs",
-    "check:settings": "node scripts/check-settings-write.mjs"
+    "check:settings": "node scripts/check-settings-write.mjs",
+    "check:dedupe": "node scripts/check-dedupe.mjs",
+    "check:progress": "node scripts/check-progress.mjs",
+    "check:quality": "node scripts/check-quality-tag.mjs"
   },
   "devDependencies": {
     "@material-symbols/font-400": "^0.48.3",

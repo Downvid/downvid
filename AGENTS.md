@@ -49,6 +49,9 @@ Wails CLI 安装：`go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0`�
 pnpm --dir app/frontend check        # svelte-check
 pnpm --dir app/frontend test         # 前端纯逻辑单测
 pnpm test                            # 根目录单测
+pnpm --dir app/frontend check:dedupe # 判重点击验证（需 dev server）
+pnpm --dir app/frontend check:progress # 进度事件验证（需 dev server）
+pnpm --dir app/frontend check:quality  # 文件名消歧验证（需 dev server）
 pnpm lint:i18n:app
 pnpm lint:boundaries                 # G1：internal 包之间不得互相 import
 pnpm lint:docs                       # 本文件 ↔ CLAUDE.md ↔ 代码
@@ -129,6 +132,9 @@ pnpm lint:docs                       # 本文件 ↔ CLAUDE.md ↔ 代码
 - **两条独立下载路径**：`direct.go`（抖音/快手直链）与 `run.go`（spawn yt-dlp）
 - **暂停必须终止整棵进程树**：`detached: true` + 对 `-pid` 发信号
 - **解析缓存要有条数上限**：每条持有完整 info JSON
+- **判重靠 `videoId + variantKey`**，不靠 URL：同一条视频的短链/带 `si` 的分享链接
+  每次都不一样；判据在 `app/frontend/src/lib/identity.ts`，落盘字段在
+  `internal/history.Record`。同变体只允许一份，换清晰度/模式/字幕语言必须放行
 
 详见 [`docs/dev/download.md`](docs/dev/download.md)。
 

@@ -187,15 +187,23 @@ func normalizeAcceleration(raw Acceleration) Acceleration {
 	return out
 }
 
+// updateSources 必须与 shared/update-sources.ts 的 UPDATE_SOURCE_IDS 一致。
+//
+// 之前这里留的是旧链路的 id（jsdelivr / ghproxy / website），却漏了实际支持的
+// `cnb`：用户在设置里选 CNB，Save 时的 Normalize 会把它判成非法值静默改回
+// auto——界面显示 CNB，实际走的是自动链路。tests/settings-sources.test.ts 钉住这份集合。
 var updateSources = map[string]bool{
-	"auto": true, "github": true, "jsdelivr": true,
-	"ghproxy": true, "gitee": true, "website": true,
+	"auto": true, "github": true, "gitee": true, "cnb": true,
 }
 
 func knownUpdateSource(v string) bool { return updateSources[v] }
 
+// depMirrors 必须与 shared/acceleration.ts 的 DEP_MIRROR_IDS 一致。
+//
+// 之前这里写的是 `gitee`，而依赖下载的真实镜像表（backend/internal/fetch/mirror.go）
+// 用的是 `ghproxy-net`：选了 ghproxy-net 会被判非法，deps 永远走 auto。
 var depMirrors = map[string]bool{
-	"auto": true, "direct": true, "ghproxy": true, "ghfast": true, "gitee": true,
+	"auto": true, "direct": true, "ghproxy": true, "ghproxy-net": true, "ghfast": true,
 }
 
 func knownDepMirror(v string) bool { return depMirrors[v] }

@@ -293,7 +293,10 @@
   .about-view {
     display: grid;
     gap: clamp(12px, 2.2vh, 22px);
-    max-width: 960px;
+    /* 必须显式 width:100%：父级是 grid（.view--about），
+       而 container-type: inline-size 的行内尺寸包含会让自动宽度算成 0。 */
+    width: 100%;
+    max-width: 1000px;
     container-type: inline-size;
     margin: 0 auto;
   }
@@ -325,6 +328,7 @@
     color: var(--ink-strong);
   }
   .identity-version {
+    align-self: center;
     padding: 1px 6px;
     border-radius: var(--radius-small);
     background: var(--accent-wash);
@@ -376,10 +380,10 @@
   .contributor-chip {
     display: flex;
     align-items: center;
-    gap: 7px;
-    min-height: 34px;
+    gap: 8px;
+    min-height: 36px;
     min-width: 0;
-    padding: 4px 8px;
+    padding: 4px 9px;
     border: 1px solid var(--rule);
     border-radius: var(--radius-control);
     background: var(--paper-raised);
@@ -411,8 +415,9 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
+    box-shadow: 0 0 0 1px var(--rule-soft);
     overflow: hidden;
     flex: none;
     border-radius: 50%;
@@ -429,7 +434,14 @@
   }
   .chip-copy { display: grid; min-width: 0; gap: 2px; }
   .chip-name { overflow-wrap: anywhere; }
-  .chip-note { font-size: 9px; color: var(--color-on-surface-variant); }
+  .chip-note {
+    font-size: 9.5px;
+    line-height: 1.2;
+    color: var(--color-on-surface-variant);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .recent-contributor {
     border-color: color-mix(in oklab, var(--accent-deep) 28%, var(--rule));
   }
