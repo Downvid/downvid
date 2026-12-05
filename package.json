@@ -60,7 +60,8 @@
     "lint:i18n:app": "node scripts/lint-frontend-i18n.mjs",
     "sync:changelog": "node scripts/sync-changelog.mjs --check",
     "lint:website:preview": "node scripts/check-website-preview.mjs",
-    "lint:appicon": "node scripts/lint-app-icon.mjs"
+    "lint:appicon": "node scripts/lint-app-icon.mjs",
+    "sync:announcements": "node scripts/sync-announcements.mjs"
   },
   "dependencies": {
     "@material-symbols/font-400": "^0.49.0",

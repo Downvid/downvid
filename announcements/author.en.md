@@ -1,31 +1,28 @@
 ---
-title: Plugins Are Coming
-date: 2026-11-11
+title: v1.14.0 is out — Douyin short links, progress and dedupe all fixed
+date: 2026-12-06
 signature: Black Cat
 ---
 
-## Next release: installable plugins
+## What changed in this release
 
-Site parsing won't be limited to what ships in the app. The next version opens a **plugin system**: anyone can write a plugin so DownVid understands a new site. Install it and it works — no release from us required.
+v1.14.0 is mostly about clearing long-standing bugs that kept being reported:
 
-A plugin runs in its own runtime and does exactly one thing: **tell DownVid what a link is** — title, uploader, the available qualities, and a direct URL. Downloading stays inside DownVid, so resume, concurrent chunks and progress reporting behave the same as always.
+- **Douyin share links no longer need cookies**: parsing now uses a temporary session of your local Chrome / Edge, so pasting a share message just works.
+- **Progress no longer sticks at 99%**: video and audio streams advance as one overall percentage, and speed / ETA no longer freeze.
+- **Formats that share a resolution no longer collapse into one file**: 144P and 144P 60fps are named separately.
+- **Dedupe is keyed on video ID + variant**: short links to the same video are no longer treated as two, and picking another quality still works.
+- **Re-downloading no longer gets slower each time**: history and task restore files no longer embed hundreds of KB of cover images.
 
-## Why write one
+## Feel free to open an Issue or PR
 
-- A site you care about isn't supported officially? Write it yourself, in a few dozen lines of JavaScript
-- No Go, no patching the main app
-- Every plugin makes the supported list a little longer
+If you run into parsing errors, download issues, want support for a new site, or have ideas to make DownVid better, please open an **Issue** or **PR** on GitHub — I've been actively maintaining the repo with quick turnaround lately and will follow up promptly.
 
-## How
+- Report bugs or request features: [GitHub Issues](https://github.com/Downvid/downvid/issues)
+- Contribute code or fixes: [GitHub Pull Requests](https://github.com/Downvid/downvid/pulls)
 
-The protocol, permissions, examples and submission steps live here:
+## Writing a plugin
+
+DownVid also supports an isolated plugin system — a few dozen lines of JavaScript can add support for a new site while resume, concurrent chunks, and progress tracking continue to work natively. See the guide:
 
 [Plugin development guide](https://github.com/Downvid/downvid/blob/main/docs/dev/plugins.md)
-
-Two things get a plugin listed: declare `"playback": "downvid-parser"` in its `plugin.json`, and tag the repository with `downvid-plugin`. The index picks it up automatically and it shows up in the in-app plugin list.
-
-## A word on trust
-
-Plugins are written and published by **third parties** and are not part of this project. We check that they install and don't obviously misbehave, but we can't promise they keep working, and we can't judge whether using one is acceptable for you.
-
-Open the repository link in the plugin list and read the source — that's the part you can verify yourself. Plugins that misbehave are removed from the index, and removals are recorded publicly.

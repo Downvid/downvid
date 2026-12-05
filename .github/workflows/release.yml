@@ -125,6 +125,7 @@ jobs:
           pnpm lint:workflows
           pnpm deps:manifest:check
           pnpm sync:repo
+          pnpm sync:announcements --check
           pnpm sync:changelog
 
       - name: 纯逻辑单测

@@ -36,7 +36,9 @@ pnpm lint:docs                       # 本文件 ↔ CLAUDE.md 一致 + 引用�
 pnpm lint:workflows                  # 「用了某工具」与「装该工具」成对
 pnpm lint:attribution                # 上游版权声明未归零前不许删 LICENSE
 pnpm audit:provenance                # 代码来源审计
-pnpm sync:repo && pnpm sync:toolchain && pnpm sync:changelog
+pnpm sync:repo && pnpm sync:toolchain
+pnpm sync:announcements --check      # 「作者的话」根目录与内嵌副本必须一致
+pnpm sync:changelog
 pnpm deps:manifest:check             # 依赖清单是否落后上游
 
 # 端到端
