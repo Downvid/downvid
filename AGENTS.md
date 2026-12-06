@@ -34,7 +34,7 @@ bash app/scripts/build.sh         # 端到端构建
 ```
 
 前置：Node ≥ 22、pnpm ≥ 8、Go ≥ 1.27.3、Wails CLI v2.16。
-yt-dlp / ffmpeg **不需要**预装，见 [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md)。
+yt-dlp / ffmpeg / deno **不需要**预装，见 [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md)。
 
 `wails dev` 打出的应用**没有依赖边车**，依赖页只会显示「探测程序缺失」，构建过程也不会警告。
 要验证依赖/下载链路，必须用 `build.sh` 出的产物。
@@ -71,7 +71,7 @@ pnpm lint:appicon                    # appicon.png 仍是自己的图标（Wails
 | `app/internal/*` | Go 核心，17 个包，**互相零依赖** |
 | `app/*.go` | Wails 壳：只做搬运，不含业务规则 |
 | `app/frontend/` | Svelte 5 前端，打进二进制 |
-| `backend/` | 依赖边车（探测 + 下载 yt-dlp/ffmpeg/aria2） |
+| `backend/` | 依赖边车（探测 + 下载 yt-dlp/ffmpeg/aria2/deno） |
 | `shared/` | 前端与脚本共用的契约 |
 | `website/` | 产品落地页 |
 | `scripts/` | 校验 / 生成 / 发布脚本 |

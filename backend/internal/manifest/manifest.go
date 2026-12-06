@@ -112,6 +112,17 @@ type aria2Asset struct {
 	Inner   string // 归档内的文件名；Archive 为 raw 时为空
 }
 
+// denoAsset 一个平台的 Deno 下载描述（YouTube 解析需要的 JS 运行时）。
+//
+// 与 aria2 一样逐平台记完整 URL：产物名里带目标三元组
+// （deno-aarch64-apple-darwin.zip 之类），没有统一的命名规则。
+type denoAsset struct {
+	URL     string
+	SHA256  string
+	Archive string // 目前只有 zip（上游全部按 zip 发布）
+	Inner   string // 归档内的文件名：deno / deno.exe
+}
+
 // ytdlpAsset yt-dlp 的产物描述：主用 + 可选回退。
 //
 // 主用是 Python zipapp（启动 0.4s），回退是 PyInstaller 独立包（启动 9~10s，
@@ -204,6 +215,24 @@ func TasksFor(platform, managedDir string, only []string) ([]fetch.Task, error) 
 			Target: filepath.Join(managedDir, rt.BinaryName(rt.KindYtDlp)),
 		})
 		_ = name
+	}
+
+	// deno：YouTube 解析需要的 JS 运行时（issue #107）。
+	// 新机器上既没有 Python 3.11+ 也没有 Node 时，解析 YouTube 会直接报
+	// runtime-unavailable；托管一份 Deno 就能让「下载依赖」一步到位。
+	if need(string(rt.KindDeno)) {
+		if a, ok := denoAssets[platform]; ok {
+			if a.Archive != "zip" {
+				return nil, fmt.Errorf("%s 的 deno 归档格式未知：%q", platform, a.Archive)
+			}
+			tasks = append(tasks, fetch.Task{
+				Tool:     string(rt.KindDeno),
+				URL:      a.URL,
+				SHA256:   a.SHA256,
+				ZipInner: a.Inner,
+				Target:   filepath.Join(managedDir, rt.BinaryName(rt.KindDeno)),
+			})
+		}
 	}
 
 	// aria2：五个平台来自三个社区源，见 assets.gen.go 的说明。

@@ -486,7 +486,7 @@ func (a *App) StartDownload(opts DownloadRequest) StartDownloadResult {
 	// 与 electron/download/ytdlp.ts 一致：YouTube 没有可用的 JS 运行时就不起 yt-dlp。
 	// 解析时已经要求过一次，这里兜住「解析之后运行时没了」与解析缓存命中这两种情况。
 	if download.IsYouTube(opts.URL) && a.jsRuntime() == nil {
-		return StartDownloadResult{OK: false, Error: "需要可运行的 Node.js 22+ 或 Deno 2.3+"}
+		return StartDownloadResult{OK: false, Error: "需要 JS 运行时：在「设置 → 运行依赖」下载 Deno（或安装 Node.js 22+）"}
 	}
 
 	args := a.buildArgs(opts)

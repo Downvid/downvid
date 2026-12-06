@@ -177,7 +177,7 @@ function selfServiceHint(kind?: ParseErrorKind): string {
     case 'unsupported-url':
       return '- **该站点不在支持范围**：DownVid 基于 yt-dlp，支持站点见其 supportedsites 列表，属于已知边界而非缺陷。'
     case 'runtime-unavailable':
-      return '- **缺少 JS 运行时**：YouTube 解析需要 Node.js 22+ 或 Deno 2.3+，安装后重启应用即可。'
+      return '- **缺少 JS 运行时**：在「设置 → 运行依赖」下载 Deno 即可（或安装 Node.js 22+），装完立即生效、无需重启。'
     case 'not-found':
       return '- **视频不存在**：该视频可能已被删除或设为私密，换一个链接试试。'
     default:

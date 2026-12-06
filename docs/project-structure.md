@@ -47,7 +47,7 @@ downvid/
 | `fetch` | 直链分块下载与续传检查点 |
 | `history` | 下载历史（原子写 + 损坏恢复 + win32 路径归一） |
 | `image` | 带 Referer 抓缩略图并转 data URL |
-| `jsruntime` | Node / Deno 探测（YouTube 需要真实 JS 运行时） |
+| `jsruntime` | Node / Deno 探测（YouTube 需要真实 JS 运行时；优先用托管的 Deno） |
 | `netx` | 带代理的 HTTP 客户端与代理探活 |
 | `parse` | 站点解析、格式去重、错误分类、YouTube 有限回退 |
 | `server` | 无头模式的 HTTP + WebSocket RPC |

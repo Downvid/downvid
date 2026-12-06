@@ -19,6 +19,11 @@ func TestParseVersion(t *testing.T) {
 		{"ffmpeg", "ERROR: missing runtime DLL", ""},
 		{"ffmpeg", "ffmpeg version unknown", ""},
 		{"ffmpeg", "another tool version 6.0", ""},
+		// deno 的首行带目标三元组，后面还有 v8 / typescript 版本行：
+		// 必须取首行的 deno 版本，不能让 v8 的 15.0.x 抢先匹配。
+		{"deno", "deno 2.9.8 (stable, release, aarch64-apple-darwin)\nv8 15.0.245.2-rusty\ntypescript 6.0.3\n", "2.9.8"},
+		{"deno", "deno 2.3.1\nv8 12.4.254.13\n", "2.3.1"},
+		{"deno", "error: unknown flag --version", ""},
 	}
 	for _, c := range cases {
 		if got := ParseVersion(c.tool, c.out); got != c.want {

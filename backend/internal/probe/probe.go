@@ -41,6 +41,9 @@ var Args = map[string][]string{
 	// aria2c 的首行是本地化的（`aria2 version 1.37.0` / `aria2 版本 1.37.0`），
 	// 解析由 ParseVersion 的 aria2 分支处理，见下方注释。
 	"aria2": {"--version"},
+	// deno 首行是 `deno 2.9.8 (stable, release, aarch64-apple-darwin)`，
+	// 后面还有 v8 / typescript 版本行，只能取首行里的 deno 版本。
+	"deno": {"--version"},
 }
 
 // MinimumMajor 判断工具是否可用的最低主版本号。
@@ -54,6 +57,9 @@ var MinimumMajor = map[string]int{
 	// 早已有，但 1.36 修了若干分段续传问题）。按主版本比会全部通过，
 	// 因此 aria2 用专门的 isSupportedAria2 判断，见 runtime 包。
 	"aria2": 1,
+	// deno 2.3+ 才提供 yt-dlp 需要的 JS 沙箱；按主版本判会把 1.x 也放进来，
+	// 因此 deno 用 runtime.DenoMinVersion 精确比较。
+	"deno": 2,
 }
 
 // Info 一次成功的版本探测结果
@@ -66,6 +72,7 @@ type Info struct {
 var (
 	reFFmpegVersion = regexp.MustCompile(`version\s+(\S+)`)
 	reYtDlpVersion  = regexp.MustCompile(`^\d{4}\.\d{2}\.\d{2}(?:\.\d+)?$`)
+	reDenoVersion   = regexp.MustCompile(`^deno (\d+\.\d+\.\d+)`)
 	reDigits        = regexp.MustCompile(`\d+`)
 	reKilled        = regexp.MustCompile(`(?i)killed|signal: 9`)
 	// x.y.z（aria2 的版本号永远是三段；ffmpeg 允许 "6.0" 这种两段，故不复用）
@@ -131,6 +138,15 @@ func ParseVersion(tool, out string) string {
 	// （加速开关开着却一直单线程，且没有任何报错）。
 	if tool == "aria2" {
 		return parseAria2Version(out)
+	}
+	// deno：`deno 2.9.8 (stable, release, aarch64-apple-darwin)`。
+	// 不能复用 aria2 的「全文第一个 x.y.z」：后面的 v8 / typescript
+	// 版本行会先被匹配到，把 Deno 版本报成 15.0.245。
+	if tool == "deno" {
+		if m := reDenoVersion.FindStringSubmatch(line); m != nil {
+			return m[1]
+		}
+		return ""
 	}
 	return ""
 }

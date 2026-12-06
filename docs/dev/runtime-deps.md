@@ -1,4 +1,4 @@
-# 运行依赖（yt-dlp / ffmpeg / aria2）
+# 运行依赖（yt-dlp / ffmpeg / aria2 / deno）
 
 > 从 `AGENTS.md` 拆出，内容未改动。
 
@@ -20,6 +20,9 @@ yt-dlp 来自托管）会让三端表现各异、排障时说不清跑的是哪�
 - 只用 Go 标准库：它要被交叉编译成 5 个平台的二进制打进主程序，可审计性优先。
 - `probe` 解析版本号；`runtime` 决定候选路径与优先级；`fetch` 负责下载、
   SHA-256 校验、解压、原子替换；`manifest` 只读生成的清单；`cli` 负责 NDJSON 输出。
+- **deno 是可选依赖，但 YouTube 离不开它**：yt-dlp 解析 YouTube 需要 JS 运行时，
+  探针由 `app/internal/jsruntime` 负责。托管目录里的 `deno` 排在候选表最前
+  （`withManaged`），因为这是唯一一份我们能确定版本合格的运行时。
 - gzip 产物的校验针对**压缩文件本身**，校验通过后才解压安装。
 - 先写 `.part` 再原子 rename，失败不会留下半个可执行文件。
 - 设置页可以同时下载不同依赖，重复请求同一依赖会被拦截；一键安装最多并行下载三项。
@@ -61,6 +64,10 @@ PyInstaller 启动器，孙进程仍持有 stdout 管道，`cmd.Run()` 会一直
 
 `pnpm deps:manifest`（或手动运行 `Update dependencies manifest` 工作流）。
 清单落后 / 哈希失配会让用户端「下载即校验失败」，所以 CI 会跑 `deps:manifest:check`。
+
+deno 直接从 `denoland/deno` 官方发布取 zip，校验值读同目录的 `.sha256sum`
+（**Windows 那份是 `Hash : <HEX>` 格式**，解析在 `denoSumsHash`）。不跟着上游自动升级：
+清单里的固定版本能跑 YouTube 就够了，追最新版只会让每个用户多下一次 37MB。
 
 ffmpeg 选 ffmpeg-static 而非 BtbN：体积更小、gzip 单文件便于校验，且带
 libmp3lame / aac / libx264。**代价**：上游不公布校验值，`deps:manifest` 需把每个 gzip

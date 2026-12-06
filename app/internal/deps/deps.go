@@ -41,18 +41,23 @@ const (
 	KindFfmpeg  Kind = "ffmpeg"
 	KindFfprobe Kind = "ffprobe"
 	KindAria2   Kind = "aria2"
+	// KindDeno 是 YouTube 解析需要的 JS 运行时（issue #107）：
+	// 新机器上没装 Node 时，托管的 Deno 是解析 YouTube 的唯一出路。
+	KindDeno Kind = "deno"
 )
 
 // AllKinds 是全部依赖（顺序即展示顺序）。
-var AllKinds = []Kind{KindYtdlp, KindFfmpeg, KindFfprobe, KindAria2}
+var AllKinds = []Kind{KindYtdlp, KindFfmpeg, KindFfprobe, KindAria2, KindDeno}
 
 // Optional 标记非必需依赖。
 //
-// ffprobe 只在部分后处理场景用到（合并时读时长/轨道）；aria2 只是加速引擎。
+// ffprobe 只在部分后处理场景用到（合并时读时长/轨道）；aria2 只是加速引擎；
+// deno 只在解析 YouTube 时用到（其他站点不需要 JS 运行时）。
 // 缺了它们应用仍能下载，只是功能与速度退化——界面上不该把它们标成「缺少」。
 var Optional = map[Kind]bool{
 	KindFfprobe: true,
 	KindAria2:   true,
+	KindDeno:    true,
 }
 
 // Status 是单个依赖的探测结果。

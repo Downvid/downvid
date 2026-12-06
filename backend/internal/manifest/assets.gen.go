@@ -13,9 +13,13 @@ const YtDlpTag = "2026.12.04.232701"
 // FFmpegTag ffmpeg-static 的固定 tag
 const FFmpegTag = "b6.1.1"
 
+// DenoTag Deno 官方发布的固定 tag（YouTube 解析需要的 JS 运行时）
+const DenoTag = "v2.9.8"
+
 const (
 	ytdlpBase  = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/download/" + YtDlpTag
 	ffmpegBase = "https://github.com/eugeneware/ffmpeg-static/releases/download/" + FFmpegTag
+	denoBase   = "https://github.com/denoland/deno/releases/download/" + DenoTag
 )
 
 // ytdlpAssets yt-dlp 在各平台的产物与 SHA-256。
@@ -111,5 +115,32 @@ var aria2Assets = map[string]aria2Asset{
 	"darwin/x64": {
 		URL: "https://github.com/static-build/aria2/releases/latest/download/aria2c.darwin", SHA256: "9bc930fb71d460fa779018c262f950e9bff03cb15dd9ff517a3c2cbff7dac302",
 		Archive: "raw", Inner: "",
+	},
+}
+
+// denoAssets 各平台的官方 Deno 构建（YouTube 解析需要的 JS 运行时）。
+//
+// 与 aria2 一样逐平台记完整 URL：产物名里带目标三元组，没有统一的
+// 「平台 → 文件名」规则。全部是 zip，包内就是单个 deno / deno.exe。
+var denoAssets = map[string]denoAsset{
+	"darwin/arm64": {
+		URL: "https://github.com/denoland/deno/releases/download/v2.9.8/deno-aarch64-apple-darwin.zip", SHA256: "9f0bf660393da2eaff044cdc7444cb08c73f235849b61d224d825a194ce7c98e",
+		Archive: "zip", Inner: "deno",
+	},
+	"darwin/x64": {
+		URL: "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-apple-darwin.zip", SHA256: "4b2f5edd2639b7470f034238b321d7002d8dfb4726d8558f52c17afac370eb2c",
+		Archive: "zip", Inner: "deno",
+	},
+	"linux/x64": {
+		URL: "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip", SHA256: "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609",
+		Archive: "zip", Inner: "deno",
+	},
+	"linux/arm64": {
+		URL: "https://github.com/denoland/deno/releases/download/v2.9.8/deno-aarch64-unknown-linux-gnu.zip", SHA256: "d49596c20b9788cf8f5d8ddf644103d4bde56ed239753f0bdb92ba9361d51905",
+		Archive: "zip", Inner: "deno",
+	},
+	"win32/x64": {
+		URL: "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip", SHA256: "cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf",
+		Archive: "zip", Inner: "deno.exe",
 	},
 }

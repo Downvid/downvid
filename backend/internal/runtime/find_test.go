@@ -407,3 +407,28 @@ func TestStaleCandidateConsistency(t *testing.T) {
 		t.Errorf("Reason 不应被更旧的版本 2026.07.04 覆盖，实际为 %q", res.Reason)
 	}
 }
+
+// Deno 只认 2.3+：低版本会被 yt-dlp 拒绝（issue #107 的新机器可能只有
+// 发行版自带的 1.x），必须报「过旧」而不是「已安装」。
+func TestDenoVersionGate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 上无法用 shell 脚本模拟二进制")
+	}
+	managed := t.TempDir()
+
+	fakeBinary(t, managed, BinaryName(KindDeno), "deno 1.46.3\nv8 13.0.245\n")
+	res := FindOne(KindDeno, Options{ManagedDir: managed})
+	if res.Found {
+		t.Fatalf("Deno 1.46.3 不应被当作可用版本（%+v）", res)
+	}
+	if !res.Stale || !strings.Contains(res.Reason, DenoMinVersion) {
+		t.Fatalf("应提示版本过旧并给出 %s，实际 stale=%v reason=%q", DenoMinVersion, res.Stale, res.Reason)
+	}
+
+	// 2.3.0 是下限本身，必须通过
+	fakeBinary(t, managed, BinaryName(KindDeno), "deno 2.3.0\nv8 12.4.254\n")
+	res = FindOne(KindDeno, Options{ManagedDir: managed})
+	if !res.Found || res.Version != "2.3.0" {
+		t.Fatalf("Deno 2.3.0 应可用，实际 %+v", res)
+	}
+}
