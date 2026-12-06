@@ -7,6 +7,7 @@ package main
 // 解析时更是根本不传 `--js-runtimes`（yt-dlp 于是只会在 PATH 里找 deno）。
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -150,5 +151,49 @@ func TestStartDownloadYoutubeRequiresJSRuntime(t *testing.T) {
 	}
 	if _, err := os.Stat(argsFile); err == nil {
 		t.Fatal("没有 JS 运行时时不该起 yt-dlp")
+	}
+}
+
+// 缺 JS 运行时的解析错误必须带依赖标记，前端才能给出「下载运行依赖」（issue #107）。
+//
+// 只带 parse-error 的话，用户看到的是「请检查 JS 运行时和 yt-dlp」，
+// 但「运行依赖」页里的东西早就装齐了——文案把人送去一个死胡同。
+func TestParseMissingJSRuntimeMarksDeno(t *testing.T) {
+	stubJSRuntime(t, jsruntime.Info{})
+	stubYtdlp(t, "exit 0\n")
+	app := newTestApp(t)
+
+	_, err := app.Parse("https://www.youtube.com/watch?v=abcdefghijk", "")
+	if err == nil {
+		t.Fatal("没有 JS 运行时时解析 YouTube 应失败")
+	}
+	if !strings.Contains(err.Error(), "[[deps-missing:deno]]") {
+		t.Fatalf("应带 deps-missing:deno 标记，got %q", err.Error())
+	}
+	// 两类标记同时存在：解析类别用于换提示方向，依赖标记用于给按钮
+	if !strings.Contains(err.Error(), "[[parse-error:runtime-unavailable]]") {
+		t.Fatalf("应保留 parse-error 标记，got %q", err.Error())
+	}
+}
+
+// 只有「缺运行时」才补依赖标记：其它解析失败不该把用户引去重下 Deno。
+func TestMarkParseMissingDepsOnlyForRuntime(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want bool
+	}{
+		{"[[parse-error:runtime-unavailable]]YouTube 解析需要 JS 运行时", true},
+		{"[[parse-error:network]]网络请求失败", false},
+		{"[[parse-error:platform-blocked]]该平台要求请求签名", false},
+		{"something broke", false},
+	}
+	for _, c := range cases {
+		got := markParseMissingDeps(errors.New(c.raw)).Error()
+		if strings.Contains(got, "[[deps-missing:deno]]") != c.want {
+			t.Errorf("%q：是否补 deno 标记 = %v，want %v（got %q）", c.raw, !c.want, c.want, got)
+		}
+	}
+	if markParseMissingDeps(nil) != nil {
+		t.Error("nil 错误应原样返回 nil")
 	}
 }

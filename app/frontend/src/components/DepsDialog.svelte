@@ -3,7 +3,7 @@
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
 
-  const missing = $derived(app.missingRequiredDeps.map((dep) => dep.name).join(', '))
+  const missing = $derived(app.depsPromptTargets.map((dep) => dep.name).join(', '))
   const percent = $derived(Math.round(app.depsPromptProgress * 100))
   const downloadBlocked = $derived(app.depsPromptBusy || app.deps.some((dep) => dep.busy))
 </script>
@@ -12,7 +12,7 @@
   class="overlay"
   role="presentation"
   onclick={(event) => {
-    if (event.target === event.currentTarget && !app.depsPromptBusy) app.dialog = 'none'
+    if (event.target === event.currentTarget && !app.depsPromptBusy) app.closeDepsPrompt()
   }}
 >
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="deps-title">
@@ -32,7 +32,7 @@
       {/if}
     </div>
     <footer class="dialog-foot">
-      <button class="btn btn-ghost" disabled={app.depsPromptBusy} onclick={() => (app.dialog = 'none')}>
+      <button class="btn btn-ghost" disabled={app.depsPromptBusy} onclick={() => app.closeDepsPrompt()}>
         {t('depsPrompt.later')}
       </button>
       <button class="btn btn-primary" disabled={downloadBlocked} onclick={() => app.downloadPromptDeps()}>

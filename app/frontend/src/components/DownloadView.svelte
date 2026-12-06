@@ -348,7 +348,15 @@
           {/if}
 
           <div class="error-actions">
-            <button class="btn btn-primary" onclick={() => app.parse()}>
+            {#if app.parseMissingKind}
+              <!-- 缺的依赖能由「运行依赖」装好：给按钮而不是只写一句话
+                   （issue #107：新电脑上解析 YouTube 曾被一句「需要 Node.js」挡住） -->
+              <button class="btn btn-primary" onclick={() => app.openDepsPrompt(app.parseMissingKind)}>
+                <Icon name="download" size={16} />
+                <span>{t('error.installDeps')}</span>
+              </button>
+            {/if}
+            <button class="btn" class:btn-primary={!app.parseMissingKind} class:btn-ghost={!!app.parseMissingKind} onclick={() => app.parse()}>
               <Icon name="refresh" size={16} />
               <span>{t('error.retry')}</span>
             </button>

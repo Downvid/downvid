@@ -84,6 +84,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'subtitle.autoNote': '自动字幕由语音识别生成，可能有错字或断句错误，适合检索不适合当正式稿。',
     'subtitle.musicOnly': '这首是纯音频，没有画面可下载。',
     'error.retry': '重试',
+    'error.installDeps': '下载运行依赖',
     'error.settings': '打开 Cookie 设置',
 
     'result.eyebrow': '解析结果',
@@ -508,6 +509,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'subtitle.autoNote': 'Auto captions come from speech recognition and may contain errors. Fine for searching, not for publishing.',
     'subtitle.musicOnly': 'This is audio-only; there is no video to download.',
     'error.retry': 'Retry',
+    'error.installDeps': 'Download runtime',
     'error.settings': 'Open cookie settings',
 
     'result.eyebrow': 'RESULT',
