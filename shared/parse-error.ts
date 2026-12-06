@@ -23,7 +23,7 @@ export function classifyParseError(raw: string): ParseErrorKind {
 export const PARSE_MESSAGES: Record<ParseErrorKind, string> = {
   'unsupported-url': '暂不支持该网站或链接类型',
   'invalid-url': '请输入有效的链接',
-  'runtime-unavailable': 'YouTube 解析需要可运行的 Node.js 22+ 或 Deno 2.3+',
+  'runtime-unavailable': 'YouTube 解析需要 JS 运行时：在「设置 → 运行依赖」下载 Deno（或安装 Node.js 22+）',
   'format-unavailable': '未找到可下载的视频格式，请检查运行依赖或登录状态',
   'page-reload': 'YouTube 客户端解析失败，请更新 yt-dlp 后重试',
   'challenge-failed': 'YouTube 验证脚本执行失败，请检查 JS 运行时和 yt-dlp',

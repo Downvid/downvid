@@ -52,6 +52,7 @@ const ARIA2_SOURCES = {
 
 /** 兼容旧代码路径（默认 tag 跟随 abcfy2） */
 const ARIA2_REPO = ARIA2_SOURCES.abcfy2
+const DENO_REPO = 'denoland/deno'
 const OUT_FILE = path.resolve('backend/internal/manifest/assets.gen.go')
 
 /**
@@ -132,6 +133,25 @@ const FFMPEG_ASSETS = {
   'linux/x64': { ffmpeg: 'ffmpeg-linux-x64', ffprobe: 'ffprobe-linux-x64' },
   'linux/arm64': { ffmpeg: 'ffmpeg-linux-arm64', ffprobe: 'ffprobe-linux-arm64' },
   'win32/x64': { ffmpeg: 'ffmpeg-win32-x64', ffprobe: 'ffprobe-win32-x64' },
+}
+
+/**
+ * Deno 各平台的官方产物。
+ *
+ * 为什么托管 Deno 而不是让用户装 Node：issue #107 里新 macOS 既没有
+ * Homebrew 也没有 Node，而 yt-dlp 解析 YouTube 必须有 JS 运行时。
+ * Deno 是单个静态二进制（约 37MB zip），不需要解释器，解包即用。
+ *
+ * 官方每个产物都配了 `.sha256sum`，校验值不用自己下载整个包去算。
+ * Windows 的 .sha256sum 是另一种格式（`Hash      : <HEX>`），
+ * 解析见 `denoSumsHash`。
+ */
+const DENO_ASSETS = {
+  'darwin/arm64': { asset: 'deno-aarch64-apple-darwin.zip', inner: 'deno' },
+  'darwin/x64': { asset: 'deno-x86_64-apple-darwin.zip', inner: 'deno' },
+  'linux/x64': { asset: 'deno-x86_64-unknown-linux-gnu.zip', inner: 'deno' },
+  'linux/arm64': { asset: 'deno-aarch64-unknown-linux-gnu.zip', inner: 'deno' },
+  'win32/x64': { asset: 'deno-x86_64-pc-windows-msvc.zip', inner: 'deno.exe' },
 }
 
 const args = process.argv.slice(2)
@@ -277,6 +297,7 @@ function readCurrentTags() {
       ytdlp: src.match(/YtDlpTag\s*=\s*"([^"]+)"/)?.[1],
       ffmpeg: src.match(/FFmpegTag\s*=\s*"([^"]+)"/)?.[1],
       aria2: src.match(/Aria2Tag\s*=\s*"([^"]+)"/)?.[1],
+      deno: src.match(/DenoTag\s*=\s*"([^"]+)"/)?.[1],
     }
   } catch {
     return {}
@@ -313,7 +334,39 @@ async function resolveAria2(_tag, { withHashes }) {
   return { tag: latestTag(ARIA2_SOURCES.abcfy2), assets }
 }
 
-function render(ytdlp, ffmpeg, aria2, existing) {
+/**
+ * 从 Deno 的 .sha256sum 文件里取哈希。
+ *
+ * 两种格式都要认：
+ *   - Linux/macOS：`<64 位 hex>  deno-....zip`
+ *   - Windows    ：`Hash      : <64 位 HEX>`（大写，带空格）
+ */
+function denoSumsHash(text) {
+  const standard = parseSums(text)
+  for (const hash of standard.values()) return hash
+  const match = /^\s*Hash\s*:\s*([0-9a-fA-F]{64})\s*$/m.exec(String(text))
+  return match ? match[1].toLowerCase() : ''
+}
+
+async function resolveDeno(tag, { withHashes }) {
+  const resolvedTag = tag || latestTag(DENO_REPO)
+  const base = `https://github.com/${DENO_REPO}/releases/download/${resolvedTag}`
+
+  const assets = {}
+  for (const [platform, entry] of Object.entries(DENO_ASSETS)) {
+    const url = `${base}/${entry.asset}`
+    // 上游公布校验值：只拉 300 字节的 .sha256sum，不用下载 37MB 的包
+    let hash = ''
+    if (withHashes) {
+      hash = denoSumsHash(curlFetch(`${url}.sha256sum`))
+      if (!hash) throw new Error(`${resolvedTag} 的 ${entry.asset}.sha256sum 无法解析`)
+    }
+    assets[platform] = { ...entry, url, hash }
+  }
+  return { tag: resolvedTag, assets }
+}
+
+function render(ytdlp, ffmpeg, aria2, deno, existing) {
   // yt-dlp 的资产条目多了「回退包」与「是否 zipapp」两个字段，
   // 用手写模板而不是匿名字面量：5 个字段用位置传参太容易错位。
   const ytdlpLines = Object.entries(ytdlp.assets)
@@ -330,6 +383,14 @@ function render(ytdlp, ffmpeg, aria2, existing) {
       `\t${JSON.stringify(platform)}: {\n` +
       `\t\tURL: "${a.url}", SHA256: "${a.hash || existing?.aria2?.[platform] || 'PENDING'}",\n` +
       `\t\tArchive: "${a.archive}", Inner: "${a.inner}",\n` +
+      `\t},`)
+    .join('\n')
+
+  const denoLines = Object.entries(deno.assets)
+    .map(([platform, a]) =>
+      `\t${JSON.stringify(platform)}: {\n` +
+      `\t\tURL: "${a.url}", SHA256: "${a.hash}",\n` +
+      `\t\tArchive: "zip", Inner: "${a.inner}",\n` +
       `\t},`)
     .join('\n')
 
@@ -359,9 +420,13 @@ const YtDlpTag = "${ytdlp.tag}"
 // FFmpegTag ffmpeg-static 的固定 tag
 const FFmpegTag = "${ffmpeg.tag}"
 
+// DenoTag Deno 官方发布的固定 tag（YouTube 解析需要的 JS 运行时）
+const DenoTag = "${deno.tag}"
+
 const (
 \tytdlpBase  = "https://github.com/${YTDLP_REPO}/releases/download/" + YtDlpTag
 \tffmpegBase = "https://github.com/${FFMPEG_REPO}/releases/download/" + FFmpegTag
+\tdenoBase   = "https://github.com/${DENO_REPO}/releases/download/" + DenoTag
 )
 
 // ytdlpAssets yt-dlp 在各平台的产物与 SHA-256。
@@ -395,6 +460,14 @@ ${ffmpegLines}
 // 单独拷出来跑不了。
 var aria2Assets = map[string]aria2Asset{
 ${aria2Lines}
+}
+
+// denoAssets 各平台的官方 Deno 构建（YouTube 解析需要的 JS 运行时）。
+//
+// 与 aria2 一样逐平台记完整 URL：产物名里带目标三元组，没有统一的
+// 「平台 → 文件名」规则。全部是 zip，包内就是单个 deno / deno.exe。
+var denoAssets = map[string]denoAsset{
+${denoLines}
 }
 `
 }
@@ -511,11 +584,13 @@ async function main() {
   const ytdlp = await resolveYtDlp(argValue('--ytdlp'), { withHashes: true })
   const ffmpeg = await resolveFfmpeg(argValue('--ffmpeg') || existingTags.ffmpeg, { withHashes: true })
   const aria2 = await resolveAria2(argValue('--aria2') || existingTags.aria2, { withHashes: true })
+  const deno = await resolveDeno(argValue('--deno') || existingTags.deno, { withHashes: true })
   console.log(`  yt-dlp : ${ytdlp.tag}`)
   console.log(`  ffmpeg : ${ffmpeg.tag}`)
   console.log(`  aria2  : ${aria2.tag}`)
+  console.log(`  deno   : ${deno.tag}`)
 
-  writeFileSync(OUT_FILE, render(ytdlp, ffmpeg, aria2, {
+  writeFileSync(OUT_FILE, render(ytdlp, ffmpeg, aria2, deno, {
     ffmpeg: readExistingFfmpegHashes(),
     aria2: readExistingAria2Hashes(),
   }), 'utf8')

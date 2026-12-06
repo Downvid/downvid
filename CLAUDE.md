@@ -40,7 +40,7 @@ bash app/scripts/build.sh         # end-to-end build
 ```
 
 Requires Node ≥ 22, pnpm ≥ 8, Go ≥ 1.27.3, Wails CLI v2.16.
-yt-dlp / ffmpeg need **no** pre-install; see [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md).
+yt-dlp / ffmpeg / deno need **no** pre-install; see [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md).
 
 An app built by `wails dev` has **no dependency sidecar**, so the dependencies page
 shows only "detection program missing" and the build does not warn. To verify the
@@ -79,7 +79,7 @@ needs an input that can fail.
 | `app/internal/*` | Go core, 17 packages, **zero dependencies on each other** |
 | `app/*.go` | Wails shell: moves data only, no business rules |
 | `app/frontend/` | Svelte 5 frontend, embedded into the binary |
-| `backend/` | Dependency sidecar (detects + downloads yt-dlp/ffmpeg/aria2) |
+| `backend/` | Dependency sidecar (detects + downloads yt-dlp/ffmpeg/aria2/deno) |
 | `shared/` | Contracts shared by the frontend and the scripts |
 | `website/` | Product landing page |
 | `scripts/` | Validation / generation / release scripts |

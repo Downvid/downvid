@@ -385,7 +385,33 @@ func Check(ctx context.Context) Info { return CheckWith(ctx, Env{}) }
 
 // CheckWith 用给定的环境生成候选，再逐个真实执行验证。
 func CheckWith(ctx context.Context, e Env) Info {
-	return probe(ctx, Candidates(e), isRegularFile, runVersion)
+	return probe(ctx, withManaged(e, Candidates(e)), isRegularFile, runVersion)
+}
+
+// withManaged 把 DownVid 自己下载的 Deno 排到候选表最前面。
+//
+// 这台机器很可能**只有**这一份（issue #107：没有 Homebrew、没有 Node 的新 macOS）。
+// 放在最前是因为它是我们自己装、自己校验过的那一份，一定符合版本要求；
+// 用户系统里的 Node 是否可用要看 PATH，排在后面即可。
+//
+// 没有并进 Candidates 是为了不改变候选表本身：TS 交叉验证逐条比对 Candidates
+// 的输出，托管路径只属于 Wails 版，混进去会让交叉验证失效。
+func withManaged(e Env, list []Candidate) []Candidate {
+	e = e.withDefaults()
+	join := posixJoin
+	name := "deno"
+	if e.GOOS == "windows" {
+		join = win32Join
+		name += ".exe"
+	}
+	// DOWNVID_HOME 与 appdir.Home 的覆盖规则一致：开发构建会把数据根挪到
+	// 临时目录，托管依赖也跟着挪；不认这个变量就永远找不到刚装好的 Deno。
+	root := e.Home
+	if override := strings.TrimSpace(e.Getenv("DOWNVID_HOME")); override != "" {
+		root = override
+	}
+	managed := Candidate{Kind: KindDeno, Path: join(root, ".downvid", "runtime", "bin", name)}
+	return append([]Candidate{managed}, list...)
 }
 
 // probe 是 TS 版 checkJsRuntime 的循环：判定「存在 → 执行 → 校验版本」的顺序与预算都在这里。

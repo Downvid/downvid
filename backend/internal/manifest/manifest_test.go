@@ -1,8 +1,11 @@
 package manifest
 
 import (
+	"path/filepath"
 	"regexp"
 	"testing"
+
+	rt "github.com/yxxbc/downvid/backend/internal/runtime"
 )
 
 var reSHA256 = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -15,6 +18,11 @@ func TestTasksCoverEveryPlatform(t *testing.T) {
 		}
 		if _, ok := ffmpegAssets[platform]; !ok {
 			t.Errorf("平台 %s 缺少 ffmpeg 产物", platform)
+		}
+		// deno 只影响 YouTube（issue #107）：缺了它，新机器上解析 YouTube
+		// 会退化成「请自行安装 Node」——这正是不该再发生的事。
+		if _, ok := denoAssets[platform]; !ok {
+			t.Errorf("平台 %s 缺少 deno 产物", platform)
 		}
 	}
 }
@@ -70,6 +78,17 @@ func TestAssetNamesAndHashesWellFormed(t *testing.T) {
 			}
 		}
 	}
+	for platform, a := range denoAssets {
+		if a.URL == "" || a.Inner == "" {
+			t.Errorf("%s 的 deno 产物描述不完整：%+v", platform, a)
+		}
+		if a.Archive != "zip" {
+			t.Errorf("%s 的 deno 归档格式应为 zip，实际 %q", platform, a.Archive)
+		}
+		if !reSHA256.MatchString(a.SHA256) {
+			t.Errorf("%s 的 deno 校验值不是 64 位十六进制：%q", platform, a.SHA256)
+		}
+	}
 }
 
 func TestTasksForCurrentPlatform(t *testing.T) {
@@ -119,6 +138,14 @@ func TestTasksForCurrentPlatform(t *testing.T) {
 			// 三种都合法，只要 URL 与形态对得上即可
 			if task.URL == "" {
 				t.Error("aria2 任务缺少 URL")
+			}
+		case "deno":
+			// 上游只发 zip，包内是单个 deno / deno.exe
+			if task.ZipInner == "" {
+				t.Errorf("deno 任务应标记 zip 内文件名：%+v", task)
+			}
+			if want := rt.BinaryName(rt.KindDeno); filepath.Base(task.Target) != want {
+				t.Errorf("deno 安装目标应为 %s，实际 %s", want, task.Target)
 			}
 		}
 		seen[task.Tool] = true

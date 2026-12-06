@@ -39,14 +39,19 @@ const (
 	//   2. 能复用同一套下载与 SHA-256 校验（Windows/Linux 有官方静态构建）；
 	//   3. 界面只需要一个来源，不用在两个页面各显示一半状态。
 	KindAria2 Kind = "aria2"
+	// KindDeno 是 YouTube 解析需要的 JS 运行时（yt-dlp 的 --js-runtimes deno）。
+	// 单独托管一份，是为了让没装 Node 的机器也能解析 YouTube（issue #107）。
+	// Deno 是单个静态二进制，不需要解释器，也不像 Node 那样依赖 PATH。
+	KindDeno Kind = "deno"
 )
 
 // Kinds 全部依赖，顺序即界面展示顺序
-var Kinds = []Kind{KindYtDlp, KindFFmpeg, KindFFprobe, KindAria2}
+var Kinds = []Kind{KindYtDlp, KindFFmpeg, KindFFprobe, KindAria2, KindDeno}
 
 // Optional 标记非必需依赖：ffprobe 只在部分后处理场景用到；
-// aria2 只影响加速开关（没有它就用内置分块下载器，功能不缺失）
-var Optional = map[Kind]bool{KindFFprobe: true, KindAria2: true}
+// aria2 只影响加速开关（没有它就用内置分块下载器，功能不缺失）；
+// deno 只在解析 YouTube 时用到（其他站点不需要 JS 运行时）
+var Optional = map[Kind]bool{KindFFprobe: true, KindAria2: true, KindDeno: true}
 
 // BinaryName 工具在磁盘上的文件名
 //
@@ -241,6 +246,9 @@ func findOneContext(parent context.Context, kind Kind, opts Options) Result {
 		res.Reason = lastErr.Error()
 	default:
 		res.Reason = "未在托管目录（~/.downvid/runtime/bin）或手动指定路径中找到，可在「设置 → 运行依赖」下载"
+		if kind == KindDeno {
+			res.Reason = "未找到 JS 运行时（YouTube 解析需要），可在「设置 → 运行依赖」一键下载 Deno"
+		}
 	}
 	return res
 }
@@ -352,6 +360,9 @@ func isAcceptableVersion(kind Kind, info probe.Info) bool {
 	if kind == KindAria2 {
 		return !probe.IsOlder(info.Version, Aria2MinVersion)
 	}
+	if kind == KindDeno {
+		return !probe.IsOlder(info.Version, DenoMinVersion)
+	}
 	if min, ok := probe.MinimumMajor[string(kind)]; ok {
 		return info.Major >= min
 	}
@@ -365,10 +376,20 @@ func isAcceptableVersion(kind Kind, info probe.Info) bool {
 // 让老版本通过检测等于把同一个故障留给用户。
 const Aria2MinVersion = "1.36.0"
 
+// DenoMinVersion 是 yt-dlp 对 Deno 的最低要求（2.3+ 才提供可用的 JS 沙箱）。
+//
+// 不用清单里 pin 的版本：2.3 以上的任何 Deno 都能跑 YouTube，把 2.9.8
+// 当成门槛会让装着 2.5 的用户被提示「版本过旧」并白下一份 40MB 的二进制。
+const DenoMinVersion = "2.3.0"
+
 // staleReason 生成「版本过旧」的提示，带上当前版本与要求版本，便于用户判断
 func staleReason(kind Kind, info probe.Info) error {
 	if kind == KindAria2 {
 		return errors.New("aria2 版本过旧（当前 " + info.Version + "，需要 " + Aria2MinVersion +
+			" 或更新），请在「设置 → 运行依赖」中下载")
+	}
+	if kind == KindDeno {
+		return errors.New("Deno 版本过旧（当前 " + info.Version + "，需要 " + DenoMinVersion +
 			" 或更新），请在「设置 → 运行依赖」中下载")
 	}
 	if min, ok := MinVersions[kind]; ok && min != "" {

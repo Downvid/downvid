@@ -149,8 +149,11 @@ function toDepItems(
     // 早先整个前端用 'aria2c' 当 id，于是 `deps.find(id==='aria2c')` 永远
     // 找不到——加速页就一直显示「未找到 aria2c」，而后端其实探测到了。
     aria2: 'aria2c',
+    // Deno 是 YouTube 解析需要的 JS 运行时（issue #107）。名字保持 Deno 大写，
+    // 与设置页其他行（FFmpeg / aria2c）一致。
+    deno: 'Deno',
   }
-  const optional = new Set(['ffprobe', 'aria2'])
+  const optional = new Set(['ffprobe', 'aria2', 'deno'])
   return list.map((d) => {
     const prev = previous.find((p) => p.id === d.kind)
     return {

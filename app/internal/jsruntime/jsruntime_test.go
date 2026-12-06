@@ -427,3 +427,37 @@ func TestCheckSkipsHungAndNoisyCandidates(t *testing.T) {
 		t.Fatalf("卡住的候选拖了 %v（应约为 1 秒预算 + WaitDelay）", elapsed)
 	}
 }
+
+// 托管目录里的 Deno 必须排在候选表最前面（issue #107）。
+//
+// 这台机器可能只有这一份：没有 Homebrew、没有 Node 的新 macOS 上，
+// PATH 里一个运行时都找不到。托管副本是我们自己下载并校验过的，
+// 优先用它才能保证「设置 → 运行依赖」下载完就能解析 YouTube。
+func TestManagedDenoComesFirst(t *testing.T) {
+	posix := Env{GOOS: "darwin", Home: "/Users/x", Getenv: mapEnv(map[string]string{})}
+	list := withManaged(posix, []Candidate{{Kind: KindNode, Path: "/usr/local/bin/node"}})
+	want := "/Users/x/.downvid/runtime/bin/deno"
+	if len(list) == 0 || list[0].Path != want || list[0].Kind != KindDeno {
+		t.Fatalf("托管 Deno 应排在首位（%s），实际 %v", want, pathsOf(list))
+	}
+
+	win := Env{GOOS: "windows", Home: `C:\Users\x`, Getenv: mapEnv(map[string]string{})}
+	list = withManaged(win, nil)
+	if want := `C:\Users\x\.downvid\runtime\bin\deno.exe`; len(list) != 1 || list[0].Path != want {
+		t.Fatalf("Windows 托管 Deno 路径应为 %s，实际 %v", want, pathsOf(list))
+	}
+
+	// 开发构建用 DOWNVID_HOME 挪数据根，托管 Deno 必须跟着走
+	dev := Env{GOOS: "darwin", Home: "/Users/x", Getenv: mapEnv(map[string]string{"DOWNVID_HOME": "/tmp/devhome"})}
+	list = withManaged(dev, nil)
+	if want := "/tmp/devhome/.downvid/runtime/bin/deno"; len(list) != 1 || list[0].Path != want {
+		t.Fatalf("DOWNVID_HOME 下托管 Deno 应为 %s，实际 %v", want, pathsOf(list))
+	}
+
+	// Candidates 本身不能混入托管路径：它要与 TS 版逐条比对。
+	for _, c := range Candidates(posix) {
+		if c.Path == want {
+			t.Fatalf("Candidates 不应包含托管路径 %s", want)
+		}
+	}
+}
