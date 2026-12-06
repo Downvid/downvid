@@ -1,9 +1,12 @@
 package manifest
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"testing"
+	"time"
 
 	rt "github.com/yxxbc/downvid/backend/internal/runtime"
 )
@@ -176,5 +179,46 @@ func TestWindowsArm64FfmpegIsSkippedNotFatal(t *testing.T) {
 	if _, err := Tasks("/tmp/x", []string{"ffmpeg"}); err != nil {
 		// 当前平台若不支持，Tasks 允许报错；这里只确认不会 panic
 		t.Logf("当前平台无 ffmpeg 任务：%v", err)
+	}
+}
+
+// 卡住的 python 探测不能把「下载依赖」拖死。
+//
+// macOS 上没装命令行工具时 `/usr/bin/python3` 会弹开发者工具安装框并一直等；
+// 早先这里没有超时，选包阶段就卡住了（issue #107 的机器正是这种状态）。
+func TestPythonProbeTimesOut(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("用 shell 脚本做夹具，Windows 上跳过")
+	}
+	dir := t.TempDir()
+	hung := filepath.Join(dir, "python3")
+	if err := os.WriteFile(hung, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	if pythonVersionUsable(hung, 300*time.Millisecond) {
+		t.Fatal("卡住的解释器不该被当作可用")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("探测用时 %v，超时没有生效", elapsed)
+	}
+}
+
+// 超时按「不可用」处理，而不是「可用」：后者会给用户装一个跑不起来的 zipapp。
+func TestPythonProbeRejectsOldVersion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("用 shell 脚本做夹具，Windows 上跳过")
+	}
+	dir := t.TempDir()
+	cases := map[string]bool{"Python 3.9.6": false, "Python 3.11.9": true, "Python 3.12.0": true}
+	for out, want := range cases {
+		path := filepath.Join(dir, "python3")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho '"+out+"'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := pythonVersionUsable(path, 3*time.Second); got != want {
+			t.Errorf("%q 可用 = %v，want %v", out, got, want)
+		}
 	}
 }

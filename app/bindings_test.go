@@ -757,6 +757,10 @@ func TestHistoryGetCompactsLegacyInlineCovers(t *testing.T) {
 //	ERROR: You have requested merging of multiple formats but ffmpeg is not installed
 //
 // 普通用户既不认识这段英文，也不知道「运行依赖」里能一键装。
+//
+// 这里只测**被拦下**的两种：放行的分支会真的起 goroutine 往 OutputDir 写文件，
+// 用例结束时 TempDir 清理与它赛跑（Linux CI 上实测过 directory not empty）。
+// 「哪些情况不该拦」由下面的 needsFfmpeg 逐分支覆盖。
 func TestStartDownloadMissingFfmpeg(t *testing.T) {
 	stubJSRuntime(t, nodeRuntime)
 	// 夹具只是让「yt-dlp 存在」成立；ffmpeg 不在 depsCache 里
@@ -767,12 +771,9 @@ func TestStartDownloadMissingFfmpeg(t *testing.T) {
 	cases := []struct {
 		name string
 		req  DownloadRequest
-		want bool // 是否应被 ffmpeg 拦下
 	}{
-		{"视频需要合并音轨", DownloadRequest{DownloadMode: "video", HasAudio: false}, true},
-		{"纯音频要转 mp3", DownloadRequest{DownloadMode: "audio", HasAudio: true}, true},
-		{"视频自带音轨", DownloadRequest{DownloadMode: "video", HasAudio: true}, false},
-		{"字幕模式", DownloadRequest{DownloadMode: "subtitle"}, false},
+		{"视频需要合并音轨", DownloadRequest{DownloadMode: "video", HasAudio: false}},
+		{"纯音频要转 mp3", DownloadRequest{DownloadMode: "audio", HasAudio: true}},
 	}
 	for i, c := range cases {
 		req := c.req
@@ -781,17 +782,11 @@ func TestStartDownloadMissingFfmpeg(t *testing.T) {
 		req.FormatID = "80"
 		req.OutputDir = t.TempDir()
 		res := app.StartDownload(req)
-		if c.want {
-			if res.OK || res.MissingKind != "ffmpeg" {
-				t.Errorf("%s：应带 missingKind=ffmpeg，实际 %+v", c.name, res)
-			}
-			if !strings.Contains(res.Error, "ffmpeg") {
-				t.Errorf("%s：说明里要点名 ffmpeg，实际 %q", c.name, res.Error)
-			}
-			continue
+		if res.OK || res.MissingKind != "ffmpeg" {
+			t.Errorf("%s：应带 missingKind=ffmpeg，实际 %+v", c.name, res)
 		}
-		if !res.OK {
-			t.Errorf("%s：不该被拦下，实际 %+v", c.name, res)
+		if !strings.Contains(res.Error, "ffmpeg") {
+			t.Errorf("%s：说明里要点名 ffmpeg，实际 %q", c.name, res.Error)
 		}
 	}
 }

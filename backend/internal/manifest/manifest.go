@@ -5,6 +5,7 @@
 package manifest
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/yxxbc/downvid/backend/internal/fetch"
 	rt "github.com/yxxbc/downvid/backend/internal/runtime"
@@ -44,17 +46,35 @@ var (
 func HasUsablePython() bool {
 	pythonOnce.Do(func() {
 		for _, exe := range []string{"python3", "python"} {
-			out, err := exec.Command(exe, "--version").Output()
-			if err != nil {
-				continue
-			}
-			if version := parsePythonVersion(string(out)); pythonSupportsZipapp(version) {
+			if pythonVersionUsable(exe, 3*time.Second) {
 				pythonUsable = true
 				return
 			}
 		}
 	})
 	return pythonUsable
+}
+
+// pythonVersionUsable 执行一次 `python --version` 判断版本是否够跑 zipapp。
+//
+// **必须带超时**：macOS 上没装命令行工具时，`/usr/bin/python3` 是一个会弹
+// 「需要安装开发者工具」对话框的 shim；用户不点，进程就一直不退出。
+// 原来的 `exec.Command(...).Output()` 没有超时，于是「下载依赖」会卡在
+// 选包这一步，界面上只看到进度不动（issue #107 那台机器正是这种状态）。
+// 超时按「不可用」处理：退回自包含包总比卡死强。
+//
+// WaitDelay 不能省：shim / pyenv / conda 这类候选会拉起孙进程占着 stdout，
+// 只杀直接子进程的话 Wait 仍会等管道关闭。
+func pythonVersionUsable(exe string, timeout time.Duration) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "--version")
+	cmd.WaitDelay = 500 * time.Millisecond
+	out, err := cmd.Output()
+	if err != nil {
+		return false
+	}
+	return pythonSupportsZipapp(parsePythonVersion(string(out)))
 }
 
 // parsePythonVersion 把 "Python 3.11.9" 解析成 311 这种整数（便于比较）。
