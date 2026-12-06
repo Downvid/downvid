@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toVideoInfo, errorMarker, stripMarker, toUpdateCheckResult, type BackendVideoInfo } from './backend'
+import { toVideoInfo, errorMarker, stripMarker, parseErrorKindOf, toUpdateCheckResult, type BackendVideoInfo } from './backend'
 
 /**
  * 后端适配层：把 Go 的 `parse.VideoInfo` 转成前端 store 的形状。
@@ -172,5 +172,22 @@ describe('toUpdateCheckResult', () => {
     expect(r.version).toBe('1.7.1')
     expect(r.notes).toBe('notes')
     expect(r.date).toBe('2026-10-26')
+  })
+})
+
+describe('parseUrl 的标记组合', () => {
+  it('依赖标记与解析标记同时出现时，两者都要保留', async () => {
+    // 缺 Deno 既是「依赖缺失」（该给下载按钮）又是「runtime-unavailable」
+    // （关系到提示方向）。早先解析类别只在 marker.kind==='parse' 时才取，
+    // 组合标记下会被丢掉，界面于是既没按钮、提示方向也错了。
+    const raw = '[[deps-missing:deno]][[parse-error:runtime-unavailable]]YouTube 解析需要 JS 运行时'
+    expect(errorMarker(raw)).toEqual({ kind: 'deps', code: 'deno' })
+    expect(parseErrorKindOf(raw)).toBe('runtime-unavailable')
+    expect(stripMarker(raw)).toBe('YouTube 解析需要 JS 运行时')
+  })
+
+  it('没有解析标记时返回 undefined（不是空串，避免误判成已知类别）', () => {
+    expect(parseErrorKindOf('[[deps-missing:yt-dlp]]未找到 yt-dlp')).toBeUndefined()
+    expect(parseErrorKindOf('普通错误')).toBeUndefined()
   })
 })

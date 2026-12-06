@@ -453,6 +453,23 @@ func humanETA(sec int64) string {
 	return download.FormatETA(float64(sec))
 }
 
+// needsFfmpeg 判断这次下载是否必须用到 ffmpeg。
+//
+// 与 download.ExpectedStreams 的判定同源，但用途不同：那里决定进度怎么折算，
+// 这里决定要不要在发起前拦下。字幕模式下 `--convert-subs` 由 yt-dlp 自己完成，
+// 不经过 ffmpeg；已含音轨的视频也不需要合并。
+func needsFfmpeg(opts DownloadRequest) bool {
+	switch opts.DownloadMode {
+	case "audio":
+		// `-x --audio-format mp3` 是 ffmpeg 的后处理
+		return true
+	case "video":
+		return !opts.HasAudio
+	default:
+		return false
+	}
+}
+
 // StartDownload 启动一次下载（异步：立即返回，进度走 download:progress 事件）。
 //
 // 参数用一个结构体而不是长参数列表：Wails 会把结构体生成 TS 类型，
@@ -486,7 +503,26 @@ func (a *App) StartDownload(opts DownloadRequest) StartDownloadResult {
 	// 与 electron/download/ytdlp.ts 一致：YouTube 没有可用的 JS 运行时就不起 yt-dlp。
 	// 解析时已经要求过一次，这里兜住「解析之后运行时没了」与解析缓存命中这两种情况。
 	if download.IsYouTube(opts.URL) && a.jsRuntime() == nil {
-		return StartDownloadResult{OK: false, Error: "需要 JS 运行时：在「设置 → 运行依赖」下载 Deno（或安装 Node.js 22+）"}
+		return StartDownloadResult{
+			OK:          false,
+			Error:       "YouTube 下载需要 JS 运行时：在「设置 → 运行依赖」下载 Deno（或安装 Node.js 22+）",
+			MissingKind: deps.KindDeno,
+		}
+	}
+
+	// 只有两种情况真的需要 ffmpeg：纯音频要转 MP3，视频要合并独立音轨
+	// （选中格式自带音轨时 yt-dlp 不经过 ffmpeg）。缺了它 yt-dlp 会以一段
+	// 英文报错结束，普通用户看不懂该做什么——提前拦下并带上 missingKind。
+	if needsFfmpeg(opts) && a.ffmpegLocation() == "" {
+		action := "合并音轨"
+		if opts.DownloadMode == "audio" {
+			action = "把音轨转成 MP3"
+		}
+		return StartDownloadResult{
+			OK:          false,
+			Error:       "下载需要 ffmpeg " + action + "，请在「设置 → 运行依赖」中下载后重试",
+			MissingKind: deps.KindFfmpeg,
+		}
 	}
 
 	args := a.buildArgs(opts)
@@ -1032,6 +1068,24 @@ func runSidecar(sidecar string, args ...string) (string, error) {
 
 // ===== 解析（前端最需要的能力）=====
 
+// markParseMissingDeps 给「缺 JS 运行时」的解析错误补上依赖标记。
+//
+// parse 包只负责回答「没有可用的运行时」，不关心运行时怎么装；托管 Deno 属于
+// 依赖体系。补上 `[[deps-missing:deno]]` 之后，前端能把这句话变成「下载运行依赖」
+// 按钮，而不是让用户自己去装 Node（issue #107 的原始体验）。
+//
+// 只在运行时确实缺失时补：YouTube 的其它失败（验证脚本、格式）不该把用户
+// 引去重下一份 37MB 的 Deno。
+func markParseMissingDeps(err error) error {
+	if err == nil {
+		return nil
+	}
+	if parse.ClassifyParseError(err.Error()) != parse.KindRuntimeUnavailable {
+		return err
+	}
+	return fmt.Errorf("[[deps-missing:%s]]%w", deps.KindDeno, err)
+}
+
 // Parse 解析一个 URL，返回视频信息（格式列表、音轨、字幕）。
 //
 // 这是 UI 的入口：粘贴链接 → 调这个 → 显示格式选择器。
@@ -1160,13 +1214,13 @@ func (a *App) Parse(url string, proxy string) (*parse.VideoInfo, error) {
 			continue
 		}
 		// 非 Cookie 错误（如网络中断、无效链接）不重试其他来源
-		return nil, err
+		return nil, markParseMissingDeps(err)
 	}
 
 	if lastErr != nil && len(failedBrowsers) > 0 {
-		return nil, fmt.Errorf("%s%s", lastErr.Error(), cookie.CookieFailureHint(failedBrowsers))
+		return nil, markParseMissingDeps(fmt.Errorf("%s%s", lastErr.Error(), cookie.CookieFailureHint(failedBrowsers)))
 	}
-	return nil, lastErr
+	return nil, markParseMissingDeps(lastErr)
 }
 
 // ParseDump 返回一份**固定的**解析结果，供 UI 在没有网络或依赖时联调。

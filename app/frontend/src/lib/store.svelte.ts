@@ -202,6 +202,13 @@ class AppStore {
    * （platform-blocked 不能继续引导用户去配 Cookie，那条路是死的）。
    */
   parseErrorKind = $state('')
+  /**
+   * 解析失败时缺的那个依赖（`yt-dlp` / `deno`）；空串表示不是缺依赖。
+   *
+   * 与 `parseErrorKind` 分开：前者决定「能不能一键装好继续」，
+   * 后者决定提示往哪个方向引导（配 Cookie / 换链接 / 装依赖）。
+   */
+  parseMissingKind = $state('')
   url = $state('')
   video = $state<VideoInfo | null>(null)
   mode = $state<Mode>('video')
@@ -250,6 +257,14 @@ class AppStore {
   private pluginsReloadPending = false
   depsPromptBusy = $state(false)
   depsPromptProgress = $state(0)
+  /**
+   * 非空时「下载运行依赖」对话框只针对这一个依赖。
+   *
+   * 必需依赖缺失（yt-dlp / ffmpeg）走默认的「全部缺失项」；
+   * Deno 这类可选依赖不会出现在 `missingRequiredDeps` 里，必须显式指定，
+   * 否则对话框会显示「当前缺少：。」（issue #107）。
+   */
+  depsPromptKind = $state('')
 
   // ===== 更新 =====
   /**
@@ -524,6 +539,7 @@ class AppStore {
     this.parseError = ''
     this.parseErrorDetail = ''
     this.parseErrorKind = ''
+    this.parseMissingKind = ''
 
     const cacheKey = `${extracted}|${this.settings.bypassProxy ? 'direct' : this.settings.proxy}|${this.settings.cookieMode}`
     const cached = this.parseCache.get(cacheKey)
@@ -554,6 +570,7 @@ class AppStore {
           outcome.message || t('error.parseFailed'),
           outcome.missingKind ?? '',
           outcome.parseErrorKind ?? '',
+          outcome.missingKind ?? '',
         )
         return
       }
@@ -666,11 +683,32 @@ class AppStore {
     return m.artist ? `${m.artist} - ${track}` : track
   }
 
-  private showParseError(message: string, detail: string, kind = ''): void {
+  private showParseError(message: string, detail: string, kind = '', missingKind = ''): void {
     this.parseState = 'error'
     this.parseError = message
     this.parseErrorDetail = detail
     this.parseErrorKind = kind
+    this.parseMissingKind = missingKind
+  }
+
+  /**
+   * 打开「下载运行依赖」对话框。
+   *
+   * `kind` 为空时不限定（装全部缺失项）；非空时只装那一个，
+   * 这样可选依赖（Deno）也能从这里一键装好。
+   */
+  openDepsPrompt(kind = ''): void {
+    this.depsPromptKind = kind
+    this.dialog = 'deps'
+    // 依赖列表可能还没探测过（用户直接粘贴链接就解析），补一次背景探测，
+    // 否则对话框里的名字会是空的。
+    if (this.deps.length === 0) void this.checkDeps()
+  }
+
+  /** 关闭对话框并清掉「只装这一项」的限定，免得影响下一次提示 */
+  closeDepsPrompt(): void {
+    this.depsPromptKind = ''
+    this.dialog = 'none'
   }
 
   setMode(mode: Mode): void {
@@ -1001,7 +1039,9 @@ class AppStore {
       })
       // 缺依赖时弹「一键下载」——这是用户能自己解决的事
       if (res.missingKind) {
-        this.dialog = 'deps'
+        // 带上具体 kind：ffmpeg / yt-dlp 是必需依赖，Deno 是可选依赖，
+        // 后者不在 missingRequiredDeps 里，不显式指定对话框就是空的。
+        this.openDepsPrompt(res.missingKind)
         void this.checkDeps(true)
       }
       void this.pumpQueue()
@@ -1710,14 +1750,15 @@ class AppStore {
     this.depsPromptBusy = true
     this.depsPromptProgress = 0
     try {
-      const res = await installDeps({ mirror: this.settings.depMirror })
+      const only = this.depsPromptKind ? [this.depsPromptKind] : undefined
+      const res = await installDeps({ only, mirror: this.settings.depMirror })
       // 有依赖失败时，其余已完成的安装也要更新到界面。
       await this.refreshDepsAfterInstall()
       if (!res.ok) {
         this.toast(res.message || t('toast.depInstallFailed'), 'error')
         return
       }
-      this.dialog = 'none'
+      this.closeDepsPrompt()
     } finally {
       this.deps = this.deps.map((dep) =>
         this.depsBatchProgress.has(dep.id) ? { ...dep, busy: false, progress: 0 } : dep,
@@ -1967,6 +2008,15 @@ class AppStore {
 
   get missingRequiredDeps(): DepItem[] {
     return this.deps.filter((dep) => !dep.optional && !dep.found)
+  }
+
+  /** 本次「下载运行依赖」对话框要装哪些依赖 */
+  get depsPromptTargets(): DepItem[] {
+    if (!this.depsPromptKind) return this.missingRequiredDeps
+    const kind = this.depsPromptKind
+    const one = this.deps.find((dep) => dep.id === kind)
+    // 列表还没探测到这一项时也要能显示名字，否则对话框文案是空的
+    return one ? [one] : [{ id: kind, name: kind, found: false, optional: false, required: false, busy: false, progress: 0 } as DepItem]
   }
 
   get storageUsedPercent(): number {

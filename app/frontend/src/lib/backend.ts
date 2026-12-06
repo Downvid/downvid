@@ -135,6 +135,17 @@ export function errorMarker(message: string): { kind: 'parse' | 'deps' | 'deps-s
   return { kind: '', code: '' }
 }
 
+/**
+ * 取解析错误类别（`[[parse-error:kind]]` 里的 kind），没有时返回 undefined。
+ *
+ * 与 `errorMarker` 分开取：两类标记可以**同时出现**（缺 Deno 时既要说
+ * 「该下载依赖」，也要说「这是运行时问题」），而 `errorMarker` 只返回更具体的
+ * 那一个。早先解析类别从 `marker.kind === 'parse'` 取，组合标记下会丢失。
+ */
+export function parseErrorKindOf(message: string): string | undefined {
+  return /\[\[parse-error:([\w-]+)\]\]/.exec(message)?.[1]
+}
+
 /** 去掉标记，只留人类可读的部分 */
 export function stripMarker(message: string): string {
   return message
@@ -383,7 +394,7 @@ export async function parseUrl(url: string, proxy = ''): Promise<ParseOutcome> {
       missingKind: marker.kind === 'deps' || marker.kind === 'deps-stale' ? marker.code : undefined,
       // 解析失败的类别。界面据此换提示：platform-blocked（抖音/快手要求签名/
       // 验证）不能再引导用户去配 Cookie，那条路实测走不通。
-      parseErrorKind: marker.kind === 'parse' ? marker.code : undefined,
+      parseErrorKind: parseErrorKindOf(raw),
     }
   }
 }

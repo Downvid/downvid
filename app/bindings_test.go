@@ -749,3 +749,72 @@ func TestHistoryGetCompactsLegacyInlineCovers(t *testing.T) {
 		t.Logf("提示：第二次读取重写了历史文件（幂等性可再收紧）")
 	}
 }
+
+// 需要 ffmpeg 的下载在缺它时必须提前拦下并带 missingKind。
+//
+// 不拦的话 yt-dlp 会输出
+//
+//	ERROR: You have requested merging of multiple formats but ffmpeg is not installed
+//
+// 普通用户既不认识这段英文，也不知道「运行依赖」里能一键装。
+func TestStartDownloadMissingFfmpeg(t *testing.T) {
+	stubJSRuntime(t, nodeRuntime)
+	// 夹具只是让「yt-dlp 存在」成立；ffmpeg 不在 depsCache 里
+	stubYtdlp(t, "exit 0\n")
+	app := newTestApp(t)
+	app.runner = download.NewRunner()
+
+	cases := []struct {
+		name string
+		req  DownloadRequest
+		want bool // 是否应被 ffmpeg 拦下
+	}{
+		{"视频需要合并音轨", DownloadRequest{DownloadMode: "video", HasAudio: false}, true},
+		{"纯音频要转 mp3", DownloadRequest{DownloadMode: "audio", HasAudio: true}, true},
+		{"视频自带音轨", DownloadRequest{DownloadMode: "video", HasAudio: true}, false},
+		{"字幕模式", DownloadRequest{DownloadMode: "subtitle"}, false},
+	}
+	for i, c := range cases {
+		req := c.req
+		req.TaskID = "t" + string(rune('0'+i))
+		req.URL = "https://www.bilibili.com/video/BV1xx"
+		req.FormatID = "80"
+		req.OutputDir = t.TempDir()
+		res := app.StartDownload(req)
+		if c.want {
+			if res.OK || res.MissingKind != "ffmpeg" {
+				t.Errorf("%s：应带 missingKind=ffmpeg，实际 %+v", c.name, res)
+			}
+			if !strings.Contains(res.Error, "ffmpeg") {
+				t.Errorf("%s：说明里要点名 ffmpeg，实际 %q", c.name, res.Error)
+			}
+			continue
+		}
+		if !res.OK {
+			t.Errorf("%s：不该被拦下，实际 %+v", c.name, res)
+		}
+	}
+}
+
+// needsFfmpeg 是纯函数，单独钉住每个分支：它是「拦不拦」的唯一判据，
+// 判宽了会挡住本来能下的格式，判窄了用户又会撞上那段英文报错。
+func TestNeedsFfmpeg(t *testing.T) {
+	cases := []struct {
+		mode     string
+		hasAudio bool
+		want     bool
+	}{
+		{"audio", true, true},
+		{"audio", false, true},
+		{"video", false, true},
+		{"video", true, false},
+		{"subtitle", false, false},
+		{"", false, false},
+	}
+	for _, c := range cases {
+		got := needsFfmpeg(DownloadRequest{DownloadMode: c.mode, HasAudio: c.hasAudio})
+		if got != c.want {
+			t.Errorf("needsFfmpeg(%s, hasAudio=%v) = %v，want %v", c.mode, c.hasAudio, got, c.want)
+		}
+	}
+}
