@@ -114,6 +114,13 @@ type App struct {
 	// `UpdateSettings` / `ResetSettings` 写回（见 syncRuntimeSettings）。
 	proxy string
 
+	updateMu          sync.Mutex
+	updateGeneration  uint64
+	updateCancel      context.CancelFunc
+	updatePlan        *update.WMLPlan
+	updateVersion     string
+	updateDownloading bool
+
 	mu sync.Mutex
 }
 
@@ -150,6 +157,16 @@ func (a *App) startup(ctx context.Context) {
 
 // shutdown 在退出时清理。
 func (a *App) shutdown(ctx context.Context) {
+	a.updateMu.Lock()
+	a.updateGeneration++
+	if a.updateCancel != nil {
+		a.updateCancel()
+		a.updateCancel = nil
+	}
+	a.updatePlan.Close()
+	a.updatePlan = nil
+	a.updateMu.Unlock()
+
 	// 抖音解析共用的无头浏览器必须显式关掉：它是独立进程，
 	// 不关会在退出后残留一个 Chrome（用户会当成异常）。
 	parse.CloseDouyinBrowser()
@@ -420,16 +437,7 @@ func (a *App) wmlOptions(source update.SourceID) update.WMLOptions {
 	}
 }
 
-// CheckUpdate 查最新版本（wmlUpdate 的源链）。
-//
-// 返回结构沿用旧契约：`release` 为 nil 表示整条链失败，前端据此区分
-// 「离线 / 被墙」和「已是最新」。
-//
-// 一个刻意的回退：wmlUpdate 的 chain 在「拿到 Release 但没有本平台资产」
-// （no_asset）或产物缺少 SHA-256（integrity）时会整体失败，不会继续切下一个源
-// （旧链路已在 197bf30 修过前一种）。遇到这两类错误时再走一次旧链路，只为了
-// 把版本号和尝试轨迹显示出来；下载仍由 wmlUpdate 负责，资产缺失时会明确提示
-// 手动下载。
+// CheckUpdate 只在拿到可信的检查结论时返回 release；错误不是「已是最新」。
 func (a *App) CheckUpdate(source string) map[string]any {
 	norm := a.updateSourceID(source)
 	current := effectiveVersion()
@@ -441,7 +449,34 @@ func (a *App) CheckUpdate(source string) map[string]any {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 
-	rel, err := update.CheckWML(ctx, a.wmlOptions(norm))
+	a.updateMu.Lock()
+	a.updateGeneration++
+	generation := a.updateGeneration
+	if a.updateCancel != nil {
+		a.updateCancel()
+	}
+	a.updateCancel = cancel
+	a.updatePlan.Close()
+	a.updatePlan = nil
+	a.updateVersion = ""
+	a.updateMu.Unlock()
+
+	opts := a.wmlOptions(norm)
+	opts.OnProgress = a.emitUpdateDownloadProgress
+	rel, plan, err := update.CheckWML(ctx, opts)
+
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	if generation != a.updateGeneration {
+		plan.Close()
+		return out
+	}
+	a.updateCancel = nil
+	if err == nil && plan != nil {
+		a.updatePlan = plan
+		a.updateVersion = rel.Version
+		out["planId"] = strconv.FormatUint(generation, 10)
+	}
 	if err == nil {
 		date := ""
 		if !rel.PublishedAt.IsZero() {
@@ -454,6 +489,7 @@ func (a *App) CheckUpdate(source string) map[string]any {
 			"source":       rel.Source,
 		}
 		out["hasUpdate"] = rel.Available
+		out["manualOnly"] = rel.Available && plan == nil
 		out["attempts"] = []map[string]any{{"source": rel.Source, "ok": true}}
 		out["summary"] = ""
 		// 迁移判定：Wails 版会直接得到「当前已经是新架构」；过渡版（Electron）
@@ -493,26 +529,33 @@ func (a *App) CheckUpdate(source string) map[string]any {
 // 下次启动时再装（或主动点「重启并安装」）。安装仍走 install_*.go：
 // wmlUpdate 的 deferred helper 只对它自己的 CLI 生效，嵌入到 DownVid 时
 // 复制出来的是 DownVid 本身，不会执行安装计划。
-func (a *App) DownloadUpdate(version string, source string) StartDownloadResult {
-	if version == "" {
-		return StartDownloadResult{OK: false, Error: "缺少版本号"}
+func (a *App) DownloadUpdate(version string, planID string) StartDownloadResult {
+	a.updateMu.Lock()
+	if a.updateDownloading {
+		a.updateMu.Unlock()
+		return StartDownloadResult{OK: false, Error: "已有更新正在下载"}
 	}
-
-	opts := a.wmlOptions(a.updateSourceID(source))
-	opts.OnProgress = func(p update.WMLProgress) {
-		a.emit("update:progress", map[string]any{
-			"status":   "downloading",
-			"percent":  p.Percent,
-			"received": p.Bytes,
-			"total":    p.Total,
-		})
+	if a.updatePlan == nil || version != a.updateVersion || planID != strconv.FormatUint(a.updateGeneration, 10) {
+		a.updateMu.Unlock()
+		return StartDownloadResult{OK: false, Error: "此更新检查结果已失效，请重新检查"}
 	}
+	plan := a.updatePlan
+	a.updatePlan = nil
+	a.updateVersion = ""
+	a.updateDownloading = true
+	a.updateMu.Unlock()
 
 	go func() {
+		defer plan.Close()
+		defer func() {
+			a.updateMu.Lock()
+			a.updateDownloading = false
+			a.updateMu.Unlock()
+		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
 
-		res, err := update.DownloadWML(ctx, opts, version)
+		res, err := plan.Download(ctx)
 		if err != nil {
 			a.emit("update:progress", map[string]any{
 				"status": "error", "message": err.Error(),
@@ -536,6 +579,12 @@ func (a *App) DownloadUpdate(version string, source string) StartDownloadResult 
 	}()
 
 	return StartDownloadResult{OK: true}
+}
+
+func (a *App) emitUpdateDownloadProgress(p update.WMLProgress) {
+	a.emit("update:progress", map[string]any{
+		"status": "downloading", "percent": p.Percent, "received": p.Bytes, "total": p.Total,
+	})
 }
 
 // InstallUpdate 应用已下载的更新并重启。

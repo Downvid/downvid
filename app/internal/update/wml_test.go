@@ -14,10 +14,10 @@ import (
 // 现在只有三条：GitHub / Gitee / CNB。Gitee 与 CNB 都是完整镜像，
 // 清单里的资产 URL 指向各自的 Release。
 func TestWMLSourceMapping(t *testing.T) {
-	t.Run("auto 是三级链", func(t *testing.T) {
+	t.Run("auto 比较三个源", func(t *testing.T) {
 		sc := wmlSource("auto", nil)
-		if sc.Type != "chain" {
-			t.Fatalf("type = %q, want chain", sc.Type)
+		if sc.Type != wmlupdate.SourceNewest {
+			t.Fatalf("type = %q, want newest", sc.Type)
 		}
 		if len(sc.Sources) != 3 {
 			t.Fatalf("sources = %d, want 3", len(sc.Sources))
@@ -62,8 +62,8 @@ func TestWMLSourceMapping(t *testing.T) {
 
 	t.Run("旧源值回退 auto", func(t *testing.T) {
 		for _, old := range []string{"jsdelivr", "ghproxy", "website", "not-a-source"} {
-			if sc := wmlSource(old, nil); sc.Type != "chain" {
-				t.Errorf("%s: type = %q, want chain", old, sc.Type)
+			if sc := wmlSource(old, nil); sc.Type != wmlupdate.SourceNewest {
+				t.Errorf("%s: type = %q, want newest", old, sc.Type)
 			}
 		}
 	})
@@ -88,22 +88,23 @@ func TestWMLAssetRulesOrder(t *testing.T) {
 	rules := wmlAssetRules()
 	want := []struct {
 		os     string
+		arch   string
 		match  string
 		format string
 	}{
-		{"darwin", "DownVid-Wails-mac-universal-{version}.zip", "zip"},
-		{"darwin", "DownVid-Wails-mac-universal-{version}.dmg", "dmg"},
-		{"windows", "DownVid-Wails-windows-x64-{version}-installer.exe", "exe"},
-		{"windows", "DownVid-Wails-windows-x64-{version}.zip", "zip"},
-		{"linux", "DownVid-Wails-linux-x64-{version}.AppImage", "raw"},
-		{"linux", "DownVid-Wails-linux-x64-{version}.tar.gz", "tar.gz"},
-		{"linux", "DownVid-Wails-linux-x64-{version}.deb", "raw"},
+		{"darwin", "", "DownVid-Wails-mac-universal-{version}.zip", "zip"},
+		{"darwin", "", "DownVid-Wails-mac-universal-{version}.dmg", "dmg"},
+		{"windows", "amd64", "DownVid-Wails-windows-x64-{version}-installer.exe", "exe"},
+		{"windows", "amd64", "DownVid-Wails-windows-x64-{version}.zip", "zip"},
+		{"linux", "amd64", "DownVid-Wails-linux-x64-{version}.AppImage", "raw"},
+		{"linux", "amd64", "DownVid-Wails-linux-x64-{version}.tar.gz", "tar.gz"},
+		{"linux", "amd64", "DownVid-Wails-linux-x64-{version}.deb", "raw"},
 	}
 	if len(rules) != len(want) {
 		t.Fatalf("rules = %d, want %d", len(rules), len(want))
 	}
 	for i := range want {
-		if rules[i].OS != want[i].os || rules[i].Match != want[i].match || rules[i].Format != want[i].format {
+		if rules[i].OS != want[i].os || rules[i].Arch != want[i].arch || rules[i].Match != want[i].match || rules[i].Format != want[i].format {
 			t.Errorf("rule[%d] = %+v, want %+v", i, rules[i], want[i])
 		}
 	}

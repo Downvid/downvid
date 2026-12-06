@@ -278,6 +278,8 @@ class AppStore {
     status: UpdateStatus
     progress: number
     version?: string
+    planId?: string
+    manualOnly?: boolean
     notes?: string
     summary?: string
     /** Release 发布时间（ISO），仅用于展示 */
@@ -1784,7 +1786,8 @@ class AppStore {
   // ============================================================
 
   async checkUpdate(silent = false): Promise<void> {
-    if (this.updateInfo.status === 'checking') return
+    if (this.updateInfo.status === 'checking' || this.updateInfo.status === 'downloading' ||
+      this.updateInfo.status === 'downloaded') return
     this.updateInfo = { status: 'checking', progress: 0 }
 
     const res = await backendCheckUpdate(this.settings.updateSource)
@@ -1799,13 +1802,14 @@ class AppStore {
     // 「离线 / 被墙 / 全部限流」显示成「已是最新版本」，用户永远不知道
     // 检查没做成。summary 里是「哪个源、什么原因」，留给诊断用。
     if (res.failed) {
+      const message = t(res.incomplete ? 'update.cannotConfirm' : 'update.offline')
       this.updateInfo = {
         status: 'error',
         progress: 0,
-        summary: res.summary || t('update.offline'),
+        summary: res.incomplete ? message : res.summary || message,
         architecture: res.architecture,
       }
-      if (!silent) this.toast(t('update.offline'), 'error')
+      if (!silent) this.toast(message, 'error')
       return
     }
 
@@ -1827,6 +1831,8 @@ class AppStore {
       status: 'available',
       progress: 0,
       version: res.version,
+      planId: res.planId,
+      manualOnly: res.manualOnly,
       notes: res.notes,
       summary: res.summary,
       // 发布时间来自 Release 的 releaseDate：更新弹窗里要显示「这版是哪天的」，
@@ -1884,14 +1890,15 @@ class AppStore {
    * 现在真的下载并校验；校验不过会删掉已下载的文件并报错。
    */
   async downloadUpdate(): Promise<void> {
-    const version = this.updateInfo.version
-    if (!version) {
-      await openExternal(REPO_RELEASES)
+    const { version, planId, manualOnly, status } = this.updateInfo
+    if (status === 'downloading' || status === 'downloaded') return
+    if (!version || !planId || manualOnly) {
+      await openExternal(version ? `${REPO_RELEASES}/tag/v${version}` : REPO_RELEASES)
       return
     }
 
     this.updateInfo = { ...this.updateInfo, status: 'downloading', progress: 0 }
-    const res = await requestUpdateDownload(version, this.settings.updateSource)
+    const res = await requestUpdateDownload(version, planId)
 
     if (!res.ok) {
       this.updateInfo = { ...this.updateInfo, status: 'error', summary: res.message }

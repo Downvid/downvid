@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { toVideoInfo, errorMarker, stripMarker, parseErrorKindOf, toUpdateCheckResult, type BackendVideoInfo } from './backend'
+import { describe, it, expect, vi } from 'vitest'
+import { toVideoInfo, errorMarker, stripMarker, parseErrorKindOf, toUpdateCheckResult, runUpdateCheck, type BackendVideoInfo } from './backend'
 
 /**
  * 后端适配层：把 Go 的 `parse.VideoInfo` 转成前端 store 的形状。
@@ -189,5 +189,46 @@ describe('parseUrl 的标记组合', () => {
   it('没有解析标记时返回 undefined（不是空串，避免误判成已知类别）', () => {
     expect(parseErrorKindOf('[[deps-missing:yt-dlp]]未找到 yt-dlp')).toBeUndefined()
     expect(parseErrorKindOf('普通错误')).toBeUndefined()
+  })
+})
+
+describe('runUpdateCheck', () => {
+  it('桥超时后允许重试，迟到的成功不会替换新结果', async () => {
+    vi.useFakeTimers()
+    try {
+      let finishOld!: (raw: Record<string, unknown>) => void
+      const first = runUpdateCheck(() => new Promise((resolve) => { finishOld = resolve }), 50)
+      await vi.advanceTimersByTimeAsync(50)
+      await expect(first).resolves.toBeNull()
+
+      const retry = await runUpdateCheck(async () => ({
+        release: { version: '1.14.1' },
+        hasUpdate: true,
+        planId: '2',
+      }))
+      finishOld({ release: { version: '1.12.0' }, hasUpdate: false })
+      await expect(first).resolves.toBeNull()
+      expect(retry).toMatchObject({ failed: false, hasUpdate: true, version: '1.14.1', planId: '2' })
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('桥拒绝、更新源未查全都不是已是最新', async () => {
+    await expect(runUpdateCheck(async () => { throw new Error('bridge disconnected') })).resolves.toBeNull()
+    await expect(runUpdateCheck(async () => ({
+      release: null,
+      hasUpdate: false,
+      attempts: [{ source: 'auto', ok: false, failure: 'source_incomplete' }],
+    }))).resolves.toMatchObject({ failed: true, incomplete: true })
+  })
+
+  it('手动安装的版本没有下载计划', async () => {
+    await expect(runUpdateCheck(async () => ({
+      release: { version: '1.14.1' },
+      hasUpdate: true,
+      manualOnly: true,
+    }))).resolves.toMatchObject({ failed: false, hasUpdate: true, manualOnly: true, planId: undefined })
   })
 })

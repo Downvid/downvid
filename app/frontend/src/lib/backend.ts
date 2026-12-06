@@ -197,7 +197,7 @@ type Bindings = {
   OpenManagedDir(): Promise<string>
   TestProxy(proxy: string): Promise<{ ok: boolean; latencyMs?: number; status?: number; error?: string; kind?: string }>
   ReadClipboard(): Promise<{ text: string; error?: string }>
-  DownloadUpdate(version: string, source: string): Promise<{ ok: boolean; error?: string }>
+  DownloadUpdate(version: string, planId: string): Promise<{ ok: boolean; error?: string }>
   InstallUpdate(): Promise<{ ok: boolean; error?: string }>
   PendingUpdateInfo(): Promise<{ pending: boolean; version?: string; kind?: string }>
   PickDirectory(title: string): Promise<string>
@@ -798,16 +798,12 @@ export async function defaultDownloadDir(): Promise<string> {
 // ===== 更新 =====
 
 export interface UpdateCheckResult {
-  /**
-   * 整条更新源链路全部失败（Go 侧 `release == null`）。
-   *
-   * **必须与 `hasUpdate === false` 分开**：Go 的 `LookupLatestRelease` 刻意
-   * 不返回错误，全挂时只是 `release: null` + `hasUpdate: false`。只判断
-   * `hasUpdate` 会把「离线 / 被墙 / 全部限流」显示成「已是最新版本」——
-   * 用户看不到任何失败提示，于是永远停在旧版本上。
-   */
+  /** 没有拿到可信的版本结论，不等于没有更新。 */
   failed: boolean
+  incomplete?: boolean
   hasUpdate: boolean
+  manualOnly?: boolean
+  planId?: string
   version?: string
   currentVersion?: string
   /** 各源的尝试轨迹（诊断面板用） */
@@ -856,6 +852,10 @@ export function toUpdateCheckResult(raw: Record<string, unknown>): UpdateCheckRe
   const release = (raw.release ?? null) as { version?: string; releaseNotes?: string; releaseDate?: string } | null
   return {
     failed: release === null,
+    incomplete: Array.isArray(raw.attempts) &&
+      raw.attempts.some((attempt) => attempt?.failure === 'source_incomplete'),
+    manualOnly: raw.manualOnly === true,
+    planId: typeof raw.planId === 'string' ? raw.planId : undefined,
     hasUpdate: Boolean(raw.hasUpdate),
     version: release?.version,
     currentVersion: raw.version as string | undefined,
@@ -868,14 +868,28 @@ export function toUpdateCheckResult(raw: Record<string, unknown>): UpdateCheckRe
   }
 }
 
-export async function checkUpdate(source = 'auto'): Promise<UpdateCheckResult | null> {
-  const b = await backend()
-  if (!b) return null
+// Go 自身有 25 秒上限；Wails 桥失联时也不能一直占住「检查中」。
+export async function runUpdateCheck(
+  call: () => Promise<Record<string, unknown> | null>,
+  timeoutMs = 27_000,
+): Promise<UpdateCheckResult | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    return toUpdateCheckResult(await b.CheckUpdate(source))
+    const deadline = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs) })
+    const raw = await Promise.race([call(), deadline])
+    return raw ? toUpdateCheckResult(raw) : null
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+export function checkUpdate(source = 'auto'): Promise<UpdateCheckResult | null> {
+  return runUpdateCheck(async () => {
+    const b = await backend()
+    return b ? b.CheckUpdate(source) : null
+  })
 }
 
 /** 平台标识（Go 风格：windows / darwin / linux）。 */
@@ -892,17 +906,17 @@ export async function platform(): Promise<string> {
 /**
  * 下载更新包（异步，进度走 `update:progress` 事件）。
  *
- * 与早先「打开 Releases 页面」的区别：这是真的把包装到本地并校验 sha512。
+ * 仅下载已锁定的资产，并在交给安装器之前校验 SHA-256。
  * 校验不过会删掉已下载的文件并报错 —— 损坏的包装上去，应用就再也打不开了。
  */
 export async function requestUpdateDownload(
   version: string,
-  source = 'auto',
+  planId: string,
 ): Promise<{ ok: boolean; message?: string }> {
   const b = await backend()
   if (!b) return { ok: false, message: '浏览器预览没有后端' }
   try {
-    const res = await b.DownloadUpdate(version, source)
+    const res = await b.DownloadUpdate(version, planId)
     return { ok: res.ok, message: res.error }
   } catch (e) {
     return { ok: false, message: String((e as Error)?.message ?? e) }
