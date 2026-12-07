@@ -6,7 +6,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/wailsapp/wails/v2 v2.16.0
 	github.com/yxxbc/mygo-plugin v0.6.0
-	github.com/yxxbc/wmlUpdate v1.1.0
+	github.com/yxxbc/wmlUpdate v1.2.0-nightly.20261206.39.1.0.20261206184847-57e4f963f44e
 	golang.org/x/sys v0.46.0
 )
 

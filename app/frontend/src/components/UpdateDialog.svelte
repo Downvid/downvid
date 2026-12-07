@@ -140,7 +140,7 @@
         <button class="btn btn-ghost" onclick={() => (app.dialog = 'none')}>{t('update.later')}</button>
         <button class="btn btn-primary" onclick={() => app.downloadUpdate()}>
           <Icon name="download" size={16} />
-          <span>{t('update.download')}</span>
+          <span>{t(app.updateInfo.manualOnly ? 'update.openDownloads' : 'update.download')}</span>
         </button>
       {/if}
     </footer>

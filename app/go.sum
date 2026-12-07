@@ -66,6 +66,8 @@ github.com/yxxbc/mygo-plugin v0.6.0 h1:mT7wLpA9yVYAMYm9ChkKBC96DmvFqjot8UoJGw2Qz
 github.com/yxxbc/mygo-plugin v0.6.0/go.mod h1:JQAeELz9sl5pKnBW9mea4KceNfTFh+MQTSZOaqD8ywE=
 github.com/yxxbc/wmlUpdate v1.1.0 h1:gs+0frxDkAgxw0l9L9G1slAZlDmaTPejB4n4A70FROY=
 github.com/yxxbc/wmlUpdate v1.1.0/go.mod h1:t4YqUY3uL33iXXYDRhfvzzFxu7SFY9YcOKutuPhSvXM=
+github.com/yxxbc/wmlUpdate v1.2.0-nightly.20261206.39.1.0.20261206184847-57e4f963f44e h1:CxZ4UsZjN18E44gFvGPca4Fy4Gk0AI1duRHTzM2gWHQ=
+github.com/yxxbc/wmlUpdate v1.2.0-nightly.20261206.39.1.0.20261206184847-57e4f963f44e/go.mod h1:t4YqUY3uL33iXXYDRhfvzzFxu7SFY9YcOKutuPhSvXM=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/crypto v0.53.0 h1:QZ4Muo8THX6CizN2vPPd5fBGHyogrdK9fG4wLPFUsto=

@@ -13,7 +13,7 @@ package update
 //
 // ## 三条更新源
 //
-// auto = GitHub → Gitee → CNB。Gitee / CNB 都是**完整镜像**：各自的 manifest
+// auto 并行检查 GitHub / Gitee / CNB。Gitee / CNB 都是**完整镜像**：各自的 manifest
 // 指向自己 Release 的资产，所以任一条都能独立完成检查与下载。旧的
 // jsDelivr / gh-proxy / 官网链路已经移除，减少需要同步的中间层。
 //
@@ -23,7 +23,6 @@ package update
 import (
 	"context"
 	"errors"
-	"fmt"
 	"runtime"
 	"time"
 
@@ -120,7 +119,7 @@ func WMLConfig(opts WMLOptions) *wmlupdate.Config {
 
 // wmlSource 把用户选的更新源映射成 wmlUpdate 的 source。
 //
-// `auto` 只有三条：GitHub → Gitee → CNB。后两者都是完整镜像，
+// `auto` 比较三个源的有效版本，不以首个成功响应为准。后两者都是完整镜像，
 // 清单里的资产 URL 指向各自的 Release，所以任何一条都能独立完成检查 + 下载。
 func wmlSource(source string, manifestURLs []string) wmlupdate.SourceConfig {
 	giteeURL := wmlGiteeManifestURL
@@ -138,7 +137,7 @@ func wmlSource(source string, manifestURLs []string) wmlupdate.SourceConfig {
 		return wmlStaticSource(cnbURL)
 	default:
 		return wmlupdate.SourceConfig{
-			Type: "chain",
+			Type: wmlupdate.SourceNewest,
 			Sources: []wmlupdate.SourceConfig{
 				wmlGitHubSource(),
 				wmlStaticSource(giteeURL),
@@ -174,11 +173,11 @@ func wmlAssetRules() []wmlupdate.AssetRule {
 	return []wmlupdate.AssetRule{
 		{OS: "darwin", Match: "DownVid-Wails-mac-universal-{version}.zip", Format: "zip"},
 		{OS: "darwin", Match: "DownVid-Wails-mac-universal-{version}.dmg", Format: "dmg"},
-		{OS: "windows", Match: "DownVid-Wails-windows-x64-{version}-installer.exe", Format: "exe"},
-		{OS: "windows", Match: "DownVid-Wails-windows-x64-{version}.zip", Format: "zip"},
-		{OS: "linux", Match: "DownVid-Wails-linux-x64-{version}.AppImage", Format: "raw"},
-		{OS: "linux", Match: "DownVid-Wails-linux-x64-{version}.tar.gz", Format: "tar.gz"},
-		{OS: "linux", Match: "DownVid-Wails-linux-x64-{version}.deb", Format: "raw"},
+		{OS: "windows", Arch: "amd64", Match: "DownVid-Wails-windows-x64-{version}-installer.exe", Format: "exe"},
+		{OS: "windows", Arch: "amd64", Match: "DownVid-Wails-windows-x64-{version}.zip", Format: "zip"},
+		{OS: "linux", Arch: "amd64", Match: "DownVid-Wails-linux-x64-{version}.AppImage", Format: "raw"},
+		{OS: "linux", Arch: "amd64", Match: "DownVid-Wails-linux-x64-{version}.tar.gz", Format: "tar.gz"},
+		{OS: "linux", Arch: "amd64", Match: "DownVid-Wails-linux-x64-{version}.deb", Format: "raw"},
 	}
 }
 
@@ -240,20 +239,29 @@ func NewWMLUpdater(opts WMLOptions) (*wmlupdate.Updater, error) {
 	})
 }
 
-// CheckWML 查一次最新版本。
-//
-// 返回的 WMLRelease 不持有 updater，调用方可以直接使用；下载必须重新
-// Check + Apply（wmlUpdate 要求 Apply 使用同一次 Check 的快照）。
-func CheckWML(ctx context.Context, opts WMLOptions) (*WMLRelease, error) {
+// WMLPlan 保存 SDK 对同一次检查的快照与属主。它不会通过 Wails 暴露给界面。
+type WMLPlan struct {
+	updater *wmlupdate.Updater
+	update  *wmlupdate.Update
+}
+
+func (p *WMLPlan) Close() {
+	if p != nil {
+		p.updater.Close()
+	}
+}
+
+// CheckWML 查一次最新版本。返回非空计划时，调用方拥有计划并负责关闭。
+func CheckWML(ctx context.Context, opts WMLOptions) (*WMLRelease, *WMLPlan, error) {
 	u, err := NewWMLUpdater(opts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer u.Close()
 
 	upd, err := u.Check(ctx)
 	if err != nil {
-		return nil, err
+		u.Close()
+		return nil, nil, err
 	}
 	out := &WMLRelease{
 		Available:      upd.Available,
@@ -266,38 +274,22 @@ func CheckWML(ctx context.Context, opts WMLOptions) (*WMLRelease, error) {
 		AssetSize:      upd.Asset.Size,
 		AssetSHA256:    upd.Asset.SHA256,
 	}
-	return out, nil
+	if !upd.Available || WMLInstallableKind(upd.Asset.Name) == KindUnsupported {
+		u.Close()
+		return out, nil, nil
+	}
+	return out, &WMLPlan{updater: u, update: upd}, nil
 }
 
-// DownloadWML 重新检查并下载指定版本，返回校验过的安装包路径。
-//
-// `wantVersion` 非空时必须与本次检查到的版本一致：界面显示的是检查时的
-// 版本，如果这期间发了新版，宁可让用户重新检查，也不要在后台静默装一个
-// 他没看过的版本。
-func DownloadWML(ctx context.Context, opts WMLOptions, wantVersion string) (*WMLDownload, error) {
-	u, err := NewWMLUpdater(opts)
-	if err != nil {
-		return nil, err
-	}
-	defer u.Close()
-
-	upd, err := u.Check(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !upd.Available {
-		return nil, errors.New("当前已是最新版本")
-	}
-	if wantVersion != "" && upd.Version != wantVersion {
-		return nil, fmt.Errorf("发现新版本 %s，请重新检查更新", upd.Version)
-	}
-
+// Download 只下载该计划中已检查的资产，不会再次发现版本。
+func (p *WMLPlan) Download(ctx context.Context) (*WMLDownload, error) {
+	upd := p.update
 	kind := WMLInstallableKind(upd.Asset.Name)
 	if kind == KindUnsupported {
 		return nil, errors.New("这一版没有提供适合本机自动更新的安装包，请到 Releases 页面手动下载")
 	}
 
-	res, err := u.Apply(ctx, upd, wmlupdate.ApplyOptions{})
+	res, err := p.updater.Apply(ctx, upd, wmlupdate.ApplyOptions{})
 	if err != nil {
 		return nil, err
 	}

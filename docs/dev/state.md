@@ -19,8 +19,10 @@
 原因是 wmlUpdate 的 directory/file/command 策略要求固定安装路径，deferred helper 也只对
 它自己的 CLI 生效——嵌入到 DownVid 时复制出来的是 DownVid 本身，不会执行安装计划。
 
-- `auto` = **GitHub → Gitee → CNB**。Gitee / CNB 都是完整镜像，清单与资产都在各自站点，
-  任一条都能独立完成检查与下载。
+- `auto` 限时并行查询 **GitHub / Gitee / CNB**，比较当前平台可用的版本。部分源失败且没有发现新版时，
+  返回「无法确认」，不报「已是最新」。手动选源仍只访问该源。
+- 检查结果和下载计划只保存在当前进程。下载使用同一次检查选定的产物；过期或已使用的计划需要重新检查。
+- Gitee / CNB 都是完整镜像，清单与资产都在各自站点。
 - Gitee：`Xynrin/downvid`；`website/updates/manifest.gitee.json` 提交在仓库里，
   `scripts/sync-gitee-release.mjs` 上传对应资产。
 - CNB：`yxxbc/downvid`；`scripts/sync-cnb-release.mjs` 上传版本资产，并把

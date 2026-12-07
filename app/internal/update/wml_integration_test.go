@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -39,8 +40,13 @@ func TestCheckAndDownloadAgainstStaticManifest(t *testing.T) {
 	name, format := installableAssetName(version)
 
 	var baseURL string
+	var checks atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, _ *http.Request) {
+		if checks.Add(1) != 1 {
+			http.Error(w, "清单在第一次检查后不可用", http.StatusServiceUnavailable)
+			return
+		}
 		manifest := map[string]any{
 			"schema_version": 1,
 			"app_id":         WMLAppID,
@@ -76,11 +82,11 @@ func TestCheckAndDownloadAgainstStaticManifest(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	rel, err := CheckWML(ctx, opts)
+	rel, plan, err := CheckWML(ctx, opts)
 	if err != nil {
 		t.Fatalf("CheckWML: %v", err)
 	}
-	if !rel.Available {
+	if !rel.Available || plan == nil {
 		t.Fatal("应报告有更新")
 	}
 	if rel.Version != version {
@@ -93,9 +99,13 @@ func TestCheckAndDownloadAgainstStaticManifest(t *testing.T) {
 		t.Fatalf("sha256 = %q", rel.AssetSHA256)
 	}
 
-	dl, err := DownloadWML(ctx, opts, version)
+	defer plan.Close()
+	dl, err := plan.Download(ctx)
 	if err != nil {
-		t.Fatalf("DownloadWML: %v", err)
+		t.Fatalf("WMLPlan.Download: %v", err)
+	}
+	if checks.Load() != 1 {
+		t.Fatalf("下载重新请求了清单：%d 次", checks.Load())
 	}
 	if dl.Version != version {
 		t.Fatalf("downloaded version = %q", dl.Version)
