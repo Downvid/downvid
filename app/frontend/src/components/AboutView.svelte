@@ -2,13 +2,14 @@
   import { tick } from 'svelte'
   import Icon from './Icon.svelte'
   import GitHubIcon from './GitHubIcon.svelte'
+  import TelegramIcon from './TelegramIcon.svelte'
   import logo from '../assets/logo.png'
   import donate from '../assets/donate.jpg'
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
   import { APP_VERSION, BUILD_DATE, REPO_URL, WEBSITE_URL } from '../lib/constants'
   import { openExternal } from '../lib/backend'
-  import { AFDIAN_URL, CONTACT_EMAIL, contactMailto } from '../../../../shared/app'
+  import { AFDIAN_URL, CONTACT_EMAIL, TELEGRAM_URL, contactMailto } from '../../../../shared/app'
 
   const ISSUES_URL = REPO_URL + '/issues/new'
   const LICENSE_URL = REPO_URL + '/blob/main/LICENSE'
@@ -44,6 +45,12 @@
       icon: 'bug_report',
       title: t('about.feedback'),
       url: ISSUES_URL,
+    },
+    {
+      id: 'telegram',
+      icon: 'forum',
+      title: t('about.telegram'),
+      url: TELEGRAM_URL,
     },
     {
       id: 'website',
@@ -156,6 +163,8 @@
             <span class="link-icon">
               {#if link.id === 'repo'}
                 <GitHubIcon size={16} />
+              {:else if link.id === 'telegram'}
+                <TelegramIcon size={16} />
               {:else if link.id === 'website'}
                 <img src={logo} alt="" width="16" height="16" />
               {:else}

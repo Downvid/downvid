@@ -29,7 +29,8 @@
   <a href="https://github.com/Downvid/downvid/releases"><b>Download</b></a> ·
   <a href="./docs/installation.md">Install guide</a> ·
   <a href="./docs/troubleshooting.md">Troubleshooting</a> ·
-  <a href="https://github.com/Downvid/downvid/issues">Issues</a>
+  <a href="https://github.com/Downvid/downvid/issues">Issues</a> ·
+  <a href="https://t.me/downvidchat">Telegram group</a>
 </p>
 
 <table>

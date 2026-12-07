@@ -23,7 +23,7 @@
  * 主进程、官网校验脚本、README 徽章都引用它。手抄一份的结果是
  * 「换仓库后官网更新了、应用里的链接还是旧的」，而这类失效不会报错。
  */
-export { REPO_URL, WEBSITE_URL, REPO_SLUG } from '../../../../shared/app'
+export { REPO_URL, WEBSITE_URL, REPO_SLUG, TELEGRAM_URL } from '../../../../shared/app'
 
 /**
  * 应用版本。

@@ -43,6 +43,8 @@
   <a href="https://github.com/Downvid/downvid/issues">Sorun bildir</a>
   ·
   <a href="./docs/installation.md">Kurulum rehberi</a>
+  ·
+  <a href="https://t.me/downvidchat">Telegram grubu</a>
 </p>
 
 

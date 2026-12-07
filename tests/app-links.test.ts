@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { APP, CONTACT_EMAIL, REPO_SLUG, WEBSITE_URL, contactMailto } from '../shared/app'
+import { APP, CONTACT_EMAIL, REPO_SLUG, TELEGRAM_URL, WEBSITE_URL, contactMailto } from '../shared/app'
 
 /**
  * 外部链接与联系方式的**唯一来源**契约（shared/app.ts）。
@@ -38,6 +38,25 @@ describe('官网地址', () => {
     expect(about).toContain('WEBSITE_URL')
     // 硬编码的域名不会随常量一起更新
     expect(about).not.toMatch(/https:\/\/downvid-[a-z]+\.vercel\.app/)
+  })
+})
+
+describe('Telegram 交流群', () => {
+  it('是 t.me 上的公开群地址', () => {
+    expect(TELEGRAM_URL).toMatch(/^https:\/\/t\.me\/[A-Za-z0-9_]+$/)
+  })
+
+  it('三个 README 的导航行都指向它', () => {
+    // 写错群名不会报错，只会把人带到一个不存在的群，只能等用户抱怨
+    for (const file of ['README.md', 'README.en.md', 'README.tr.md']) {
+      expect(read(file), `${file} 的导航行`).toContain(TELEGRAM_URL)
+    }
+  })
+
+  it('关于页用的是共享常量，而不是自己拼一个地址', () => {
+    const about = read('app/frontend/src/components/AboutView.svelte')
+    expect(about).toContain('TELEGRAM_URL')
+    expect(about).not.toMatch(/https:\/\/t\.me\//)
   })
 })
 

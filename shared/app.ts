@@ -44,6 +44,12 @@ export const WEBSITE_URL = 'https://downvid-coral.vercel.app'
 export const AFDIAN_URL = 'https://afdian.com/a/xynrin'
 
 /**
+ * Telegram 交流群。README 导航行与「关于」页的链接卡片都引用它，
+ * `tests/app-links.test.ts` 会校验两边一致。
+ */
+export const TELEGRAM_URL = 'https://t.me/downvidchat'
+
+/**
  * 商务合作与赞助接洽邮箱。
  *
  * 用途**仅限**合作/赞助这类需要私下沟通的事：功能建议与缺陷请走 Issues，

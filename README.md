@@ -29,7 +29,8 @@
   <a href="https://github.com/Downvid/downvid/releases"><b>下载</b></a> ·
   <a href="./docs/installation.md">安装指南</a> ·
   <a href="./docs/troubleshooting.md">故障排除</a> ·
-  <a href="https://github.com/Downvid/downvid/issues">问题反馈</a>
+  <a href="https://github.com/Downvid/downvid/issues">问题反馈</a> ·
+  <a href="https://t.me/downvidchat">Telegram 交流群</a>
 </p>
 
 <table>
