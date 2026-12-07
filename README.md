@@ -1,5 +1,11 @@
 <div align="center">
 
+<p>
+  <a href="./README.md"><img src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-f59e0b?style=for-the-badge" alt="简体中文" /></a>
+  <a href="./README.en.md"><img src="https://img.shields.io/badge/English-64748b?style=for-the-badge" alt="English" /></a>
+  <a href="./README.tr.md"><img src="https://img.shields.io/badge/T%C3%BCrk%C3%A7e-64748b?style=for-the-badge" alt="Türkçe" /></a>
+</p>
+
 <img src="app/build/appicon.png" alt="DownVid" width="112" />
 
 <h1>DownVid</h1>
@@ -26,9 +32,16 @@
   <a href="https://github.com/Downvid/downvid/issues">问题反馈</a>
 </p>
 
-<p><sub><b>简体中文</b> · <a href="./README.en.md">English</a> · <a href="./README.tr.md">Türkçe</a></sub></p>
-
-<a href="docs/asses/appview.png"><img src="docs/asses/appview.png" alt="DownVid 界面" width="100%" /></a>
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/asses/appview-zh.png"><img src="docs/asses/appview-zh.png" alt="DownVid 首页：粘贴链接即可解析" width="100%" /></a>
+</td>
+<td width="50%" valign="top">
+<a href="docs/asses/parse-zh.png"><img src="docs/asses/parse-zh.png" alt="解析结果：视频 / 音频 / 字幕三种模式，按清晰度与帧率分组" width="100%" /></a>
+</td>
+</tr>
+</table>
 
 </div>
 
@@ -88,8 +101,6 @@ macOS（Universal）、Windows x64、Linux x64 同一套界面与行为，更新
 </td>
 </tr>
 </table>
-
-<a href="docs/asses/parse.png"><img src="docs/asses/parse.png" alt="解析结果：视频 / 音频 / 字幕三种模式，按清晰度与帧率分组" width="100%" /></a>
 
 ## 功能特性
 

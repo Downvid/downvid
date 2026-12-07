@@ -1,5 +1,11 @@
 <div align="center">
 
+<p>
+  <a href="./README.md"><img src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-64748b?style=for-the-badge" alt="简体中文" /></a>
+  <a href="./README.en.md"><img src="https://img.shields.io/badge/English-f59e0b?style=for-the-badge" alt="English" /></a>
+  <a href="./README.tr.md"><img src="https://img.shields.io/badge/T%C3%BCrk%C3%A7e-64748b?style=for-the-badge" alt="Türkçe" /></a>
+</p>
+
 <img src="app/build/appicon.png" alt="DownVid" width="112" />
 
 <h1>DownVid</h1>
@@ -26,9 +32,16 @@
   <a href="https://github.com/Downvid/downvid/issues">Issues</a>
 </p>
 
-<p><sub><a href="./README.md">简体中文</a> · <b>English</b> · <a href="./README.tr.md">Türkçe</a></sub></p>
-
-<a href="docs/asses/appview.png"><img src="docs/asses/appview.png" alt="DownVid UI" width="100%" /></a>
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/asses/appview-en.png"><img src="docs/asses/appview-en.png" alt="DownVid home screen: paste a link to parse" width="100%" /></a>
+</td>
+<td width="50%" valign="top">
+<a href="docs/asses/parse-en.png"><img src="docs/asses/parse-en.png" alt="Parsed result: video / audio / subtitle modes grouped by resolution and frame rate" width="100%" /></a>
+</td>
+</tr>
+</table>
 
 </div>
 
@@ -89,8 +102,6 @@ macOS (Universal), Windows x64 and Linux x64 share one UI and one behaviour; upd
 </td>
 </tr>
 </table>
-
-<a href="docs/asses/parse.png"><img src="docs/asses/parse.png" alt="Parsed result: video / audio / subtitle modes grouped by resolution and frame rate" width="100%" /></a>
 
 ## Features
 

@@ -1,7 +1,10 @@
-<p>
-  <a href="./README.md">简体中文</a> | <a href="./README.en.md">English</a> | <strong>Türkçe</strong>
-</p>
 <div align="center">
+
+<p>
+  <a href="./README.md"><img src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-64748b?style=for-the-badge" alt="简体中文" /></a>
+  <a href="./README.en.md"><img src="https://img.shields.io/badge/English-64748b?style=for-the-badge" alt="English" /></a>
+  <a href="./README.tr.md"><img src="https://img.shields.io/badge/T%C3%BCrk%C3%A7e-f59e0b?style=for-the-badge" alt="Türkçe" /></a>
+</p>
 
 <img src="app/build/appicon.png" alt="DownVid Logo" width="116" />
 
@@ -10,7 +13,16 @@
 <p><strong>Beğendiğiniz videoları yerel olarak kaydedin.</strong></p>
 <p>Açık kaynak · Çapraz platform · Sade</p>
 
-<img src="docs/asses/appview.png" alt="DownVid masaüstü uygulaması önizlemesi" width="100%" />
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/asses/appview-en.png" alt="DownVid ana sayfa: bağlantıyı yapıştır ve ayrıştır" width="100%" />
+</td>
+<td width="50%" valign="top">
+<img src="docs/asses/parse-en.png" alt="Ayrıştırma sonucu: video / ses / altyazı modları, çözünürlük ve kare hızına göre gruplanmış" width="100%" />
+</td>
+</tr>
+</table>
 
 <p>
   <a href="https://github.com/Downvid/downvid/releases"><img src="https://img.shields.io/github/downloads/Downvid/downvid/total?style=flat&label=Downloads&logo=github&logoColor=white&color=2563eb" alt="İndirmeler" /></a>
