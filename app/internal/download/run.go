@@ -162,11 +162,14 @@ func (r *Runner) Run(taskID string, opts RunOptions) (RunResult, error) {
 	var filePath string
 	var emitMu sync.Mutex
 
+	// emitMu 同时保护 filePath 与 OnEvent 的调用：stdout / stderr 是两条协程，
+	// 并发调用 OnEvent 会让调用方（测试或前端桥接）在 slice / 状态上竞态，
+	// 表现为事件偶发丢失。代价是两条流的回调串行化，事件顺序仍可能交错。
 	emit := func(ev Event) {
+		emitMu.Lock()
+		defer emitMu.Unlock()
 		if ev.Kind == "file" && ev.FilePath != "" {
-			emitMu.Lock()
 			filePath = ev.FilePath
-			emitMu.Unlock()
 		}
 		if ev.Kind != "ignored" && opts.OnEvent != nil {
 			opts.OnEvent(ev)
