@@ -2,10 +2,10 @@
 /**
  * 生成 wmlUpdate 的 static manifest（默认 website/updates/manifest.gitee.json）。
  *
- * Gitee 的清单提交到仓库；CNB 的清单作为固定 update Release 的资产上传。
- * 两边的资产 URL 都指向各自的 Release（用 --release-base 指定）。
+ * GitHub / Gitee 的清单提交到仓库；CNB 的清单作为固定 update Release 的资产上传。
+ * 三边的资产 URL 都指向各自的 Release（用 --release-base 指定）。
  *
- * 发布流程调用它，提交回 main；官网部署后三个 URL 都指向同一份数据。
+ * 发布流程调用它，提交回 main；客户端只读普通 HTTPS 直链，不经过任何 API。
  *
  * ## 两种来源
  *
@@ -17,6 +17,10 @@
  *     --artifacts artifacts --notes-file /tmp/release-notes.md
  *
  *   node scripts/gen-update-manifest.mjs --tag v1.7.3 --out /tmp/manifest.json
+ *
+ * 生成 GitHub 清单（资产指向 GitHub Release，哈希由本地产物算）：
+ *   node scripts/gen-update-manifest.mjs --version 1.8.0 --tag v1.8.0 \
+ *     --artifacts artifacts --out website/updates/manifest.github.json
  *
  * 生成国内镜像清单时用 --release-base 指向该镜像自己的产物地址，例如：
  *   node scripts/gen-update-manifest.mjs --version 1.8.0 --tag v1.8.0 \

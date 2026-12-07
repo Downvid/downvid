@@ -25,10 +25,10 @@ var SourceIDs = []SourceID{
 	SourceAuto, SourceGitHub, SourceGitee, SourceCNB,
 }
 
-// AutoChain 是 `auto` 的降级顺序：GitHub → Gitee → CNB。
+// AutoChain 是 `auto` 覆盖的三条源：GitHub → Gitee → CNB。
 //
-// Gitee / CNB 都是完整镜像（清单 + 资产），所以任一条都能独立完成
-// 检查与下载。
+// 实际检查是**并行比较**有效版本，不是按顺序降级；这三条都是完整镜像
+// （static 清单 + 资产），所以任一条都能独立完成检查与下载。
 var AutoChain = []SourceID{
 	SourceGitHub, SourceGitee, SourceCNB,
 }

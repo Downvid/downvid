@@ -11,8 +11,8 @@ import (
 
 // TestWMLSourceMapping 钉住「用户选的源 → wmlUpdate source」的映射。
 //
-// 现在只有三条：GitHub / Gitee / CNB。Gitee 与 CNB 都是完整镜像，
-// 清单里的资产 URL 指向各自的 Release。
+// 现在只有三条：GitHub / Gitee / CNB。三条都是完整镜像，清单里的
+// 资产 URL 指向各自的 Release；GitHub 也走 static 清单，不再调 API。
 func TestWMLSourceMapping(t *testing.T) {
 	t.Run("auto 比较三个源", func(t *testing.T) {
 		sc := wmlSource("auto", nil)
@@ -22,8 +22,9 @@ func TestWMLSourceMapping(t *testing.T) {
 		if len(sc.Sources) != 3 {
 			t.Fatalf("sources = %d, want 3", len(sc.Sources))
 		}
-		if sc.Sources[0].Type != wmlupdate.SourceGitHub {
-			t.Fatalf("source[0] = %+v, want github", sc.Sources[0])
+		if sc.Sources[0].Type != wmlupdate.SourceStatic ||
+			!strings.Contains(sc.Sources[0].ManifestURLs[0], "raw.githubusercontent.com/Downvid/downvid") {
+			t.Fatalf("source[0] = %+v, want github static", sc.Sources[0])
 		}
 		if sc.Sources[1].Type != wmlupdate.SourceStatic ||
 			!strings.Contains(sc.Sources[1].ManifestURLs[0], "/Xynrin/downvid/") {
@@ -41,7 +42,7 @@ func TestWMLSourceMapping(t *testing.T) {
 			typ    string
 			host   string
 		}{
-			{"github", wmlupdate.SourceGitHub, ""},
+			{"github", wmlupdate.SourceStatic, "raw.githubusercontent.com"},
 			{"gitee", wmlupdate.SourceStatic, "gitee.com"},
 			{"cnb", wmlupdate.SourceStatic, "cnb.cool"},
 		}
@@ -60,6 +61,15 @@ func TestWMLSourceMapping(t *testing.T) {
 		}
 	})
 
+	t.Run("manifestURLs 覆盖三源", func(t *testing.T) {
+		sc := wmlSource("auto", []string{"http://127.0.0.1:1/manifest.json"})
+		for i, src := range sc.Sources {
+			if len(src.ManifestURLs) != 1 || src.ManifestURLs[0] != "http://127.0.0.1:1/manifest.json" {
+				t.Fatalf("source[%d] = %+v, want overridden url", i, src)
+			}
+		}
+	})
+
 	t.Run("旧源值回退 auto", func(t *testing.T) {
 		for _, old := range []string{"jsdelivr", "ghproxy", "website", "not-a-source"} {
 			if sc := wmlSource(old, nil); sc.Type != wmlupdate.SourceNewest {
@@ -69,8 +79,12 @@ func TestWMLSourceMapping(t *testing.T) {
 	})
 }
 
-// TestWMLManifestOrder 钉住两个完整镜像的清单地址。
+// TestWMLManifestOrder 钉住三个完整镜像的清单地址。
 func TestWMLManifestOrder(t *testing.T) {
+	if !strings.Contains(wmlGitHubManifestURL, "raw.githubusercontent.com/Downvid/downvid/") ||
+		!strings.Contains(wmlGitHubManifestURL, "manifest.github.json") {
+		t.Errorf("github manifest = %q", wmlGitHubManifestURL)
+	}
 	if !strings.Contains(wmlGiteeManifestURL, "/Xynrin/downvid/") ||
 		!strings.Contains(wmlGiteeManifestURL, "manifest.gitee.json") {
 		t.Errorf("gitee manifest = %q", wmlGiteeManifestURL)

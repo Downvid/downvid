@@ -50,8 +50,8 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
           # 预发布：让「测试版本」不进稳定用户的更新通道。
-          # GitHub 的 /releases/latest 与 releases.atom 都会跳过 prerelease，
-          # 而应用内的自更新正是靠这两个端点找最新版。
+          # 客户端的 static 清单只在正式发布时生成（prerelease 跳过），
+          # 所以预发布版本永远不会出现在任何更新源里。
           PRERELEASE="${{ inputs.prerelease }}"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
           if [ "$PRERELEASE" = "true" ]; then
@@ -581,6 +581,27 @@ jobs:
             node scripts/verify-release.mjs --tag "v${{ env.VERSION }}"
           fi
 
+      # ===== GitHub 更新清单：客户端不再调 api.github.com =====
+      #
+      # 与 Gitee / CNB 同一套 static manifest：检查更新只是一次普通的 HTTPS
+      # GET（仓库 raw），不消耗未认证 API 的 60 次/小时配额，也不会因为 403
+      # 把「有新版本」退化成「无法确认」。SHA-256 由本地产物算，不依赖 API。
+      #
+      # 生成失败会让 job 变红；旧清单保持不变 —— 宁可晚一次检查，也不提交
+      # 一份指向缺失资产的清单。
+      - name: 生成 GitHub 更新清单
+        if: needs.version.outputs.prerelease != 'true'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node scripts/gen-update-manifest.mjs \
+            --version "$VERSION" \
+            --tag "v$VERSION" \
+            --artifacts artifacts \
+            --notes-file /tmp/release-notes.github.md \
+            --release-base "https://github.com/Downvid/downvid/releases/download/v$VERSION" \
+            --out /tmp/manifest.github.json
+
       # ===== Gitee 完整镜像：Release 资产 + 自己的清单 =====
       #
       # 失败不阻塞发布：Gitee 是镜像，GitHub Release 才是主通道。脚本**全部上传
@@ -669,11 +690,17 @@ jobs:
             cp /tmp/manifest.gitee.json website/updates/manifest.gitee.json
             git add website/updates/manifest.gitee.json
           fi
+          # GitHub 清单在发布 job 里由本地产物生成（不经过 API），
+          # 客户端从仓库 raw 读取。
+          if [ -f /tmp/manifest.github.json ]; then
+            cp /tmp/manifest.github.json website/updates/manifest.github.json
+            git add website/updates/manifest.github.json
+          fi
           if git diff --cached --quiet; then
-            echo "官网版本号与 Gitee 清单已是最新，无需提交"
+            echo "官网版本号与更新清单已是最新，无需提交"
             exit 0
           fi
-          git commit -m "chore(website): 发布后同步官网版本号与 Gitee 清单至 v$VERSION" -m "由 release.yml 在 Release 创建成功后自动写入。"
+          git commit -m "chore(website): 发布后同步官网版本号与更新清单至 v$VERSION" -m "由 release.yml 在 Release 创建成功后自动写入。"
           git push origin main
           # 把同一个提交推到 Gitee（源码镜像）。Release 资产已在上一步上传；
           # 推送失败会让 job 变红，但 GitHub Release 与官网已经完成。

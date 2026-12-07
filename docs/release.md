@@ -50,9 +50,11 @@ pnpm sync:changelog           # 内嵌的 CHANGELOG 副本必须与根部一致
 
 ### 2. 升版本号
 
-只改 `package.json` 的 `version`。更新通道有三条：GitHub Releases、Gitee 清单
-（`website/updates/manifest.gitee.json`）、CNB 固定 `update` Release 的清单。后两者由
-`release.yml` 从本次产物自动生成/上传，**不要手工编辑**。
+只改 `package.json` 的 `version`。更新通道有三条：GitHub、Gitee、CNB。三份清单都由
+`release.yml` 从本次产物自动生成，**不要手工编辑**：GitHub 的
+`website/updates/manifest.github.json` 由本地产物直接算哈希（不调 API），和官网版本号一起
+提交回 main；Gitee 的 `website/updates/manifest.gitee.json` 由同步脚本在全部资产上传成功后写；
+CNB 的清单作为固定 `update` Release 的资产上传。
 
 ### 3. 写 CHANGELOG
 
@@ -200,9 +202,9 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 | 资源类型 | 是否代表装机 | 说明 |
 | --- | --- | --- |
 | 三种产物（`.zip` / `.tar.gz`） | ✅ 近似代表 | 用户主动下载，macOS 的 zip 同时用于自动更新 |
-| GitHub API 的 release 请求 | ❌ 只是查询 | 每次检查更新都会请求，占总量的大头 |
+| GitHub API 的 release 请求 | ❌ 只是查询 | 网页、徽章、第三方工具都会请求；**客户端自更新已不再访问 API** |
 
-> 自更新走的是 GitHub API 的产物直链，**没有**额外的清单请求；
+> 自更新走的是 static 清单 + 产物直链，**没有** API 请求；
 > 因此 release 资源下载量比旧架构时代更接近真实装机量。
 > 但 macOS 的 zip 同时用于自动更新，想区分「新增」与「升级」只能结合 API 请求次数估算。
 
@@ -261,8 +263,8 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 
 ### 镜像同步
 
-Gitee（`Xynrin/downvid`）与 CNB（`yxxbc/downvid`）都是完整镜像：各自的 Release 里是同一批
-产物，清单里的资产 URL 指向各自的下载地址。
+GitHub、Gitee（`Xynrin/downvid`）与 CNB（`yxxbc/downvid`）都是完整镜像：清单里的资产 URL
+指向各自的下载地址，客户端只读普通 HTTPS 直链。
 
 - **源码**：`.github/workflows/sync-mirrors.yml` 在每次 push `main` / tag 时同步。Gitee 推完整
   历史；CNB 的完整历史含 CI 没有的旧 LFS 对象，所以推当前 tree 的快照（force push）。
@@ -270,6 +272,8 @@ Gitee（`Xynrin/downvid`）与 CNB（`yxxbc/downvid`）都是完整镜像：各�
   `scripts/sync-cnb-release.mjs`，各自 `continue-on-error`。需要 Secrets `GITEE_TOKEN` /
   `CNB_TOKEN`；未配置时跳过并给 warning，不阻塞 GitHub Release。
 - Gitee 清单：`website/updates/manifest.gitee.json`，和官网版本号在同一个提交里推回 main。
+- GitHub 清单：`website/updates/manifest.github.json`，同样随发布提交回 main；客户端从
+  `raw.githubusercontent.com` 读取，不经过 GitHub API。
 - CNB 清单：固定 `update` Release 的 `manifest.cnb.json` 资产。CNB 的 raw API 需要登录，所以
   客户端读公开的 Release 下载 URL。
 - 同步失败时对应镜像会停在上一版，但另外两条源不受影响。
@@ -282,6 +286,12 @@ Gitee（`Xynrin/downvid`）与 CNB（`yxxbc/downvid`）都是完整镜像：各�
 
 ```bash
 set -a; source ~/.claude/skills/reop-all-sync/tokens.env; set +a
+
+# GitHub 清单（哈希由本地产物算，不调 API；提交回 main 后客户端从 raw 读取）
+pnpm gen:update-manifest \
+  --version 1.8.0 --tag v1.8.0 --artifacts artifacts \
+  --notes-file /tmp/release-notes.github.md \
+  --out website/updates/manifest.github.json
 
 pnpm gitee:release \
   --version 1.8.0 --tag v1.8.0 --artifacts artifacts \
