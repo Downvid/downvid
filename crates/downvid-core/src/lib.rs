@@ -1,0 +1,24 @@
+//! DownVid 的核心逻辑，Rust 迁移的第一批模块。
+//!
+//! # 当前状态
+//!
+//! **Go 仍是发布实现**。这里只放已经迁完、并且和 Go 侧行为对齐的纯逻辑：
+//!
+//! | 模块 | 对应 Go / JS |
+//! | --- | --- |
+//! | [`version`] | `app/internal/update/sources.go` 的 `CompareVersions` |
+//! | [`asset`] | `selfupdate.go` 的 `ClassifyAsset` / `PickInstallAsset`、`wml.go` 的 `WMLInstallableKind`、`scripts/lib/update-manifest.mjs` |
+//! | [`manifest`] | `scripts/lib/update-manifest.mjs` 的 `buildManifest` 的校验部分 |
+//!
+//! # 迁移规则
+//!
+//! 1. **行为对齐优先于改进**。两边对同一输入必须给出同一答案，否则「哪边对」
+//!    会成为每次发版都要吵一次的问题。改进留到切换完成之后。
+//! 2. **每个模块都要有能失败的用例**。只测中心点的用例拦不住变异，
+//!    项目约定见 `AGENTS.md`。
+//! 3. 迁完一个模块之前不要动调用方。Go 侧删代码是最后一步，删早了就没有
+//!    可以对照的实现。
+
+pub mod asset;
+pub mod manifest;
+pub mod version;

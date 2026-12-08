@@ -1,0 +1,64 @@
+name: Rust
+
+# Rust 迁移期间的守卫：新写的 crate 必须 fmt / clippy / test 全绿。
+#
+# 不设 matrix：目前在迁的都是纯逻辑，三个平台行为一致；等出现平台相关代码
+# （安装、进程树、路径）再加 macOS / Windows。
+#
+# 与 Go 的 CI 并行，互不阻塞 —— 迁移完成前 Go 仍是发布实现，不能让它变红。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/rust.yml'
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # 缓存 ~/.cargo 与 target：纯逻辑 crate 首次编译约 10 秒，
+      # 但依赖一多就会变成每次几十秒。
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 格式
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: 测试
+        run: cargo test --all
+
+      # 迁移的对等性检查：Rust 与 Go 对同一份产物名 / 版本号必须给出同一答案。
+      # 这条不是「再跑一遍测试」，而是两边实现的对拍，见 docs/dev/rust-migration.md。
+      - name: 与 Go 实现对拍
+        run: node scripts/crosscheck-update-rules.mjs

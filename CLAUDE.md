@@ -83,6 +83,7 @@ needs an input that can fail.
 | `shared/` | Contracts shared by the frontend and the scripts |
 | `website/` | Product landing page |
 | `scripts/` | Validation / generation / release scripts |
+| `crates/` | Rust core logic under migration (**not shipped yet**), see [`docs/dev/rust-migration.md`](docs/dev/rust-migration.md) |
 
 `app/internal/*` packages must not import each other (`pnpm lint:boundaries` checks it).
 That is the property worth protecting: every package tests and replaces on its own.

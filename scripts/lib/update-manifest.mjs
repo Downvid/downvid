@@ -32,6 +32,9 @@ const SHA256_RE = /^[0-9a-f]{64}$/i
 export function classifyAsset(name) {
   const m = ASSET_RE.exec(name)
   if (!m) return null
+  // 版本段必须以数字开头：`DownVid-mac-universal-x.zip` 这种名字进了清单，
+  // 客户端会把它当成一个真实版本去比较，而它永远排不出先后。
+  if (!/^[0-9]/.test(m[3])) return null
 
   const platform = m[1].toLowerCase()
   const os = platform === 'mac' ? 'darwin' : platform

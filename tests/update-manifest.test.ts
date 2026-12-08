@@ -52,6 +52,12 @@ describe('classifyAsset', () => {
     expect(classifyAsset('DownVid-linux-arm64-2.0.0.tar.gz')).toMatchObject({ arch: 'arm64' })
   })
 
+  it('拒绝版本段不是数字开头的名字', () => {
+    // 这类名字进了清单，客户端会拿它跟真实版本比大小，结果不可预测
+    expect(classifyAsset('DownVid-mac-universal-x.zip')).toBeNull()
+    expect(classifyAsset('DownVid-mac-universal--1.0.0.zip')).toBeNull()
+  })
+
   it('忽略 Electron 产物与校验文件', () => {
     expect(classifyAsset('DownVid-Setup-1.7.3.exe')).toBeNull()
     expect(classifyAsset('DownVid-Portable-1.7.3.exe')).toBeNull()

@@ -87,3 +87,6 @@ docker/node_modules/
 
 # wails dev 生成的临时 plist（Info.plist 才需要提交）
 app/build/darwin/Info.dev.plist
+
+# Rust（crates/ 迁移中）
+/target/

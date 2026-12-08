@@ -1,0 +1,19 @@
+# Rust 重写的起点。Go 仍是当前的发布实现，这里只放已经迁完、测试对等的模块。
+#
+# 为什么先建 workspace 而不是直接换壳：更新清单、版本比较、产物选择这些纯逻辑
+# 是后续所有模块的前提，先在新语言里把它们的测试跑通，迁移才有可比对的地基。
+[workspace]
+resolver = "3"
+members = ["crates/downvid-core"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/Downvid/downvid"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
