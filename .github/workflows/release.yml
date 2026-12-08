@@ -468,7 +468,13 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      # 用 PAT 时 checkout 会把它存进 git 凭据，下面「提交回 main」的 push 才不会被拒。
+      # 组织把「Workflow permissions」锁成只读时，GITHUB_TOKEN 既不能建 Release
+      # 也不能推提交 —— 那种情况下必须配 RELEASE_TOKEN（fine-grained PAT，
+      # 权限 Contents: Read and write）。
       - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
 
       - name: Download all artifacts
         uses: actions/download-artifact@v8
@@ -538,6 +544,9 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
+          # 组织默认权限是只读时，GITHUB_TOKEN 建 Release 会 403
+          # 「Resource not accessible by integration」；配了 PAT 就用 PAT。
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
           # 手动发布时 tag 尚不存在，由 action 在当前提交上创建
           tag_name: v${{ env.VERSION }}
           name: v${{ env.VERSION }}

@@ -33,6 +33,10 @@
   <a href="https://t.me/downvidchat">Telegram group</a>
 </p>
 
+<p>
+  <a href="https://trendshift.io/repositories/180707?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-180707" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/180707/monthly?language=Go" alt="Downvid/downvid | Trendshift" width="250" height="55" /></a>
+</p>
+
 <table>
 <tr>
 <td width="50%" valign="top">
