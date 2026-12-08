@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   buildManifest,
   classifyAsset,
+  autoInstallable,
   legacyAutoInstallable,
   manualOnlyViolations,
   normalizeVersion,
@@ -159,12 +160,24 @@ describe('兼容迁移：仅手动下载', () => {
   })
 
   it('manualOnly 清单里混进可自动安装的产物就报错', () => {
+    // 从 1.15.0 起客户端同时认两套名字，所以新名的 zip 也算违规：
+    // 那时候的用户会静默跨架构自动升级，而这条安装路径没人验证过。
     const assets = [
       legacy('DownVid-mac-universal-2.0.0.zip'),
       legacy('DownVid-Wails-mac-universal-2.0.0.zip'),
+      legacy('DownVid-mac-universal-2.0.0.dmg'),
     ]
-    expect(manualOnlyViolations(assets)).toEqual(['DownVid-Wails-mac-universal-2.0.0.zip'])
+    expect(manualOnlyViolations(assets)).toEqual([
+      'DownVid-mac-universal-2.0.0.zip',
+      'DownVid-Wails-mac-universal-2.0.0.zip',
+    ])
     expect(() => buildManifest({ ...manifestBase, assets, manualOnly: true })).toThrow(/仅手动下载/)
+  })
+
+  it('autoInstallable 与名字无关，legacyAutoInstallable 只认旧名', () => {
+    const name = 'DownVid-windows-x64-2.0.0-installer.exe'
+    expect(legacyAutoInstallable(name)).toBe(false)
+    expect(autoInstallable(name)).toBe(true)
   })
 
   it('全部是 discovery-only 时正常生成', () => {

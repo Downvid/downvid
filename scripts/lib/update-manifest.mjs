@@ -77,17 +77,37 @@ export function legacyAutoInstallable(name) {
 }
 
 /**
+ * 任意一套命名下，这个产物会不会被**某个已发布客户端**自动安装。
+ *
+ * 与 `legacyAutoInstallable` 的差别是名字无关：从 1.15.0 起，客户端同时认得
+ * 新名与旧名，所以「手动下载」的那一版连新名的 mac `.zip` / windows
+ * `-installer.exe` / linux `.AppImage` 也不能发 —— 否则 1.15.0 的用户会静默
+ * 跨架构自动升级，而那条安装路径没有人在真机上验证过。
+ */
+export function autoInstallable(name) {
+  const m = ASSET_RE.exec(name)
+  if (!m) return false
+  const os = m[1].toLowerCase() === 'mac' ? 'darwin' : m[1].toLowerCase()
+  const ext = m[5].toLowerCase()
+  if (os === 'darwin') return ext === 'zip'
+  if (os === 'windows') return Boolean(m[4]) && ext === 'exe'
+  if (os === 'linux') return ext === 'appimage'
+  return false
+}
+
+/**
  * 兼容迁移的硬阀：只允许「手动下载」的清单。
  *
- * 返回违规产物名；空数组表示这一版不会让存量用户静默换掉自己的安装。
+ * 返回违规产物名；空数组表示这一版不会让任何已发布客户端静默换掉自己的安装。
  */
 export function manualOnlyViolations(assets) {
   return (assets ?? [])
     .map((asset) => asset?.name)
-    .filter((name) => typeof name === 'string' && legacyAutoInstallable(name))
+    .filter((name) => typeof name === 'string' && autoInstallable(name))
 }
 
-/** 去掉版本号前的 v；只接受数字点分版本，避免拼出 `v1.7.3` 这种非 SemVer。 */export function normalizeVersion(version) {
+/** 去掉版本号前的 v；只接受数字点分版本，避免拼出 `v1.7.3` 这种非 SemVer。 */
+export function normalizeVersion(version) {
   const out = String(version ?? '').trim().replace(/^v/i, '')
   if (!/^[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?$/.test(out)) {
     throw new Error(`版本号不是合法的 SemVer：${JSON.stringify(version)}`)
@@ -114,8 +134,8 @@ export function buildManifest({
     const bad = manualOnlyViolations(assets)
     if (bad.length > 0) {
       throw new Error(
-        `这一版声明为「仅手动下载」，但这些产物会被 v1 客户端自动安装：${bad.join('、')}\n` +
-          'macOS 不要发 DownVid-Wails-*.zip，Windows 不要发 -installer.exe，Linux 不要发 .AppImage。',
+        `这一版声明为「仅手动下载」，但这些产物会被已发布客户端自动安装：${bad.join('、')}\n` +
+          'macOS 只发 .dmg，Windows 只发 .zip，Linux 只发 .tar.gz / .deb（新旧两套命名都一样）。',
       )
     }
   }

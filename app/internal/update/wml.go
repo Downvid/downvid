@@ -50,10 +50,20 @@ const (
 // 三者都是普通 HTTPS 直链，客户端不需要任何 token，也不经过任何 API。
 // CNB 的 raw API 需要登录，所以清单放在 Release 资产里。
 const (
-	wmlGitHubManifestURL = "https://downvid.yxxbc.bid/updates/manifest.github.json"
-	wmlGiteeManifestURL  = "https://gitee.com/Xynrin/downvid/raw/main/website/updates/manifest.gitee.json"
-	wmlCNBManifestURL    = "https://cnb.cool/yxxbc/downvid/-/releases/download/update/manifest.cnb.json"
+	wmlGiteeManifestURL = "https://gitee.com/Xynrin/downvid/raw/main/website/updates/manifest.gitee.json"
+	wmlCNBManifestURL   = "https://cnb.cool/yxxbc/downvid/-/releases/download/update/manifest.cnb.json"
 )
+
+// wmlGitHubManifestURLs 是 GitHub 清单的两条地址，按顺序尝试。
+//
+// 第一条是自有域名（Cloudflare Pages，国内外都能直读）；第二条是仓库 raw，
+// 作为兜底。两条都指向同一份文件——自有域名还没解析、或 Pages 部署失败的
+// 窗口里，客户端仍然能检查更新。只留一条的话，那个窗口就是全量用户
+// 「无法确认」。
+var wmlGitHubManifestURLs = []string{
+	"https://downvid.yxxbc.bid/updates/manifest.github.json",
+	"https://raw.githubusercontent.com/Downvid/downvid/main/website/updates/manifest.github.json",
+}
 
 // WMLProgress 是一次下载进度。
 type WMLProgress struct {
@@ -125,38 +135,40 @@ func WMLConfig(opts WMLOptions) *wmlupdate.Config {
 // `auto` 比较三个源的有效版本，不以首个成功响应为准。三条都是完整镜像，
 // 清单里的资产 URL 指向各自的 Release，所以任何一条都能独立完成检查 + 下载。
 func wmlSource(source string, manifestURLs []string) wmlupdate.SourceConfig {
-	githubURL := wmlGitHubManifestURL
+	githubURLs := wmlGitHubManifestURLs
 	giteeURL := wmlGiteeManifestURL
 	cnbURL := wmlCNBManifestURL
 	if len(manifestURLs) > 0 {
 		// 测试里只给一两份 httptest 清单：三源都指向它，覆盖 auto 的比较逻辑。
-		githubURL = manifestURLs[0]
+		githubURLs = manifestURLs[:1]
 		giteeURL = manifestURLs[0]
 		cnbURL = manifestURLs[len(manifestURLs)-1]
 	}
 	switch NormalizeSource(source) {
 	case SourceGitHub:
-		return wmlStaticSource(githubURL)
+		return wmlStaticSource(githubURLs)
 	case SourceGitee:
-		return wmlStaticSource(giteeURL)
+		return wmlStaticSource([]string{giteeURL})
 	case SourceCNB:
-		return wmlStaticSource(cnbURL)
+		return wmlStaticSource([]string{cnbURL})
 	default:
 		return wmlupdate.SourceConfig{
 			Type: wmlupdate.SourceNewest,
 			Sources: []wmlupdate.SourceConfig{
-				wmlStaticSource(githubURL),
-				wmlStaticSource(giteeURL),
-				wmlStaticSource(cnbURL),
+				wmlStaticSource(githubURLs),
+				wmlStaticSource([]string{giteeURL}),
+				wmlStaticSource([]string{cnbURL}),
 			},
 		}
 	}
 }
 
-func wmlStaticSource(url string) wmlupdate.SourceConfig {
+// wmlStaticSource 用同一份清单的若干地址构造 static 源。
+// 多个地址是**顺序回退**：前一个失败（含 404 / 超时）才试下一个。
+func wmlStaticSource(urls []string) wmlupdate.SourceConfig {
 	return wmlupdate.SourceConfig{
 		Type:         wmlupdate.SourceStatic,
-		ManifestURLs: []string{url},
+		ManifestURLs: urls,
 	}
 }
 

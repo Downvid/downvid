@@ -718,8 +718,11 @@ jobs:
       # 为它新建 Actions run（防递归），所以 deploy-website 工作流不会被触发。
       # 不在这里显式部署，Release 发出去而官网停在上一版，且没有任何信号。
       #
-      # 没配 CLOUDFLARE_API_TOKEN 时只警告：主分支不该因为少一个 secret 变红，
-      # 但那条 warning 不代表官网已经更新。
+      # **必须成功**，不能像以前那样「没配就只警告」：从 1.15.0 起客户端优先读
+      # downvid.yxxbc.bid 上的清单，而清单就托管在这个 Pages 项目里。部署跳过
+      # 意味着域名上一直是最旧的一份清单 —— 客户端会认真地说「已是最新版本」，
+      # 而且不会回退到 raw（URL 是可访问的，只是内容过期）。
+      # 发不出去比发出一个「永远不会更新」的版本好。
       - name: 部署官网
         if: needs.version.outputs.prerelease != 'true'
         env:
@@ -727,8 +730,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::warning::未配置 CLOUDFLARE_API_TOKEN，跳过官网部署"
-            exit 0
+            echo "::error::未配置 CLOUDFLARE_API_TOKEN：官网与更新清单无法发布。客户端优先读 downvid.yxxbc.bid，跳过的后果是所有人永远收不到这个版本。"
+            exit 1
           fi
 
           # 站点域名只在 shared/app.ts 里维护，这里不要另写一份

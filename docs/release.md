@@ -139,14 +139,18 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 然后轮询 `https://downvid.yxxbc.bid`（域名取自 `shared/app.ts` 的 `WEBSITE_URL`，不另写一份），
 直到页面的 `data-version` 变成 `v<本次版本>`；5 分钟仍未变就判这次发布失败。
 
-**只需要配一次**：Cloudflare 账户里创建 API Token（权限 `Cloudflare Pages:Edit`），
+**必须先配好**：Cloudflare 账户里创建 API Token（权限 `Cloudflare Pages:Edit`），
 连同 Account ID 一起存成仓库 secret `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`。
-没配时这一步只发一条 warning 并跳过——主分支不该因为少一个 secret 变红；但那条 warning
-**不代表**官网已经更新。
+没配时发布**直接失败**，不是警告——从 1.15.0 起客户端优先读 `downvid.yxxbc.bid` 上的清单，
+部署被跳过等于域名上永远是最旧的一份清单，客户端会认真地说「已是最新版本」。
 
 > 同一个域名也托管更新清单（`/updates/manifest.github.json`）。为什么不再用
 > `raw.githubusercontent.com`：那个域名在国内多数网络不可达，而 GitHub 源是 `auto`
 > 三条里的第一条；换成自有域名后国内外都能直接读到同一份文件，Gitee / CNB 继续做镜像。
+>
+> `wmlGitHubManifestURLs` 里保留 raw 作为**第二条**：域名未解析或 Pages 不可达时
+> 客户端会顺序回退。注意回退只处理「取不到」，不处理「取到了旧内容」——所以部署
+> 必须成功，不能像普通站点那样「失败就跳过」。
 
 ## 产物命名契约
 
@@ -272,17 +276,18 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 
 1. **产物名换成不带框架名的一套**：`DownVid-<platform>-<arch>-<version>.<ext>`
    （原来写死的 `DownVid-Wails-*` 只作为过渡期的兼容名）。
-2. **同一份发布里再附旧名的 discovery-only 产物**，让存量客户端能报出「有新版本」：
+2. **这一版只出「不能自动安装」的形态**，让存量客户端能报出「有新版本」但装不了：
 
-   | 平台 | 兼容产物（旧名） | 会不会被自动安装 |
+   | 平台 | 允许的形态 | 禁止的形态（会被静默安装） |
    | --- | --- | --- |
-   | macOS | `DownVid-Wails-mac-universal-<v>.dmg` | 否（`.zip` 才会） |
-   | Windows | `DownVid-Wails-windows-x64-<v>.zip` | 否（`-installer.exe` 才会） |
-   | Linux | `DownVid-Wails-linux-x64-<v>.deb` | 否（`.AppImage` 才会） |
+   | macOS | `.dmg` | `.zip` |
+   | Windows | `.zip` | `-installer.exe` |
+   | Linux | `.tar.gz` / `.deb` | `.AppImage` |
 
-3. **生成清单时加 `--manual-only`**：一旦混进会被自动安装的旧名产物，脚本直接失败。
-   检测逻辑在 `scripts/lib/update-manifest.mjs` 的 `legacyAutoInstallable()`，与
-   v1 客户端的 `wmlAssetRules` 一一对应。
+   新旧两套命名都不例外：从 1.15.0 起客户端同时认得两套名字，只拦旧名等于没拦。
+
+3. **生成清单时加 `--manual-only`**：一旦混进上表右列的形态，脚本直接失败。
+   检测逻辑在 `scripts/lib/update-manifest.mjs` 的 `autoInstallable()`。
 
 用户这一版看到的是「有新版本 → 打开下载页面」，自己下载安装。新客户端自带新名的
 规则，之后的版本又能正常自动更新。

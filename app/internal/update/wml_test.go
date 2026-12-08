@@ -26,6 +26,12 @@ func TestWMLSourceMapping(t *testing.T) {
 			!strings.Contains(sc.Sources[0].ManifestURLs[0], "downvid.yxxbc.bid") {
 			t.Fatalf("source[0] = %+v, want github static", sc.Sources[0])
 		}
+		// 自有域名之外必须留 raw 兜底：域名没解析或 Pages 部署失败时，
+		// 只留一条地址就是全量用户「无法确认」。
+		if len(sc.Sources[0].ManifestURLs) < 2 ||
+			!strings.Contains(sc.Sources[0].ManifestURLs[1], "raw.githubusercontent.com") {
+			t.Fatalf("github 清单缺少 raw 兜底：%v", sc.Sources[0].ManifestURLs)
+		}
 		if sc.Sources[1].Type != wmlupdate.SourceStatic ||
 			!strings.Contains(sc.Sources[1].ManifestURLs[0], "/Xynrin/downvid/") {
 			t.Fatalf("source[1] = %+v, want gitee static", sc.Sources[1])
@@ -53,7 +59,7 @@ func TestWMLSourceMapping(t *testing.T) {
 					t.Fatalf("type = %q, want %q", sc.Type, tc.typ)
 				}
 				if tc.host != "" {
-					if len(sc.ManifestURLs) != 1 || !strings.Contains(sc.ManifestURLs[0], tc.host) {
+					if len(sc.ManifestURLs) == 0 || !strings.Contains(sc.ManifestURLs[0], tc.host) {
 						t.Fatalf("manifest urls = %v, want host %s", sc.ManifestURLs, tc.host)
 					}
 				}
@@ -81,9 +87,15 @@ func TestWMLSourceMapping(t *testing.T) {
 
 // TestWMLManifestOrder 钉住三个完整镜像的清单地址。
 func TestWMLManifestOrder(t *testing.T) {
-	if !strings.Contains(wmlGitHubManifestURL, "downvid.yxxbc.bid/updates/") ||
-		!strings.Contains(wmlGitHubManifestURL, "manifest.github.json") {
-		t.Errorf("github manifest = %q", wmlGitHubManifestURL)
+	if len(wmlGitHubManifestURLs) < 2 {
+		t.Fatalf("GitHub 清单应同时有自有域名与 raw 两条地址，got %v", wmlGitHubManifestURLs)
+	}
+	if !strings.Contains(wmlGitHubManifestURLs[0], "downvid.yxxbc.bid/updates/") ||
+		!strings.Contains(wmlGitHubManifestURLs[0], "manifest.github.json") {
+		t.Errorf("github manifest[0] = %q", wmlGitHubManifestURLs[0])
+	}
+	if !strings.Contains(wmlGitHubManifestURLs[1], "raw.githubusercontent.com/Downvid/downvid/") {
+		t.Errorf("github manifest[1] = %q", wmlGitHubManifestURLs[1])
 	}
 	if !strings.Contains(wmlGiteeManifestURL, "/Xynrin/downvid/") ||
 		!strings.Contains(wmlGiteeManifestURL, "manifest.gitee.json") {
