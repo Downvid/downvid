@@ -8,7 +8,7 @@ import path from 'node:path'
  * 发布完整性校验的 `--allow-missing` 语义。
  *
  * 这条链路上最容易写错的是：Release 已经创建、只是某个平台 runner 挂了，
- * 校验却判红 → 后面的 Gitee / CNB 同步步骤全部被跳过，镜像永远停在上一版。
+ * 校验却判红 → 后面的 CNB 同步步骤被跳过，镜像永远停在上一版。
  * v1.11.0 就是这样：macOS runner 失败，release job 在 verify 处退出 1，
  * 两个同步步骤全是 skipped。
  */

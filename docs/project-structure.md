@@ -64,8 +64,7 @@ downvid/
 |------|------|----------|
 | `gen-deps-manifest.mjs` | 抓取上游 tag 与 SHA-256 生成 `assets.gen.go` | `pnpm deps:manifest` / `deps:manifest:check` |
 | `gen-release-notes.mjs` | 生成 Release 正文（镜像 / 平台下载徽章） | 发布流程内自动 |
-| `gen-update-manifest.mjs` | 生成 wmlUpdate 的 static manifest（Gitee / CNB 各自的清单） | 发布流程内自动 |
-| `sync-gitee-release.mjs` | 上传 Release 资产到 Gitee 并生成 `manifest.gitee.json` | 发布流程内自动（需 `GITEE_TOKEN`） |
+| `gen-update-manifest.mjs` | 生成 wmlUpdate 的 static manifest（GitHub / CNB 各自的清单） | 发布流程内自动 |
 | `sync-cnb-release.mjs` | 上传 Release 资产到 CNB，并维护固定 `update` Release 的清单 | 发布流程内自动（需 `CNB_TOKEN`） |
 | `gen-contributors.mjs` | 从 git 历史核对关于页贡献者名单 | `pnpm gen:contributors` |
 | `gen-icon-names.mjs` | 生成图标名清单供 `lint-icons.mjs` 比对 | `pnpm icons:update` |

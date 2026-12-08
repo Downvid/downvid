@@ -65,7 +65,7 @@ describe('已移除的 QQ 交流群入口', () => {
   it.each([
     'README.md', 'README.en.md', 'README.tr.md', 'shared/app.ts', 'CHANGELOG.md',
     'app/internal/changelog/CHANGELOG.md', 'app/frontend/src/components/AboutView.svelte',
-    'app/frontend/src/lib/i18n.svelte.ts', 'website/updates/manifest.gitee.json',
+    'app/frontend/src/lib/i18n.svelte.ts', 'website/updates/manifest.github.json',
   ])('%s 不再提供入口', (file) => {
     expect(read(file)).not.toMatch(/(?:qm|qun)\.qq\.com|QQ_GROUP_URL|about\.qqGroup|logo=qq/i)
   })

@@ -8,15 +8,13 @@ use downvid_core::asset::{InstallKind, Platform, installable_kind, select_instal
 use downvid_core::manifest::Manifest;
 
 const GITHUB_MANIFEST: &str = include_str!("../../../website/updates/manifest.github.json");
-const GITEE_MANIFEST: &str = include_str!("../../../website/updates/manifest.gitee.json");
 
 #[test]
 fn parses_the_manifests_we_actually_publish() {
     let github = Manifest::parse(GITHUB_MANIFEST).expect("GitHub 清单必须能被解析");
-    let gitee = Manifest::parse(GITEE_MANIFEST).expect("Gitee 清单必须能被解析");
 
-    // 三份清单覆盖同一批产物形态，名称必须是 DownVid 的两套命名之一
-    for asset in github.assets.iter().chain(gitee.assets.iter()) {
+    // 清单里的每个名字都必须是 DownVid 的两套命名之一
+    for asset in github.assets.iter() {
         let info = downvid_core::asset::classify(&asset.name)
             .unwrap_or_else(|| panic!("产物名认不出来：{}", asset.name));
         assert_eq!(

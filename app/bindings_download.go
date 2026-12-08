@@ -1503,7 +1503,7 @@ func (a *App) PickFile(title string, extensions []string) string {
 //
 // 分了两个用途：
 //   - 「关于」页展示历史版本
-//   - 更新弹窗里，若 Release 没带 body（Gitee / 部分镜像不给），退回本地记录
+//   - 更新弹窗里，若 Release 没带 body（部分镜像不给），退回本地记录
 //
 // **出错时返回空切片而不是 nil**：Go 的 nil 切片会被 JSON 序列化成 `null`，
 // 而前端的 `.map()` / `.length` 对 null 会直接抛 TypeError，整个「关于」页白屏。

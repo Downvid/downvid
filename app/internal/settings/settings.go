@@ -193,7 +193,7 @@ func normalizeAcceleration(raw Acceleration) Acceleration {
 // `cnb`：用户在设置里选 CNB，Save 时的 Normalize 会把它判成非法值静默改回
 // auto——界面显示 CNB，实际走的是自动链路。tests/settings-sources.test.ts 钉住这份集合。
 var updateSources = map[string]bool{
-	"auto": true, "github": true, "gitee": true, "cnb": true,
+	"auto": true, "github": true, "cnb": true,
 }
 
 func knownUpdateSource(v string) bool { return updateSources[v] }

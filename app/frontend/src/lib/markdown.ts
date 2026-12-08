@@ -180,7 +180,7 @@ export function splitSummary(item: string): { summary: string; detail: string } 
 }
 
 /**
- * 从 GitHub / Gitee 的 Release Notes（由 scripts/gen-release-notes.mjs 生成）
+ * 从 GitHub 的 Release Notes（由 scripts/gen-release-notes.mjs 生成）
  * 中截取真正的「更新内容」条目列表，剔除徽章、表格、HTML、Docker 命令及脚本文本。
  */
 export function extractChangelogFromReleaseNotes(text: string): string[] {

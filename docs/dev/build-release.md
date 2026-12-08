@@ -16,7 +16,7 @@ bash app/scripts/build.sh -platform darwin/universal  # 边车会为 arm64 + amd
    macos-latest / windows-latest / ubuntu-22.04 三个矩阵构建产物，最后创建 Release、
    自检产物完整性、刷新官网版本号并显式部署到 Cloudflare Pages。
 3. Release 正文由 `scripts/gen-release-notes.mjs` 生成：按系统、架构、格式列出实际产物。
-   GitHub 先给自己的直链，Gitee / CNB 同步成功后再补上备用直链。
+   GitHub 先给自己的直链，CNB 同步成功后再补上备用直链。
 
 ## 未发布的改动记在 `[Unreleased]`
 

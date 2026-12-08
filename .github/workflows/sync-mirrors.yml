@@ -1,13 +1,12 @@
 name: Sync mirrors
 
-# 每次 push main / 推 tag 时，把源码同步到 Gitee 与 CNB。
+# 每次 push main 时，把源码同步到 CNB。
 #
-# - Gitee：完整历史镜像（正常 fast-forward push）。
-# - CNB：仓库里有 Git LFS 历史（旧 Electron 产物），本地/CI 没有全部 LFS 对象，
-#   所以用当前 tree 的**快照提交** force push；清单与 Release 资产由 release.yml
-#   单独维护，不受这里影响。
+# 仓库里有 Git LFS 历史（旧 Electron 产物），本地/CI 没有全部 LFS 对象，
+# 所以用当前 tree 的**快照提交** force push；清单与 Release 资产由 release.yml
+# 单独维护，不受这里影响。
 #
-# Release 资产/清单的同步在 release.yml 里（Gitee + CNB 两个 step）。
+# Gitee 已移除（附件配额 1GB 被旧 Release 占满，资产传不上去）。
 
 on:
   push:
@@ -22,28 +21,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  gitee:
-    if: github.repository == 'Downvid/downvid'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Push to Gitee
-        env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${GITEE_TOKEN:-}" ]; then
-            echo "::warning::未配置 GITEE_TOKEN，跳过 Gitee 源码镜像"
-            exit 0
-          fi
-          auth="$(printf 'Xynrin:%s' "$GITEE_TOKEN" | base64 -w0)"
-          git -c "http.extraHeader=Authorization: Basic $auth" push \
-            "https://gitee.com/Xynrin/downvid.git" \
-            "HEAD:refs/heads/main"
-
   cnb:
     if: github.repository == 'Downvid/downvid'
     runs-on: ubuntu-latest

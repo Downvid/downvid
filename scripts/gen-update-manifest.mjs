@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 生成 wmlUpdate 的 static manifest（默认 website/updates/manifest.gitee.json）。
+ * 生成 wmlUpdate 的 static manifest（默认 website/updates/manifest.github.json）。
  *
- * GitHub / Gitee 的清单提交到仓库；CNB 的清单作为固定 update Release 的资产上传。
- * 三边的资产 URL 都指向各自的 Release（用 --release-base 指定）。
+ * GitHub 的清单提交到仓库；CNB 的清单作为固定 update Release 的资产上传。
+ * 两边的资产 URL 都指向各自的 Release（用 --release-base 指定）。
  *
  * 发布流程调用它，提交回 main；客户端只读普通 HTTPS 直链，不经过任何 API。
  *
@@ -26,10 +26,10 @@
  * 会被 v1 客户端自动安装的旧名产物（mac .zip / windows -installer.exe /
  * linux .AppImage）会直接失败。详见 docs/release.md「换框架（兼容迁移）」。
  *
- * 生成国内镜像清单时用 --release-base 指向该镜像自己的产物地址，例如：
+ * 生成 CNB 清单时用 --release-base 指向该镜像自己的产物地址，例如：
  *   node scripts/gen-update-manifest.mjs --version 1.8.0 --tag v1.8.0 \
- *     --artifacts /tmp/assets --out website/updates/manifest.gitee.json \
- *     --release-base "https://gitee.com/Xynrin/downvid/releases/download/v1.8.0"
+ *     --artifacts /tmp/assets --out /tmp/manifest.cnb.json \
+ *     --release-base "https://cnb.cool/yxxbc/downvid/-/releases/download/v1.8.0"
  */
 
 import crypto from 'node:crypto'
@@ -41,7 +41,7 @@ import { buildManifest, classifyAsset, normalizeVersion } from './lib/update-man
 const ROOT = path.resolve(import.meta.dirname, '..')
 const APP_ID = 'com.downvid.downvid'
 const DEFAULT_REPO = 'Downvid/downvid'
-const DEFAULT_OUT = path.join(ROOT, 'website', 'updates', 'manifest.gitee.json')
+const DEFAULT_OUT = path.join(ROOT, 'website', 'updates', 'manifest.github.json')
 
 function arg(name, fallback = '') {
   const i = process.argv.indexOf(`--${name}`)

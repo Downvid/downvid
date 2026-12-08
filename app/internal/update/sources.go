@@ -16,21 +16,24 @@ type SourceID string
 const (
 	SourceAuto   SourceID = "auto"
 	SourceGitHub SourceID = "github"
-	SourceGitee  SourceID = "gitee"
 	SourceCNB    SourceID = "cnb"
 )
 
 // SourceIDs 是用户可选的源（`auto` 排第一，是默认值）。
 var SourceIDs = []SourceID{
-	SourceAuto, SourceGitHub, SourceGitee, SourceCNB,
+	SourceAuto, SourceGitHub, SourceCNB,
 }
 
-// AutoChain 是 `auto` 覆盖的三条源：GitHub → Gitee → CNB。
+// AutoChain 是 `auto` 覆盖的两条源：GitHub → CNB。
 //
-// 实际检查是**并行比较**有效版本，不是按顺序降级；这三条都是完整镜像
+// 实际检查是**并行比较**有效版本，不是按顺序降级；两条都是完整镜像
 // （static 清单 + 资产），所以任一条都能独立完成检查与下载。
+//
+// Gitee 已于 1.15.1 移除：仓库附件配额 1GB 被旧 Release 占满，资产传不上去，
+// 清单就此停在 1.12.0。留着它只会让每次检测多一次必然失败的请求。
+// 旧设置里存着 `gitee` 的会被 NormalizeSource 回退到 `auto`。
 var AutoChain = []SourceID{
-	SourceGitHub, SourceGitee, SourceCNB,
+	SourceGitHub, SourceCNB,
 }
 
 // NormalizeSource 校验设置里的源 id。

@@ -449,7 +449,7 @@ jobs:
   release:
     needs: [version, build-wails]
     runs-on: ubuntu-latest
-    # Gitee 上传大包可能比 GitHub/CNB 慢几个数量级；30 分钟会让整个 release job
+    # CNB 上传大包可能比 GitHub 慢几个数量级；30 分钟会让整个 release job
     # 在同步中途被 kill，连 CNB 与官网步骤都跑不到。留出重试空间。
     timeout-minutes: 45
     # **不要因为单个平台失败就不发版**。
@@ -527,7 +527,7 @@ jobs:
               echo ""
             } > /tmp/missing-notice.md
           fi
-          for source in github gitee cnb; do
+          for source in github cnb; do
             sources="$source"
             if [ "$source" != github ]; then sources="$sources,github"; fi
             {
@@ -592,7 +592,7 @@ jobs:
 
       # ===== GitHub 更新清单：客户端不再调 api.github.com =====
       #
-      # 与 Gitee / CNB 同一套 static manifest：检查更新只是一次普通的 HTTPS
+      # 与 CNB 同一套 static manifest：检查更新只是一次普通的 HTTPS
       # GET（仓库 raw），不消耗未认证 API 的 60 次/小时配额，也不会因为 403
       # 把「有新版本」退化成「无法确认」。SHA-256 由本地产物算，不依赖 API。
       #
@@ -610,31 +610,6 @@ jobs:
             --notes-file /tmp/release-notes.github.md \
             --release-base "https://github.com/Downvid/downvid/releases/download/v$VERSION" \
             --out /tmp/manifest.github.json
-
-      # ===== Gitee 完整镜像：Release 资产 + 自己的清单 =====
-      #
-      # 失败不阻塞发布：Gitee 是镜像，GitHub Release 才是主通道。脚本**全部上传
-      # 成功后才写** /tmp/manifest.gitee.json；后面的提交步骤以该文件是否存在判断
-      # 是否把新清单推上去，避免把指向缺失资产的清单提交到 main。
-      - name: 同步到 Gitee
-        id: gitee
-        if: needs.version.outputs.prerelease != 'true'
-        continue-on-error: true
-        env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-        run: |
-          if [ -z "${GITEE_TOKEN:-}" ]; then
-            echo "::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像"
-            exit 0
-          fi
-          node scripts/sync-gitee-release.mjs \
-            --version "$VERSION" \
-            --tag "v$VERSION" \
-            --artifacts artifacts \
-            --notes-file /tmp/release-notes.github.md \
-            --ready-notes-file /tmp/release-notes.gitee.md \
-            --out /tmp/manifest.gitee.json
-          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       # ===== CNB 完整镜像：Release 资产 + 固定的 update 清单 =====
       #
@@ -676,8 +651,6 @@ jobs:
 
       - name: 提交回 main
         if: needs.version.outputs.prerelease != 'true'
-        env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -693,12 +666,6 @@ jobs:
           # 重新写一次：origin/main 上的 index.html 可能是旧版本
           node scripts/sync-website-version.mjs "$VERSION"
           git add website/index.html
-          # Gitee 清单由同步步骤生成；只有全部资产上传成功才会写
-          # /tmp/manifest.gitee.json，失败时保留旧清单不提交。
-          if [ -f /tmp/manifest.gitee.json ]; then
-            cp /tmp/manifest.gitee.json website/updates/manifest.gitee.json
-            git add website/updates/manifest.gitee.json
-          fi
           # GitHub 清单在发布 job 里由本地产物生成（不经过 API），
           # 客户端从仓库 raw 读取。
           if [ -f /tmp/manifest.github.json ]; then
@@ -711,15 +678,6 @@ jobs:
           fi
           git commit -m "chore(website): 发布后同步官网版本号与更新清单至 v$VERSION" -m "由 release.yml 在 Release 创建成功后自动写入。"
           git push origin main
-          # 把同一个提交推到 Gitee（源码镜像）。Release 资产已在上一步上传；
-          # 推送失败会让 job 变红，但 GitHub Release 与官网已经完成。
-          if [ -n "${GITEE_TOKEN:-}" ]; then
-            auth="$(printf 'Xynrin:%s' "$GITEE_TOKEN" | base64 -w0)"
-            git -c "http.extraHeader=Authorization: Basic $auth" push \
-              "https://gitee.com/Xynrin/downvid.git" main:main
-          else
-            echo "::warning::未配置 GITEE_TOKEN，Gitee 镜像未推送"
-          fi
 
       # ===== 部署官网（Cloudflare Pages）=====
       #

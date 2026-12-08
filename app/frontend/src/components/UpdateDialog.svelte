@@ -72,7 +72,7 @@
         <!--
           更新内容来自后端：
             - 有 Release notes（GitHub 给的）就用它——那是**新版本**的内容
-            - 没有（Gitee / 部分镜像不给 body）就退回本地 CHANGELOG 里
+            - 没有（部分镜像不给 body）就退回本地 CHANGELOG 里
               该版本的记录
           早先这里固定渲染 `t('update.note1')` 三句占位话，
           用户点开更新只看到三句与真实发布无关的文案。

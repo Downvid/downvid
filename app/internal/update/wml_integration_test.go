@@ -74,7 +74,7 @@ func TestCheckAndDownloadAgainstStaticManifest(t *testing.T) {
 	baseURL = srv.URL
 
 	opts := WMLOptions{
-		Source:         "gitee",
+		Source:         "cnb",
 		CurrentVersion: "1.7.3",
 		StateDir:       t.TempDir(),
 		manifestURLs:   []string{srv.URL + "/manifest.json"},
@@ -178,7 +178,7 @@ func TestCheckReportsManualOnlyRelease(t *testing.T) {
 	defer cancel()
 
 	rel, plan, err := CheckWML(ctx, WMLOptions{
-		Source:         "gitee",
+		Source:         "cnb",
 		CurrentVersion: "1.14.1",
 		StateDir:       t.TempDir(),
 		manifestURLs:   []string{srv.URL + "/manifest.json"},

@@ -50,11 +50,10 @@ pnpm sync:changelog           # 内嵌的 CHANGELOG 副本必须与根部一致
 
 ### 2. 升版本号
 
-只改 `package.json` 的 `version`。更新通道有三条：GitHub、Gitee、CNB。三份清单都由
+只改 `package.json` 的 `version`。更新通道有两条：GitHub、CNB。两份清单都由
 `release.yml` 从本次产物自动生成，**不要手工编辑**：GitHub 的
 `website/updates/manifest.github.json` 由本地产物直接算哈希（不调 API），和官网版本号一起
-提交回 main；Gitee 的 `website/updates/manifest.gitee.json` 由同步脚本在全部资产上传成功后写；
-CNB 的清单作为固定 `update` Release 的资产上传。
+提交回 main；CNB 的清单作为固定 `update` Release 的资产上传。
 
 ### 3. 写 CHANGELOG
 
@@ -146,7 +145,7 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 
 > 同一个域名也托管更新清单（`/updates/manifest.github.json`）。为什么不再用
 > `raw.githubusercontent.com`：那个域名在国内多数网络不可达，而 GitHub 源是 `auto`
-> 三条里的第一条；换成自有域名后国内外都能直接读到同一份文件，Gitee / CNB 继续做镜像。
+> 两条里的第一条；换成自有域名后国内外都能直接读到同一份文件，CNB 继续做镜像。
 >
 > `wmlGitHubManifestURLs` 里保留 raw 作为**第二条**：域名未解析或 Pages 不可达时
 > 客户端会顺序回退。注意回退只处理「取不到」，不处理「取到了旧内容」——所以部署
@@ -177,7 +176,7 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 
 > Release 正文按 macOS、Windows、Linux 分组，每组先列架构，再列可下载的格式。
 > 同一个包的下载源排在同一行，不把系统绑到某一家镜像。GitHub 正文先只给 GitHub
-> 直链，镜像同步成功后才补上对应入口；Gitee 和 CNB 的正文优先用本站，保留 GitHub
+> 直链，镜像同步成功后才补上对应入口；CNB 的正文优先用本站，保留 GitHub
 > 备用。缺少的架构不造下载链接；新增已有命名规则下的产物会自动出现。
 
 `pnpm lint:website` 会比对官网模板与 `release.yml`；`scripts/verify-release.mjs`
@@ -268,7 +267,7 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 
 ### 更新源不可用
 
-自动检查会限时并行查询 **GitHub / Gitee / CNB**。部分源不可用且没有找到新版时，界面显示
+自动检查会限时并行查询 **GitHub / CNB**。部分源不可用且没有找到新版时，界面显示
 「无法确认」，不是「已是最新」。用户可：
 - 在「设置 → 代理」配置代理后重试
 - 直接前往 Releases 页面手动下载
@@ -303,39 +302,33 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 
 ### 镜像同步
 
-GitHub、Gitee（`Xynrin/downvid`）与 CNB（`yxxbc/downvid`）都是完整镜像：清单里的资产 URL
-指向各自的下载地址，客户端只读普通 HTTPS 直链。
+GitHub 与 CNB（`yxxbc/downvid`）都是完整镜像：清单里的资产 URL 指向各自的下载地址，
+客户端只读普通 HTTPS 直链。
 
-- **源码**：`.github/workflows/sync-mirrors.yml` 在每次 push `main` / tag 时同步。Gitee 推完整
-  历史；CNB 的完整历史含 CI 没有的旧 LFS 对象，所以推当前 tree 的快照（force push）。
-- **发布资产/清单**：`release.yml` 在 Release 创建后运行 `scripts/sync-gitee-release.mjs` 与
-  `scripts/sync-cnb-release.mjs`，各自 `continue-on-error`。需要 Secrets `GITEE_TOKEN` /
-  `CNB_TOKEN`；未配置时跳过并给 warning，不阻塞 GitHub Release。
-- Gitee 清单：`website/updates/manifest.gitee.json`，和官网版本号在同一个提交里推回 main。
-- GitHub 清单：`website/updates/manifest.github.json`，同样随发布提交回 main；客户端从
-  `raw.githubusercontent.com` 读取，不经过 GitHub API。
+- **源码**：`.github/workflows/sync-mirrors.yml` 在每次 push `main` 时同步。CNB 的完整历史含
+  CI 没有的旧 LFS 对象，所以推当前 tree 的快照（force push）。
+- **发布资产/清单**：`release.yml` 在 Release 创建后运行 `scripts/sync-cnb-release.mjs`，
+  `continue-on-error`。需要 Secret `CNB_TOKEN`；未配置时跳过并给 warning，不阻塞 GitHub Release。
+- GitHub 清单：`website/updates/manifest.github.json`，随发布提交回 main；客户端从
+  `downvid.yxxbc.bid`（Cloudflare Pages）读取，raw 作为兜底，都不经过 GitHub API。
 - CNB 清单：固定 `update` Release 的 `manifest.cnb.json` 资产。CNB 的 raw API 需要登录，所以
   客户端读公开的 Release 下载 URL。
-- 同步失败时对应镜像会停在上一版，但另外两条源不受影响。
+- 同步失败时 CNB 会停在上一版，但 GitHub 源不受影响。
 
-> Gitee 上传走 `https.request` 流式 multipart：Node 的 `fetch` 默认 5 分钟
-> body 超时，100MB+ 的包在 GitHub Actions 上会稳定失败（v1.11.0 实测 5 分 07 秒）。
-> 现在只在 10 分钟没有数据时中断，429 / 5xx 重试两次；release job 的超时放宽到 45 分钟。
+> **Gitee 已于 1.15.1 移除**：仓库附件配额 1GB 被旧 Release 占满，`v1.15.0` 起资产上传稳定
+> 400（`文件大小已超出仓库附件配额：1 GB`），清单停在 1.12.0。留着它只会让每次检查多一次
+> 必然失败的请求。旧设置里存着 `gitee` 的用户会被回退到 `auto`。
 
 本地补同步（token 统一放在本地 skill 的 `tokens.env`）：
 
 ```bash
 set -a; source ~/.claude/skills/reop-all-sync/tokens.env; set +a
 
-# GitHub 清单（哈希由本地产物算，不调 API；提交回 main 后客户端从 raw 读取）
+# GitHub 清单（哈希由本地产物算，不调 API；提交回 main 后客户端从域名 / raw 读取）
 pnpm gen:update-manifest \
   --version 1.8.0 --tag v1.8.0 --artifacts artifacts \
   --notes-file /tmp/release-notes.github.md \
   --out website/updates/manifest.github.json
-
-pnpm gitee:release \
-  --version 1.8.0 --tag v1.8.0 --artifacts artifacts \
-  --notes-file /tmp/release-notes.md --out website/updates/manifest.gitee.json
 
 pnpm cnb:release \
   --version 1.8.0 --tag v1.8.0 --artifacts artifacts \

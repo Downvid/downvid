@@ -13,16 +13,16 @@ package update
 //
 // ## 三条更新源，全部走 static 清单
 //
-// auto 并行检查 GitHub / Gitee / CNB。三条都是**完整镜像**：各自的 manifest
-// 指向自己 Release 的资产，所以任一条都能独立完成检查与下载。旧的
+// auto 并行检查 GitHub / CNB。两条都是**完整镜像**：各自的 manifest 指向自己
+// Release 的资产，所以任一条都能独立完成检查与下载。旧的
 // jsDelivr / gh-proxy / 官网链路已经移除，减少需要同步的中间层。
 //
-// GitHub 也不再调 api.github.com：清单随发布提交到仓库 raw
-// （`website/updates/manifest.github.json`），和 Gitee 同一套格式。这样检查更新
-// 不消耗未认证 API 的 60 次/小时配额，也不会因为 403 退化成「无法确认」。
+// GitHub 也不再调 api.github.com：清单随发布提交到仓库
+// （`website/updates/manifest.github.json`），由 Cloudflare Pages 托管在自有域名下。
+// 这样检查更新不消耗未认证 API 的 60 次/小时配额，也不会因为 403 退化成「无法确认」。
 //
-// Gitee 的清单放在仓库 raw（`website/updates/manifest.gitee.json`）；
 // CNB 的 raw API 需要登录，清单作为固定 `update` Release 的公开资产提供。
+// Gitee 已于 1.15.1 移除（附件配额 1GB 占满，资产传不上去）。
 
 import (
 	"context"
@@ -40,18 +40,19 @@ const (
 	WMLChannel = "stable"
 )
 
-// 三镜像的清单地址。每个镜像的 manifest 都指向**自己的**资产：
+// 两个镜像的清单地址。每个镜像的 manifest 都指向**自己的**资产：
 //
-//	GitHub  —— 官网域名下的 manifest.github.json（源文件提交在仓库里，
-//	           由 Cloudflare Pages 托管；国内外都能直接读，不依赖 raw 域名）
-//	Gitee   —— Xynrin/downvid 仓库 raw 里的 manifest.gitee.json
-//	CNB     —— yxxbc/downvid 的固定 update Release 资产 manifest.cnb.json
+//	GitHub —— 官网域名下的 manifest.github.json（源文件提交在仓库里，
+//	          由 Cloudflare Pages 托管；国内外都能直接读，不依赖 raw 域名）
+//	CNB    —— yxxbc/downvid 的固定 update Release 资产 manifest.cnb.json
 //
-// 三者都是普通 HTTPS 直链，客户端不需要任何 token，也不经过任何 API。
+// 两者都是普通 HTTPS 直链，客户端不需要任何 token，也不经过任何 API。
 // CNB 的 raw API 需要登录，所以清单放在 Release 资产里。
+//
+// Gitee 已移除：仓库附件配额 1GB 被旧 Release 占满，新资产传不上去，
+// 清单永远停在 1.12.0，留着只是一条必然失败的请求。
 const (
-	wmlGiteeManifestURL = "https://gitee.com/Xynrin/downvid/raw/main/website/updates/manifest.gitee.json"
-	wmlCNBManifestURL   = "https://cnb.cool/yxxbc/downvid/-/releases/download/update/manifest.cnb.json"
+	wmlCNBManifestURL = "https://cnb.cool/yxxbc/downvid/-/releases/download/update/manifest.cnb.json"
 )
 
 // wmlGitHubManifestURLs 是 GitHub 清单的三条地址，按顺序尝试。
@@ -142,23 +143,19 @@ func WMLConfig(opts WMLOptions) *wmlupdate.Config {
 
 // wmlSource 把用户选的更新源映射成 wmlUpdate 的 source。
 //
-// `auto` 比较三个源的有效版本，不以首个成功响应为准。三条都是完整镜像，
+// `auto` 比较两个源的有效版本，不以首个成功响应为准。两条都是完整镜像，
 // 清单里的资产 URL 指向各自的 Release，所以任何一条都能独立完成检查 + 下载。
 func wmlSource(source string, manifestURLs []string) wmlupdate.SourceConfig {
 	githubURLs := wmlGitHubManifestURLs
-	giteeURL := wmlGiteeManifestURL
 	cnbURL := wmlCNBManifestURL
 	if len(manifestURLs) > 0 {
-		// 测试里只给一两份 httptest 清单：三源都指向它，覆盖 auto 的比较逻辑。
+		// 测试里只给一两份 httptest 清单：两源都指向它，覆盖 auto 的比较逻辑。
 		githubURLs = manifestURLs[:1]
-		giteeURL = manifestURLs[0]
 		cnbURL = manifestURLs[len(manifestURLs)-1]
 	}
 	switch NormalizeSource(source) {
 	case SourceGitHub:
 		return wmlStaticSource(githubURLs)
-	case SourceGitee:
-		return wmlStaticSource([]string{giteeURL})
 	case SourceCNB:
 		return wmlStaticSource([]string{cnbURL})
 	default:
@@ -166,7 +163,6 @@ func wmlSource(source string, manifestURLs []string) wmlupdate.SourceConfig {
 			Type: wmlupdate.SourceNewest,
 			Sources: []wmlupdate.SourceConfig{
 				wmlStaticSource(githubURLs),
-				wmlStaticSource([]string{giteeURL}),
 				wmlStaticSource([]string{cnbURL}),
 			},
 		}

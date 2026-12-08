@@ -43,7 +43,6 @@
   const sourceOptions = [
     { value: 'auto', key: 'settings.sourceAuto' },
     { value: 'github', key: 'settings.sourceGithub' },
-    { value: 'gitee', key: 'settings.sourceGitee' },
     { value: 'cnb', key: 'settings.sourceCnb' },
   ] as const
 

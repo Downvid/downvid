@@ -85,7 +85,7 @@ func TestNormalizeFallsBackOnInvalid(t *testing.T) {
 		PreferredQuality: "",
 		CookieMode:       "whatever",
 		UpdateSource:     "github ",  // 尾部空格是最常见的「看起来对」的非法值
-		DepMirror:        "jsdelivr", // 依赖源的合法值是 direct/ghproxy/ghfast/gitee
+		DepMirror:        "jsdelivr", // 依赖源的合法值是 direct/ghproxy/ghfast/gitee（与更新源无关）
 		Language:         "zh",       // 非法：必须是 auto/zh-CN/en-US
 	}
 	out := Normalize(raw)

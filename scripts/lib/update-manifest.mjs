@@ -2,7 +2,7 @@
  * static update manifest 的纯逻辑。
  *
  * 这份 manifest 是 wmlUpdate 的 `source.type: static` 读取的格式，也是
- * jsDelivr / Gitee / 官网三个镜像的同一份内容。它必须带上每个产物的
+ * GitHub / CNB 两个镜像的同一份内容。它必须带上每个产物的
  * SHA-256：wmlUpdate 在没有 `security.allow_unverified_assets` 时拒绝下载
  * 没有哈希的包，这正是我们要的行为。
  *

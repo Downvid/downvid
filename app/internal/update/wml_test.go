@@ -11,16 +11,16 @@ import (
 
 // TestWMLSourceMapping 钉住「用户选的源 → wmlUpdate source」的映射。
 //
-// 现在只有三条：GitHub / Gitee / CNB。三条都是完整镜像，清单里的
+// 现在只有两条：GitHub / CNB。两条都是完整镜像，清单里的
 // 资产 URL 指向各自的 Release；GitHub 也走 static 清单，不再调 API。
 func TestWMLSourceMapping(t *testing.T) {
-	t.Run("auto 比较三个源", func(t *testing.T) {
+	t.Run("auto 比较两个源", func(t *testing.T) {
 		sc := wmlSource("auto", nil)
 		if sc.Type != wmlupdate.SourceNewest {
 			t.Fatalf("type = %q, want newest", sc.Type)
 		}
-		if len(sc.Sources) != 3 {
-			t.Fatalf("sources = %d, want 3", len(sc.Sources))
+		if len(sc.Sources) != 2 {
+			t.Fatalf("sources = %d, want 2（Gitee 已移除）", len(sc.Sources))
 		}
 		if sc.Sources[0].Type != wmlupdate.SourceStatic ||
 			!strings.Contains(sc.Sources[0].ManifestURLs[0], "downvid.yxxbc.bid") {
@@ -33,12 +33,8 @@ func TestWMLSourceMapping(t *testing.T) {
 			t.Fatalf("github 清单缺少 raw 兜底：%v", sc.Sources[0].ManifestURLs)
 		}
 		if sc.Sources[1].Type != wmlupdate.SourceStatic ||
-			!strings.Contains(sc.Sources[1].ManifestURLs[0], "/Xynrin/downvid/") {
-			t.Fatalf("source[1] = %+v, want gitee static", sc.Sources[1])
-		}
-		if sc.Sources[2].Type != wmlupdate.SourceStatic ||
-			!strings.Contains(sc.Sources[2].ManifestURLs[0], "cnb.cool/yxxbc/downvid") {
-			t.Fatalf("source[2] = %+v, want cnb static", sc.Sources[2])
+			!strings.Contains(sc.Sources[1].ManifestURLs[0], "cnb.cool/yxxbc/downvid") {
+			t.Fatalf("source[1] = %+v, want cnb static", sc.Sources[1])
 		}
 	})
 
@@ -49,7 +45,6 @@ func TestWMLSourceMapping(t *testing.T) {
 			host   string
 		}{
 			{"github", wmlupdate.SourceStatic, "downvid.yxxbc.bid"},
-			{"gitee", wmlupdate.SourceStatic, "gitee.com"},
 			{"cnb", wmlupdate.SourceStatic, "cnb.cool"},
 		}
 		for _, tc := range cases {
@@ -67,7 +62,7 @@ func TestWMLSourceMapping(t *testing.T) {
 		}
 	})
 
-	t.Run("manifestURLs 覆盖三源", func(t *testing.T) {
+	t.Run("manifestURLs 覆盖两源", func(t *testing.T) {
 		sc := wmlSource("auto", []string{"http://127.0.0.1:1/manifest.json"})
 		for i, src := range sc.Sources {
 			if len(src.ManifestURLs) != 1 || src.ManifestURLs[0] != "http://127.0.0.1:1/manifest.json" {
@@ -77,7 +72,9 @@ func TestWMLSourceMapping(t *testing.T) {
 	})
 
 	t.Run("旧源值回退 auto", func(t *testing.T) {
-		for _, old := range []string{"jsdelivr", "ghproxy", "website", "not-a-source"} {
+		// gitee 是 1.15.0 及更早版本存下的值：必须回退 auto，而不是留着
+		// 一个已经不存在的源（界面会显示它，用户永远收不到更新）。
+		for _, old := range []string{"jsdelivr", "ghproxy", "website", "gitee", "not-a-source"} {
 			if sc := wmlSource(old, nil); sc.Type != wmlupdate.SourceNewest {
 				t.Errorf("%s: type = %q, want newest", old, sc.Type)
 			}
@@ -85,7 +82,7 @@ func TestWMLSourceMapping(t *testing.T) {
 	})
 }
 
-// TestWMLManifestOrder 钉住三个完整镜像的清单地址。
+// TestWMLManifestOrder 钉住两个完整镜像的清单地址。
 func TestWMLManifestOrder(t *testing.T) {
 	if len(wmlGitHubManifestURLs) < 3 {
 		t.Fatalf("GitHub 清单应有自有域名 + 两个仓库 raw，got %v", wmlGitHubManifestURLs)
@@ -108,10 +105,6 @@ func TestWMLManifestOrder(t *testing.T) {
 			!strings.HasSuffix(u, "/updates/manifest.github.json") {
 			t.Errorf("清单地址指向了别处：%q", u)
 		}
-	}
-	if !strings.Contains(wmlGiteeManifestURL, "/Xynrin/downvid/") ||
-		!strings.Contains(wmlGiteeManifestURL, "manifest.gitee.json") {
-		t.Errorf("gitee manifest = %q", wmlGiteeManifestURL)
 	}
 	if !strings.Contains(wmlCNBManifestURL, "cnb.cool/yxxbc/downvid") ||
 		!strings.Contains(wmlCNBManifestURL, "/releases/download/update/manifest.cnb.json") {

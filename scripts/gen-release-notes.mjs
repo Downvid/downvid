@@ -6,7 +6,7 @@
  * 只显示本次产物和调用方确认已就绪的下载源，默认只链接 GitHub。
  *
  * 用法：
- *   node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>] [--sources=github,gitee,cnb]
+ *   node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>] [--sources=github,cnb]
  *
  * 输出：完整的 Release 正文到 stdout。CI 直接写入 release body。
  */
@@ -18,15 +18,14 @@ import { classifyAsset } from './lib/update-manifest.mjs'
 
 const OWNER = 'Downvid'
 const REPO = 'downvid'
-const GITEE_REPO = 'Xynrin/downvid'
 const CNB_REPO = 'yxxbc/downvid'
 
 const [artifactsDir, version, ...options] = process.argv.slice(2)
 const changelogFile = options.find((option) => !option.startsWith('--'))
 const sourceOption = options.find((option) => option.startsWith('--sources='))
 const sources = [...new Set((sourceOption?.slice('--sources='.length) ?? 'github').split(','))]
-if (!artifactsDir || !version || sources.some((source) => !['github', 'gitee', 'cnb'].includes(source))) {
-  console.error('用法: node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>] [--sources=github,gitee,cnb]')
+if (!artifactsDir || !version || sources.some((source) => !['github', 'cnb'].includes(source))) {
+  console.error('用法: node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>] [--sources=github,cnb]')
   process.exit(1)
 }
 
@@ -49,7 +48,6 @@ function downloadUrl(mirror, filename) {
   const name = encodeURIComponent(filename)
   const base = {
     github: `https://github.com/${OWNER}/${REPO}/releases/download/${tag}`,
-    gitee: `https://gitee.com/${GITEE_REPO}/releases/download/${tag}`,
     cnb: `https://cnb.cool/${CNB_REPO}/-/releases/download/${tag}`,
   }[mirror]
   return `${base}/${name}`
@@ -57,7 +55,6 @@ function downloadUrl(mirror, filename) {
 
 const MIRRORS = {
   github: 'GitHub',
-  gitee: 'Gitee',
   cnb: 'CNB',
 }
 
@@ -199,8 +196,8 @@ const FORMAT_BADGE = {
 /**
  * 这一页应该用哪个源链接这个产物。
  *
- * 镜像上传脚本只同步清单能识别的产物，所以「用户选了 Gitee」不等于
- * 「Gitee 上有这个文件」。没同步的就回落到 GitHub，**不能**给出一个 404。
+ * 镜像上传脚本只同步清单能识别的产物，所以「用户选了 CNB」不等于
+ * 「CNB 上有这个文件」。没同步的就回落到 GitHub，**不能**给出一个 404。
  */
 function preferredSource(file) {
   const first = sources[0]

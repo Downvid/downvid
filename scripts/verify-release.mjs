@@ -124,7 +124,7 @@ if (problems.length) {
 
 if (missingAssets.length) {
   // `--allow-missing` 的语义是「平台产物缺失只警告」——Release 已经创建，
-  // 把它判红会让后面的 Gitee / CNB 同步步骤全部跳过，反而丢掉可用的镜像。
+  // 把它判红会让后面的 CNB 同步步骤被跳过，反而丢掉可用的镜像。
   // draft / 没有 Release 不在豁免范围内，上面已经直接失败。
   if (!hasFlag('--allow-missing')) {
     console.error(`发布不完整：${tag}`)
