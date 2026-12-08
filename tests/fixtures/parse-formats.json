@@ -1,0 +1,321 @@
+{
+  "说明": [
+    "Go 与 Rust 的格式列表对拍输入。",
+    "用例刻意覆盖：帧率浮点抖动、同清晰度多编码、m3u8 与直链共存、",
+    "渐进式 mp4 缺 acodec、纯音频站点、完全无法识别的输入。"
+  ],
+  "cases": [
+    {
+      "Name": "典型 1080P 双帧率",
+      "Info": {
+        "duration": 6120,
+        "formats": [
+          {
+            "format_id": "137",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "width": 1920,
+            "fps": 30,
+            "ext": "mp4",
+            "tbr": 4500,
+            "filesize": 3200000000
+          },
+          {
+            "format_id": "299",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "width": 1920,
+            "fps": 60,
+            "ext": "mp4",
+            "tbr": 8000,
+            "filesize": 7200000000
+          },
+          {
+            "format_id": "136",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 720,
+            "width": 1280,
+            "fps": 30,
+            "ext": "mp4",
+            "tbr": 2000
+          },
+          {
+            "format_id": "140",
+            "vcodec": "none",
+            "acodec": "mp4a",
+            "ext": "m4a",
+            "abr": 128
+          }
+        ]
+      }
+    },
+    {
+      "Name": "帧率浮点抖动",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "a",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 29.969
+          },
+          {
+            "format_id": "b",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 29.97
+          }
+        ]
+      }
+    },
+    {
+      "Name": "同清晰度多编码优先 AVC",
+      "Info": {
+        "duration": 60,
+        "formats": [
+          {
+            "format_id": "av1",
+            "vcodec": "av01.0.08M",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 30,
+            "tbr": 2000
+          },
+          {
+            "format_id": "avc",
+            "vcodec": "avc1.640028",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 30,
+            "tbr": 1500
+          },
+          {
+            "format_id": "hevc",
+            "vcodec": "hev1.1.6",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 30,
+            "tbr": 1800
+          }
+        ]
+      }
+    },
+    {
+      "Name": "m3u8 与直链共存",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "m3u8",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 720,
+            "fps": 30,
+            "protocol": "m3u8_native"
+          },
+          {
+            "format_id": "direct",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 720,
+            "fps": 30
+          }
+        ]
+      }
+    },
+    {
+      "Name": "YouTube 仅 m3u8（默认过滤）",
+      "IsYouTube": true,
+      "Info": {
+        "formats": [
+          {
+            "format_id": "m3u8",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 720,
+            "fps": 30,
+            "protocol": "m3u8_native"
+          }
+        ]
+      }
+    },
+    {
+      "Name": "YouTube 仅 m3u8（放开 manifest）",
+      "IsYouTube": true,
+      "AllowYoutubeManifests": true,
+      "Info": {
+        "formats": [
+          {
+            "format_id": "m3u8",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 720,
+            "fps": 30,
+            "protocol": "m3u8_native"
+          }
+        ]
+      }
+    },
+    {
+      "Name": "渐进式 mp4 缺 acodec",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "18",
+            "vcodec": "avc1",
+            "height": 360,
+            "fps": 30,
+            "ext": "mp4"
+          }
+        ]
+      }
+    },
+    {
+      "Name": "纯音频站点",
+      "Info": {
+        "duration": 180,
+        "formats": [
+          {
+            "format_id": "a",
+            "vcodec": "none",
+            "acodec": "mp4a"
+          }
+        ]
+      }
+    },
+    {
+      "Name": "无法识别的格式走兜底",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "x"
+          }
+        ]
+      }
+    },
+    {
+      "Name": "完全没有格式",
+      "Info": {
+        "formats": []
+      }
+    },
+    {
+      "Name": "站点自报 quality_label",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "a",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "quality_label": "1080p60"
+          },
+          {
+            "format_id": "b",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 720,
+            "format_note": "720p"
+          },
+          {
+            "format_id": "c",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 480,
+            "quality_label": "1920x1080"
+          }
+        ]
+      }
+    },
+    {
+      "Name": "只有码率时估算大小",
+      "Info": {
+        "duration": 100,
+        "formats": [
+          {
+            "format_id": "a",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 30,
+            "tbr": 800
+          }
+        ]
+      }
+    },
+    {
+      "Name": "4K 与 2K 标签",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "a",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 2160,
+            "fps": 60
+          },
+          {
+            "format_id": "b",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1440,
+            "fps": 30
+          }
+        ]
+      }
+    },
+    {
+      "Name": "缺 ext 时回退 video_ext",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "a",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 720,
+            "video_ext": "webm"
+          }
+        ]
+      }
+    },
+    {
+      "Name": "非常见帧率保留四舍五入",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "a",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 33.4
+          }
+        ]
+      }
+    },
+    {
+      "Name": "帧率落在档位边界（容差 1 才合并）",
+      "Info": {
+        "formats": [
+          {
+            "format_id": "a",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 29.2
+          },
+          {
+            "format_id": "b",
+            "vcodec": "avc1",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 30.0
+          }
+        ]
+      }
+    }
+  ]
+}

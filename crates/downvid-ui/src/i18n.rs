@@ -77,6 +77,7 @@ pub struct Strings {
     pub state_merging: &'static str,
     pub state_completed: &'static str,
     pub state_paused: &'static str,
+    pub state_failed: &'static str,
     pub action_cancel: &'static str,
     pub action_open_folder: &'static str,
 
@@ -112,6 +113,7 @@ pub fn strings(lang: Lang) -> Strings {
             state_merging: "正在合并音视频",
             state_completed: "已完成",
             state_paused: "已暂停",
+            state_failed: "失败",
             action_cancel: "取消",
             action_open_folder: "打开所在文件夹",
             tab_video: "视频",
@@ -142,6 +144,7 @@ pub fn strings(lang: Lang) -> Strings {
             state_merging: "Merging audio and video",
             state_completed: "Completed",
             state_paused: "Paused",
+            state_failed: "Failed",
             action_cancel: "Cancel",
             action_open_folder: "Show in folder",
             tab_video: "Video",
@@ -163,7 +166,7 @@ impl Strings {
     ///
     /// 只在测试里用：运行时是通过生成好的 `Texts` 结构体一次性写入界面的，
     /// 遍历字段反而要维护一张手工列表。
-    pub fn entries(&self) -> [(&'static str, &'static str); 29] {
+    pub fn entries(&self) -> [(&'static str, &'static str); 30] {
         [
             ("nav_download", self.nav_download),
             ("nav_history", self.nav_history),
@@ -182,6 +185,7 @@ impl Strings {
             ("state_merging", self.state_merging),
             ("state_completed", self.state_completed),
             ("state_paused", self.state_paused),
+            ("state_failed", self.state_failed),
             ("action_cancel", self.action_cancel),
             ("action_open_folder", self.action_open_folder),
             ("tab_video", self.tab_video),

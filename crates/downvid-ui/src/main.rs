@@ -11,6 +11,7 @@
 //! 没反应的假界面。
 
 mod i18n;
+mod tasks;
 
 use slint::ComponentHandle;
 
@@ -51,6 +52,7 @@ fn apply_lang(ui: &AppWindow, lang: Lang) {
         state_merging: s.state_merging.into(),
         state_completed: s.state_completed.into(),
         state_paused: s.state_paused.into(),
+        state_failed: s.state_failed.into(),
         action_cancel: s.action_cancel.into(),
         action_open_folder: s.action_open_folder.into(),
         tab_video: s.tab_video.into(),
@@ -292,23 +294,123 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_url_text("".into());
     });
 
+    // ===== 真下载 =====
+    //
+    // 走的是核心的 runner：真起 yt-dlp、真解析进度、暂停真杀进程树。
+    // 界面这一层只负责把事件翻成模型。
+    let tasks = std::sync::Arc::new(tasks::Tasks::new(&env));
+    {
+        let tasks = std::sync::Arc::clone(&tasks);
+        let store = Store::new(&settings_path);
+        let weak = ui.as_weak();
+        ui.on_download(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let info = ui.get_result();
+            if info.selected_id.is_empty() {
+                return;
+            }
+            let url = ui.get_url_text().to_string();
+            if url.trim().is_empty() {
+                ui.set_status("请先粘贴链接".into());
+                return;
+            }
+            let settings = store.load().unwrap_or_default();
+            let output_dir = if settings.download_dir.is_empty() {
+                downvid_core::appdir::Env::from_process().downloads_dir()
+            } else {
+                std::path::PathBuf::from(&settings.download_dir)
+            };
+
+            let id = format!(
+                "task-{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0)
+            );
+            let title = info.title.to_string();
+            let summary = info.selected_summary.to_string();
+
+            match tasks.start(id, title, url, info.selected_id.to_string(), output_dir, 2) {
+                Ok(()) => {
+                    ui.set_download_view_state(ViewState::Transfers);
+                    ui.set_status(format!("开始下载：{summary}").into());
+                }
+                Err(err) => {
+                    // 起不来时必须说清楚原因（通常是找不到 yt-dlp）
+                    ui.set_status(format!("无法开始下载：{err}").into());
+                }
+            }
+        });
+    }
+
+    // 进度刷新：80ms 一次。用 Timer 而不是每行 invoke_from_event_loop——
+    // 后者每秒会唤醒几十次事件循环，进度条反而更卡。
+    {
+        let tasks = std::sync::Arc::clone(&tasks);
+        let weak = ui.as_weak();
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(80),
+            move || {
+                let Some(ui) = weak.upgrade() else { return };
+                let strings = i18n::strings(Lang::from_setting(&ui.get_language()));
+                let rows = tasks.drain(&strings);
+                if !rows.is_empty() {
+                    ui.set_tasks(slint::ModelRc::new(slint::VecModel::from(rows)));
+                }
+                // 完成/失败要落到状态栏：完成给产物路径（用户下一步就是去那儿），
+                // 失败给原因（否则界面只会停在「失败」两个字上）
+                for done in tasks.take_finished() {
+                    match done.error {
+                        Some(err) => ui.set_status(err.into()),
+                        None if !done.file_path.is_empty() => {
+                            ui.set_status(format!("已完成：{}", done.file_path).into());
+                        }
+                        None => {}
+                    }
+                }
+                // 没有任务在跑、也没有历史任务时回到「依赖就绪」
+                if !tasks.has_running() && tasks.task_ids().is_empty() {
+                    ui.set_status(strings.status_ready.into());
+                }
+            },
+        );
+        // Timer 必须活得比窗口久：泄漏一份是有意的，窗口关闭时进程也结束了
+        std::mem::forget(timer);
+    }
+
+    {
+        let tasks = std::sync::Arc::clone(&tasks);
+        ui.set_status_detail(
+            match (&tasks.ytdlp_path, &tasks.aria2_path) {
+                (Some(_ytdlp), Some(_)) => "yt-dlp · aria2 就绪".to_string(),
+                (Some(_ytdlp), None) => "yt-dlp 就绪（无 aria2）".to_string(),
+                (None, _) => "未找到 yt-dlp".to_string(),
+            }
+            .as_str()
+            .into(),
+        );
+    }
+
     let weak = ui.as_weak();
-    ui.on_download(move || {
+    let tasks_for_pause = std::sync::Arc::clone(&tasks);
+    ui.on_pause_toggled(move |index| {
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        let info = ui.get_result();
-        if info.selected_id.is_empty() {
+        // 界面给的是行号，任务 id 在管理器内部与行号同序
+        let ids = tasks_for_pause.task_ids();
+        let Some(id) = ids.get(index as usize) else {
             return;
-        }
-        // 下载链路（download 模块）还没迁：明确说清楚，不伪造进度
-        ui.set_status(format!("下载：{}（下载模块尚未迁移）", info.selected_summary).into());
-    });
-
-    let weak = ui.as_weak();
-    ui.on_pause_toggled(move |_index| {
-        if let Some(ui) = weak.upgrade() {
-            ui.set_status("暂停/继续：下载模块尚未迁移".into());
+        };
+        if tasks_for_pause.pause(id) {
+            ui.set_status("已暂停（进程树已结束，续传会重新起进程）".into());
+        } else {
+            ui.set_status("该任务已不在运行".into());
         }
     });
 

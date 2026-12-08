@@ -192,7 +192,7 @@ fn non_empty(value: Option<OsString>) -> Option<OsString> {
 }
 
 /// 设置里的 kind → 可执行文件名。注意 aria2 的键是 `aria2`，二进制却叫 `aria2c`。
-fn tool_name(kind: &str) -> &str {
+pub fn tool_name(kind: &str) -> &str {
     match kind {
         "yt-dlp" => "yt-dlp",
         "ffmpeg" => "ffmpeg",
