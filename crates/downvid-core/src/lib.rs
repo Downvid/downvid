@@ -6,6 +6,8 @@
 //!
 //! | 模块 | 对应 Go / JS |
 //! | --- | --- |
+//! | [`appdir`] | `app/internal/appdir`（路径规则，三平台可测） |
+//! | [`settings`] | `app/internal/settings`（字段契约 + 原子落盘） |
 //! | [`version`] | `app/internal/update/sources.go` 的 `CompareVersions` |
 //! | [`asset`] | `selfupdate.go` 的 `ClassifyAsset` / `PickInstallAsset`、`wml.go` 的 `WMLInstallableKind`、`scripts/lib/update-manifest.mjs` |
 //! | [`manifest`] | `scripts/lib/update-manifest.mjs` 的 `buildManifest` 的校验部分 |
@@ -19,6 +21,8 @@
 //! 3. 迁完一个模块之前不要动调用方。Go 侧删代码是最后一步，删早了就没有
 //!    可以对照的实现。
 
+pub mod appdir;
 pub mod asset;
 pub mod manifest;
+pub mod settings;
 pub mod version;

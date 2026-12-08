@@ -60,5 +60,7 @@ jobs:
 
       # 迁移的对等性检查：Rust 与 Go 对同一份产物名 / 版本号必须给出同一答案。
       # 这条不是「再跑一遍测试」，而是两边实现的对拍，见 docs/dev/rust-migration.md。
-      - name: 与 Go 实现对拍
-        run: node scripts/crosscheck-update-rules.mjs
+      - name: 与 Go / JS 实现对拍
+        run: |
+          node scripts/crosscheck-update-rules.mjs
+          node scripts/crosscheck-settings.mjs
