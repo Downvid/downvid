@@ -49,14 +49,18 @@ jobs:
       # 但依赖一多就会变成每次几十秒。
       - uses: Swatinem/rust-cache@v2
 
+      # 只跑 downvid-core：downvid-ui 依赖 Slint，在 Linux runner 上要额外装
+      # fontconfig / xkbcommon 等系统开发包，没装好就是一次红叉。等界面骨架稳定、
+      # 系统依赖也验证过之后，再把 `-p downvid-core` 换成 `--workspace`。
+      # （`cargo fmt --all` 没有这个问题：它不编译。）
       - name: 格式
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy -p downvid-core --all-targets -- -D warnings
 
       - name: 测试
-        run: cargo test --all
+        run: cargo test -p downvid-core
 
       # 迁移的对等性检查：Rust 与 Go 对同一份产物名 / 版本号必须给出同一答案。
       # 这条不是「再跑一遍测试」，而是两边实现的对拍，见 docs/dev/rust-migration.md。
