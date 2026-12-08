@@ -75,7 +75,7 @@ pnpm lint:appicon                    # appicon.png 仍是自己的图标（Wails
 | `shared/` | 前端与脚本共用的契约 |
 | `website/` | 产品落地页 |
 | `scripts/` | 校验 / 生成 / 发布脚本 |
-| `crates/` | Rust 迁移中的核心逻辑（**尚未发布**，见 [`docs/dev/rust-migration.md`](docs/dev/rust-migration.md)） |
+| `crates/` | Rust 迁移（`downvid-core` 核心逻辑、`downvid-ui` Slint 界面；**尚未发布**，见 [`docs/dev/rust-migration.md`](docs/dev/rust-migration.md)） |
 
 `app/internal/*` 之间不得互相 import（`pnpm lint:boundaries` 校验）。
 这是最值得守住的性质：每个包都能独立测试、独立替换。

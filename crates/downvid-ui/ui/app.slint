@@ -1,0 +1,281 @@
+// DownVid 主窗口。
+//
+// 迁移期的目标不是「一屏做全」，而是把**结构**先定下来：顶栏 + 内容区 + 状态栏
+// 三层，和现有界面一致，后续每迁移一个功能就往对应的槽里填，不用反复改布局骨架。
+//
+// 设计 token 与 `app/frontend/src/app.css` 的 @theme 对齐：
+//   背景 #faf7f2 / 卡片 #ffffff / 主文字 #1c1917 / 次文字 #78716c / 强调 #f59e0b
+// 颜色只写在这里一处，将来换主题改这里。
+
+import { Button, LineEdit } from "std-widgets.slint";
+
+// 一份配色。做成 global 而不是散落的字面量：Slint 里写错颜色不会报错，
+// 只会安静地渲染成一个不对的色，靠人眼发现。
+export global Theme {
+    out property <color> background: #faf7f2;
+    out property <color> surface: #ffffff;
+    out property <color> border: #e7e2d9;
+    out property <color> text: #1c1917;
+    out property <color> text-muted: #78716c;
+    out property <color> accent: #f59e0b;
+    out property <color> accent-soft: #fef3c7;
+    out property <length> radius: 14px;
+    out property <length> gap: 14px;
+}
+
+// 顶栏的一个导航项。
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 34px;
+    width: labelText.preferred-width + 28px;
+    border-radius: 10px;
+    background: active ? Theme.surface : transparent;
+    border-width: active ? 1px : 0px;
+    border-color: Theme.border;
+
+    labelText := Text {
+        text: root.label;
+        color: root.active ? Theme.text : Theme.text-muted;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    // 整个区域可点：只给文字挂 TouchArea 的话，点在留白上没反应
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 页面 id 与 Rust 侧 `Page` 枚举一一对应。
+export enum Page {
+    download,
+    history,
+    settings,
+    about,
+}
+
+export component AppWindow inherits Window {
+    title: "DownVid";
+    width: 1100px;
+    height: 720px;
+    background: Theme.background;
+    default-font-size: 13px;
+    // 中日韩字形必须显式指定：Slint 自带的回退字体没有 CJK，中文会渲染成方块。
+    //
+    // 系统字体名三端各不同，所以做成从 Rust 侧写入的属性——Slint 没有为内置的
+    // `default-font-family` 生成 setter，只能自己导出一个属性再绑定。
+    in-out property <string> ui-font: "PingFang SC";
+    default-font-family: ui-font;
+
+    // ===== 由 Rust 侧写入的状态 =====
+    in-out property <string> url-text: "";
+    in-out property <string> status: "依赖就绪";
+    in-out property <string> dependency-version: "";
+    in property <string> language: "zh-CN";
+    in-out property <Page> page: Page.download;
+
+    // ===== 交给 Rust 处理的动作 =====
+    callback parse();
+    callback paste();
+    callback toggle-language();
+    callback page-changed(Page);
+
+    // 语言切换显示的是**当前**语言，不是目标语言：显示目标语言会让用户以为
+    // 点一下就切过去了，实际是点了才切。
+    private property <string> language-label: root.language == "zh-CN" ? "中" : "EN";
+
+    VerticalLayout {
+        // ===== 顶栏 =====
+        Rectangle {
+            height: 56px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 8px;
+                alignment: start;
+
+                Text {
+                    text: "DownVid";
+                    color: Theme.text;
+                    font-size: 16px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { width: Theme.gap; }
+
+                NavItem {
+                    label: "解析下载";
+                    active: root.page == Page.download;
+                    clicked => { root.page-changed(Page.download); }
+                }
+                NavItem {
+                    label: "下载历史";
+                    active: root.page == Page.history;
+                    clicked => { root.page-changed(Page.history); }
+                }
+                NavItem {
+                    label: "设置";
+                    active: root.page == Page.settings;
+                    clicked => { root.page-changed(Page.settings); }
+                }
+                NavItem {
+                    label: "关于";
+                    active: root.page == Page.about;
+                    clicked => { root.page-changed(Page.about); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                // 语言切换：迁移期先只支持中英，语言值来自 settings.json
+                Rectangle {
+                    width: 52px;
+                    height: 30px;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    Text {
+                        text: root.language-label;
+                        color: Theme.text;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle-language(); }
+                    }
+                }
+            }
+        }
+
+        // ===== 内容区 =====
+        Rectangle {
+            VerticalLayout {
+                padding: 22px;
+                spacing: Theme.gap;
+
+                // 地址输入 + 解析。粘贴按钮与输入框同一行，和现有界面的肌肉记忆一致。
+                Rectangle {
+                    height: 62px;
+                    background: Theme.surface;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+
+                        LineEdit {
+                            text <=> root.url-text;
+                            placeholder-text: "粘贴视频链接…";
+                            font-size: 14px;
+                        }
+
+                        Button {
+                            text: "粘贴";
+                            clicked => { root.paste(); }
+                        }
+
+                        Rectangle {
+                            width: 96px;
+                            height: 38px;
+                            border-radius: 10px;
+                            background: root.url-text == "" ? Theme.accent-soft : Theme.accent;
+
+                            Text {
+                                text: "解析";
+                                color: root.url-text == "" ? Theme.text-muted : #ffffff;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: root.url-text == "" ? default : pointer;
+                                clicked => {
+                                    if (root.url-text != "") {
+                                        root.parse();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 各页面的占位。迁移时逐个替换成真正的视图。
+                Rectangle {
+                    background: Theme.surface;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+
+                        Text {
+                            text: root.page == Page.download ? "解析结果将显示在这里"
+                                : root.page == Page.history ? "下载历史"
+                                : root.page == Page.settings ? "设置"
+                                : "关于 DownVid";
+                            color: Theme.text;
+                            font-size: 15px;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Slint 界面迁移中：布局骨架已就位，视图逐个补齐";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== 状态栏 =====
+        Rectangle {
+            height: 30px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 8px;
+
+                Text {
+                    text: "●";
+                    color: Theme.accent;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.status;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: root.dependency-version;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
