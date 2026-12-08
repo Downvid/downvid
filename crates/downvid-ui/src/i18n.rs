@@ -79,6 +79,14 @@ pub struct Strings {
     pub state_paused: &'static str,
     pub action_cancel: &'static str,
     pub action_open_folder: &'static str,
+
+    pub tab_video: &'static str,
+    pub tab_audio: &'static str,
+    pub tab_subtitle: &'static str,
+    pub action_download: &'static str,
+    pub save_to: &'static str,
+    pub result_back: &'static str,
+    pub recommended: &'static str,
 }
 
 /// 取某种语言的文案。
@@ -104,6 +112,13 @@ pub fn strings(lang: Lang) -> Strings {
             state_paused: "已暂停",
             action_cancel: "取消",
             action_open_folder: "打开所在文件夹",
+            tab_video: "视频",
+            tab_audio: "音频",
+            tab_subtitle: "字幕",
+            action_download: "下载",
+            save_to: "保存到",
+            result_back: "返回",
+            recommended: "推荐",
         },
         Lang::EnUs => Strings {
             nav_download: "Download",
@@ -125,6 +140,13 @@ pub fn strings(lang: Lang) -> Strings {
             state_paused: "Paused",
             action_cancel: "Cancel",
             action_open_folder: "Show in folder",
+            tab_video: "Video",
+            tab_audio: "Audio",
+            tab_subtitle: "Subtitles",
+            action_download: "Download",
+            save_to: "Save to",
+            result_back: "Back",
+            recommended: "Recommended",
         },
     }
 }
@@ -135,7 +157,7 @@ impl Strings {
     ///
     /// 只在测试里用：运行时是通过生成好的 `Texts` 结构体一次性写入界面的，
     /// 遍历字段反而要维护一张手工列表。
-    pub fn entries(&self) -> [(&'static str, &'static str); 20] {
+    pub fn entries(&self) -> [(&'static str, &'static str); 27] {
         [
             ("nav_download", self.nav_download),
             ("nav_history", self.nav_history),
@@ -156,6 +178,13 @@ impl Strings {
             ("state_paused", self.state_paused),
             ("action_cancel", self.action_cancel),
             ("action_open_folder", self.action_open_folder),
+            ("tab_video", self.tab_video),
+            ("tab_audio", self.tab_audio),
+            ("tab_subtitle", self.tab_subtitle),
+            ("action_download", self.action_download),
+            ("save_to", self.save_to),
+            ("result_back", self.result_back),
+            ("recommended", self.recommended),
             // 占位：`entries` 的返回类型是定长数组，条目数变了这里会编译报错，
             // 提醒同步更新测试
             ("__count", ""),

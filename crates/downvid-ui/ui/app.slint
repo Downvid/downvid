@@ -19,6 +19,7 @@ import { Theme } from "theme.slint";
 import { Texts } from "texts.slint";
 import { NavRail, Page } from "nav_rail.slint";
 import { DownloadView, ViewState, Task } from "download_view.slint";
+import { ResultInfo } from "result_view.slint";
 
 export { Page }
 export { ViewState, Task }
@@ -150,6 +151,7 @@ export component AppWindow inherits Window {
     in-out property <string> language: "zh-CN";
     in-out property <ViewState> download-view-state: ViewState.empty;
     in-out property <[Task]> tasks: [];
+    in-out property <ResultInfo> result;
 
     // ===== 交给 Rust 处理的动作 =====
     callback paste();
@@ -158,6 +160,10 @@ export component AppWindow inherits Window {
     callback pause-toggled(int);
     callback cancel(int);
     callback reveal(int);
+    callback result-back();
+    callback select-tab(int);
+    callback pick(int);
+    callback download();
     callback window-close();
     callback window-minimize();
     callback window-toggle-maximize();
@@ -253,6 +259,11 @@ export component AppWindow inherits Window {
                             url-text <=> root.url-text;
                             state <=> root.download-view-state;
                             tasks <=> root.tasks;
+                            result <=> root.result;
+                            result-back => { root.result-back(); }
+                            select-tab(i) => { root.select-tab(i); }
+                            pick(i) => { root.pick(i); }
+                            download => { root.download(); }
                             paste => { root.paste(); }
                             parse => { root.parse(); }
                             pause-toggled(i) => { root.pause-toggled(i); }

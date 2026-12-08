@@ -53,6 +53,13 @@ fn apply_lang(ui: &AppWindow, lang: Lang) {
         state_paused: s.state_paused.into(),
         action_cancel: s.action_cancel.into(),
         action_open_folder: s.action_open_folder.into(),
+        tab_video: s.tab_video.into(),
+        tab_audio: s.tab_audio.into(),
+        tab_subtitle: s.tab_subtitle.into(),
+        action_download: s.action_download.into(),
+        save_to: s.save_to.into(),
+        result_back: s.result_back.into(),
+        recommended: s.recommended.into(),
     });
     ui.set_language(lang.as_setting().into());
     ui.set_status(s.status_ready.into());
@@ -153,10 +160,86 @@ fn main() -> Result<(), slint::PlatformError> {
     // 下载模块（进程管理 + 进度解析）还没迁，所以这里**不伪造任务**：只有显式
     // 设置 `DOWNVID_UI_DEMO=transfers` 时才填样例数据，用来肉眼检查任务列表的
     // 排版。默认走空态，不会让用户以为真有任务在跑。
+    if std::env::var("DOWNVID_UI_DEMO").as_deref() == Ok("result") {
+        // DOWNVID_UI_DEMO_TAB=1/2 可切到音频/字幕，便于逐个核对标签页
+        let tab = std::env::var("DOWNVID_UI_DEMO_TAB")
+            .ok()
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(0);
+        ui.set_result(demo_result_for_tab(&settings, tab));
+        ui.set_download_view_state(ViewState::Result);
+    }
+
     if std::env::var("DOWNVID_UI_DEMO").as_deref() == Ok("transfers") {
         ui.set_tasks(slint::ModelRc::new(slint::VecModel::from(demo_tasks())));
         ui.set_download_view_state(ViewState::Transfers);
     }
+
+    // ===== 格式选择 =====
+    //
+    // 这三条是**真逻辑**，不是占位：选中哪张卡片、切到哪个标签页、底部摘要
+    // 显示什么，全在 Rust 侧算。等 parse 模块迁完，只需要把「取 items」的来源
+    // 从 demo 换成真实解析结果。
+    let weak = ui.as_weak();
+    ui.on_pick(move |index| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let mut info = ui.get_result();
+        let items = info.items.clone();
+        // 用 Model trait 的方法取行：ModelRc 自己在 on_pick 会被移动进闭包，
+        // 用 clone 出来的句柄更直接。
+        use slint::Model as _;
+        let Some(item) = items.row_data(index as usize) else {
+            return;
+        };
+        info.selected_id = item.id.clone();
+        info.selected_summary = format!("{} · {}", item.label, item.meta).into();
+        ui.set_result(info);
+    });
+
+    // 演示数据要读下载目录；迁完 parse 之后这段整体删掉（改为从解析结果取）
+    let tab_settings = settings.clone();
+    let weak = ui.as_weak();
+    ui.on_select_tab(move |tab| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let mut info = demo_result_for_tab(&tab_settings, tab);
+        info.active_tab = tab;
+        // 切标签页时保留标题与计数（它们不随标签变化）
+        let current = ui.get_result();
+        info.title = current.title;
+        info.uploader = current.uploader;
+        info.duration = current.duration;
+        info.platform = current.platform;
+        info.count_video = current.count_video;
+        info.count_audio = current.count_audio;
+        info.count_sub = current.count_sub;
+        ui.set_result(info);
+    });
+
+    let weak = ui.as_weak();
+    ui.on_result_back(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        ui.set_download_view_state(ViewState::Empty);
+        ui.set_url_text("".into());
+    });
+
+    let weak = ui.as_weak();
+    ui.on_download(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let info = ui.get_result();
+        if info.selected_id.is_empty() {
+            return;
+        }
+        // 下载链路（download 模块）还没迁：明确说清楚，不伪造进度
+        ui.set_status(format!("下载：{}（下载模块尚未迁移）", info.selected_summary).into());
+    });
 
     let weak = ui.as_weak();
     ui.on_pause_toggled(move |_index| {
@@ -246,6 +329,125 @@ fn write_ppm(
         out.extend_from_slice(&[pixel.r, pixel.g, pixel.b]);
     }
     std::fs::write(path, out)
+}
+
+/// 仅用于排版检查的样例解析结果（`DOWNVID_UI_DEMO=result`）。
+///
+/// 数据按真实抓取结果的形状填：首个格式标推荐、体积与帧率都有、
+/// 数量与标签页一致。解析模块迁完后，这份函数整体删掉，改为从 `parse` 取。
+/// 按标签页生成演示数据：0=视频 1=音频 2=字幕。
+fn demo_result_for_tab(settings: &downvid_core::settings::Settings, tab: i32) -> ResultInfo {
+    if tab == 1 {
+        return demo_audio_result(settings);
+    }
+    if tab == 2 {
+        return demo_subtitle_result(settings);
+    }
+    let items: Vec<FormatItem> = [
+        ("4K 60fps", "20.5 GB · mp4 · VP9", "60 fps", true),
+        ("2K 60fps", "11.7 GB · mp4 · VP9", "60 fps", false),
+        ("1080P 60fps", "3.32 GB · mp4 · H.264", "60 fps", false),
+        ("720P 60fps", "1.96 GB · mp4 · H.264", "60 fps", false),
+        ("720P", "1.33 GB · mp4 · H.264", "30 fps", false),
+        ("480P 60fps", "1.41 GB · mp4 · H.264", "60 fps", false),
+        ("480P", "685 MB · mp4 · H.264", "30 fps", false),
+        ("360P 60fps", "771 MB · mp4 · H.264", "60 fps", false),
+        ("360P", "392 MB · mp4 · H.264", "30 fps", false),
+        ("240P 60fps", "362 MB · mp4 · H.264", "60 fps", false),
+        ("240P", "163 MB · mp4 · H.264", "30 fps", false),
+        ("144P 60fps", "175 MB · mp4 · H.264", "60 fps", false),
+        ("144P", "74.4 MB · mp4 · H.264", "30 fps", false),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, (label, meta, badge, recommended))| FormatItem {
+        id: format!("f{i}").into(),
+        label: (*label).into(),
+        meta: (*meta).into(),
+        badge: (*badge).into(),
+        recommended: *recommended,
+    })
+    .collect();
+
+    demo_shell(settings, items, 13, 5, 157, 0)
+}
+
+/// 音频标签页的演示数据。
+fn demo_audio_result(settings: &downvid_core::settings::Settings) -> ResultInfo {
+    let items: Vec<FormatItem> = [
+        ("320 kbps", "8.2 MB · mp3 · MP3", "", true),
+        ("256 kbps", "6.6 MB · mp3 · MP3", "", false),
+        ("160 kbps", "4.1 MB · m4a · AAC", "", false),
+        ("128 kbps", "3.3 MB · m4a · AAC", "", false),
+        ("64 kbps", "1.6 MB · m4a · AAC", "", false),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, (label, meta, badge, recommended))| FormatItem {
+        id: format!("a{i}").into(),
+        label: (*label).into(),
+        meta: (*meta).into(),
+        badge: (*badge).into(),
+        recommended: *recommended,
+    })
+    .collect();
+    // 计数顺序是 (video, audio, subtitle, tab)：写错会串位，
+    // 界面上看到「音频 157」，而实际只有 5 条。
+    demo_shell(settings, items, 13, 5, 157, 1)
+}
+
+/// 字幕标签页的演示数据。
+fn demo_subtitle_result(settings: &downvid_core::settings::Settings) -> ResultInfo {
+    let items: Vec<FormatItem> = [
+        ("简体中文", "人工 · srt", "", true),
+        ("English", "人工 · srt", "", false),
+        ("日本語", "人工 · srt", "", false),
+        ("한국어", "自动生成 · srt", "自动", false),
+        ("Español", "自动生成 · srt", "自动", false),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, (label, meta, badge, recommended))| FormatItem {
+        id: format!("s{i}").into(),
+        label: (*label).into(),
+        meta: (*meta).into(),
+        badge: (*badge).into(),
+        recommended: *recommended,
+    })
+    .collect();
+    demo_shell(settings, items, 13, 5, 157, 2)
+}
+
+/// 把一组格式包成完整的结果壳（标题、计数、默认选中）。
+fn demo_shell(
+    settings: &downvid_core::settings::Settings,
+    items: Vec<FormatItem>,
+    count_video: i32,
+    count_audio: i32,
+    count_sub: i32,
+    active_tab: i32,
+) -> ResultInfo {
+    let selected = items.first();
+    ResultInfo {
+        title: "Autumn Mt. Fuji Drive / 8K 60fps HDR / Relaxing Piano Music".into(),
+        uploader: "Abao Vision".into(),
+        duration: "1:42:30".into(),
+        platform: "YouTube".into(),
+        count_video,
+        count_audio,
+        count_sub,
+        active_tab,
+        selected_id: selected.map(|item| item.id.clone()).unwrap_or_default(),
+        selected_summary: selected
+            .map(|item| format!("{} · {}", item.label, item.meta).into())
+            .unwrap_or_default(),
+        items: slint::ModelRc::new(slint::VecModel::from(items)),
+        save_dir: if settings.download_dir.is_empty() {
+            "~/Downloads".into()
+        } else {
+            settings.download_dir.clone().into()
+        },
+    }
 }
 
 /// 仅用于排版检查的样例任务（`DOWNVID_UI_DEMO=transfers`）。

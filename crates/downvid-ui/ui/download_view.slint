@@ -14,10 +14,12 @@ import { Texts } from "texts.slint";
 import {
     IconLink, IconClipboard, IconBolt, IconPause, IconPlay, IconClose, IconFolder,
 } from "icons.slint";
+import { ResultView, ResultInfo } from "result_view.slint";
 
 // 内容卡的状态。与 Rust 侧 `DownloadState` 一一对应。
 export enum ViewState {
     empty,
+    result,
     transfers,
 }
 
@@ -144,6 +146,10 @@ component TaskRow inherits Rectangle {
     callback pause-toggled(int);
     callback cancel(int);
     callback reveal(int);
+    callback result-back();
+    callback select-tab(int);
+    callback pick(int);
+    callback download();
 
     height: 74px;
     border-radius: Theme.r-md;
@@ -280,11 +286,16 @@ export component DownloadView inherits Rectangle {
     in-out property <bool> busy: false;
     in-out property <ViewState> state: ViewState.empty;
     in-out property <[Task]> tasks: [];
+    in-out property <ResultInfo> result;
     callback paste();
     callback parse();
     callback pause-toggled(int);
     callback cancel(int);
     callback reveal(int);
+    callback result-back();
+    callback select-tab(int);
+    callback pick(int);
+    callback download();
 
     background: transparent;
 
@@ -412,6 +423,20 @@ export component DownloadView inherits Rectangle {
                 }
 
                 Rectangle { vertical-stretch: 1; }
+            }
+
+            if root.state == ViewState.result : Rectangle {
+                // 结果页自带卡片与外边距，这里只负责铺满
+                background: transparent;
+
+                ResultView {
+                    info: root.result;
+                    texts: root.texts;
+                    back => { root.result-back(); }
+                    select-tab(i) => { root.select-tab(i); }
+                    pick(i) => { root.pick(i); }
+                    download => { root.download(); }
+                }
             }
 
             if root.state == ViewState.transfers : VerticalLayout {

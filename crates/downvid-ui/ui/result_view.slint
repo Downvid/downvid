@@ -1,0 +1,471 @@
+// 解析结果与格式选择。
+//
+// 这一屏是应用的核心：解析出来的每个可选格式都要能一眼比较清晰度、体积、
+// 帧率，然后选中并下载。
+//
+// 结构：
+//   ┌─────────────────────────────────────────┐
+//   │ 标题卡：缩略图 · 标题 · 作者 · 时长      │
+//   ├─────────────────────────────────────────┤
+//   │ 标签页：视频 13 / 音频 5 / 字幕 157      │
+//   ├─────────────────────────────────────────┤
+//   │ 格式网格（可滚动）                       │
+//   ├─────────────────────────────────────────┤
+//   │ 底部条：已选格式 · 保存位置 · 下载       │
+//   └─────────────────────────────────────────┘
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Texts } from "texts.slint";
+import { IconDownload, IconFolder, IconClose } from "icons.slint";
+
+// 一个可选格式。与前端 `FormatOption` / `AudioOption` 的展示字段对应。
+export struct FormatItem {
+    id: string,
+    /// 主标签：「1080P」「1080P 60fps」「320 kbps」
+    label: string,
+    /// 第二行：「3.32 GB · mp4」
+    meta: string,
+    /// 右上角的小徽章：「60 fps」「推荐」为空时不显示
+    badge: string,
+    /// 首个可选格式标为推荐（后端已按兼容性排序）
+    recommended: bool,
+}
+
+// 一次解析结果的展示数据。
+export struct ResultInfo {
+    title: string,
+    uploader: string,
+    /// 「1:42:30」
+    duration: string,
+    /// 「YouTube」
+    platform: string,
+    count-video: int,
+    count-audio: int,
+    count-sub: int,
+    /// 0=视频 1=音频 2=字幕
+    active-tab: int,
+    items: [FormatItem],
+    /// 已选格式的摘要：「1440P 60fps · mp4 · 74.4 MB」
+    /// 已选格式的 id。与 `items` 里的 id 比较来判断哪张卡片被选中——
+    /// 只靠摘要字符串不行：两个不同格式的摘要可能相同。
+    selected-id: string,
+    /// 已选格式的摘要：「1440P 60fps · mp4 · 74.4 MB」
+    selected-summary: string,
+    /// 保存目录（过长时由 Text 省略）
+    save-dir: string,
+}
+
+// 一个格式卡片。
+//
+// 选中态用「描边 + 淡底 + 实心圆点」三重提示：只靠描边在浅色底上对比太弱，
+// 只靠圆点在密集网格里又不够醒目。
+component FormatCard inherits Rectangle {
+    in property <FormatItem> item;
+    in property <Texts> texts;
+    in property <bool> selected: false;
+    callback picked();
+
+    // 卡片高度固定：标签行数一致时高度一致才排得整齐
+    height: 76px;
+    border-radius: Theme.r-md;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent
+        : ta.has-hover ? Theme.outline
+        : Theme.hairline;
+    background: selected ? Theme.accent-wash : Theme.surface;
+    animate border-color { duration: 120ms; }
+    animate background { duration: 120ms; }
+
+    VerticalLayout {
+        padding: Theme.s3;
+        spacing: Theme.s1;
+
+        HorizontalLayout {
+            spacing: Theme.s2;
+
+            // 单选圆点。选中时中心填实心圆——形状比颜色更容易分辨
+            Rectangle {
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                border-width: 1.5px;
+                border-color: selected ? Theme.accent : Theme.outline;
+                background: transparent;
+
+                if selected : Rectangle {
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    background: Theme.accent;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+
+            Text {
+                text: root.item.label;
+                color: Theme.ink;
+                font-size: Theme.fs-body;
+                font-weight: selected ? 600 : 500;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            // 推荐优先占徽章位：这是用户第一眼要的结论。
+            // 帧率已经在标题里（「4K 60fps」），不必再重复一个徽章。
+            if root.item.recommended : Rectangle {
+                height: 18px;
+                min-width: 34px;
+                border-radius: Theme.r-sm - 2px;
+                background: Theme.accent;
+
+                HorizontalLayout {
+                    alignment: center;
+                    padding-left: 6px;
+                    padding-right: 6px;
+
+                    Text {
+                        text: root.texts.recommended;
+                        color: Theme.on-accent;
+                        font-size: 10px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            if !root.item.recommended && root.item.badge != "" : Rectangle {
+                // Rectangle 没有 padding：用「最小宽度 + 居中文字」撑出内边距
+                height: 18px;
+                min-width: 34px;
+                border-radius: Theme.r-sm - 2px;
+                background: root.item.recommended ? Theme.accent : Theme.sunken;
+
+                HorizontalLayout {
+                    alignment: center;
+                    padding-left: 6px;
+                    padding-right: 6px;
+
+                    Text {
+                        text: root.item.badge;
+                        color: root.item.recommended ? Theme.on-accent : Theme.ink-muted;
+                        font-size: 10px;
+                        font-weight: root.item.recommended ? 600 : 400;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // 第二行右移，与标签文字对齐（避开圆点）
+        HorizontalLayout {
+            padding-left: 22px;
+
+            Text {
+                text: root.item.meta;
+                color: Theme.ink-muted;
+                font-size: Theme.fs-small;
+                overflow: elide;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+// 标签页：视频 / 音频 / 字幕。带数量，让用户知道切过去有多少选项。
+component Tab inherits Rectangle {
+    in property <string> label;
+    in property <int> count: 0;
+    in property <bool> active: false;
+    callback picked();
+
+    height: 34px;
+    border-radius: Theme.r-sm;
+    background: active ? Theme.surface : transparent;
+    drop-shadow-blur: active ? 4px : 0px;
+    drop-shadow-color: Theme.shadow-soft;
+
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: Theme.s3;
+        padding-right: Theme.s3;
+        spacing: Theme.s1;
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.ink : Theme.ink-muted;
+            font-size: Theme.fs-body;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.count;
+            color: Theme.ink-faint;
+            font-size: Theme.fs-small;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+export component ResultView inherits Rectangle {
+    in property <Texts> texts;
+    in-out property <ResultInfo> info;
+    callback back();
+    callback select-tab(int);
+    callback pick(int);
+    callback download();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: Theme.s4;
+
+        // ===== 标题卡 =====
+        Rectangle {
+            height: 96px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            border-radius: Theme.r-lg;
+
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                padding: Theme.s3;
+                spacing: Theme.s4;
+
+                // 缩略图位。真实缩略图要等 fetch 模块迁完；
+                // 用固定的 16:9 框占位，避免加载完成时整块界面跳动。
+                Rectangle {
+                    width: 128px;
+                    height: 72px;
+                    border-radius: Theme.r-sm;
+                    background: Theme.sunken;
+
+                    Text {
+                        width: 100%;
+                        height: 100%;
+                        text: root.info.duration;
+                        color: Theme.ink-muted;
+                        font-size: Theme.fs-small;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: Theme.s1;
+                    horizontal-stretch: 1;
+
+                    // 平台名 + 作者 + 时长，一行小字
+                    Text {
+                        text: root.info.platform + " · " + root.info.uploader + " · " + root.info.duration;
+                        color: Theme.ink-muted;
+                        font-size: Theme.fs-small;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: root.info.title;
+                        color: Theme.ink;
+                        font-size: Theme.fs-title;
+                        font-weight: 600;
+                        overflow: elide;
+                        wrap: word-wrap;
+                        max-height: 40px;
+                    }
+                }
+
+                // 关闭结果、回到空态
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: Theme.r-sm;
+                    background: ta.has-hover ? Theme.sunken : transparent;
+
+                    IconClose {
+                        icon-size: 14px;
+                        tint: Theme.ink-faint;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.back(); }
+                    }
+                }
+            }
+        }
+
+        // ===== 标签页 + 格式网格 + 底部条 =====
+        Rectangle {
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            border-radius: Theme.r-lg;
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                // 标签页条
+                Rectangle {
+                    height: 48px;
+                    border-width: 1px;
+                    border-color: Theme.hairline;
+
+                    HorizontalLayout {
+                        padding-left: Theme.s3;
+                        padding-right: Theme.s3;
+                        padding-top: Theme.s2;
+                        padding-bottom: Theme.s2;
+                        spacing: Theme.s1;
+
+                        Tab {
+                            label: root.texts.tab-video;
+                            count: root.info.count-video;
+                            active: root.info.active-tab == 0;
+                            picked => { root.select-tab(0); }
+                        }
+                        Tab {
+                            label: root.texts.tab-audio;
+                            count: root.info.count-audio;
+                            active: root.info.active-tab == 1;
+                            picked => { root.select-tab(1); }
+                        }
+                        Tab {
+                            label: root.texts.tab-subtitle;
+                            count: root.info.count-sub;
+                            active: root.info.active-tab == 2;
+                            picked => { root.select-tab(2); }
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+
+                // 格式网格。四列是实测的平衡点：三列时 1080P/720P 这种
+                // 常见组合要翻两屏，五列会让「1080P 60fps」这类标签被截断。
+                ScrollView {
+                    vertical-stretch: 1;
+
+                    GridLayout {
+                        padding: Theme.s3;
+                        spacing: Theme.s2;
+                        // 四列等宽
+                        for cell[i] in 4 : Rectangle {
+                            row: 20;
+                            col: i;
+                            horizontal-stretch: 1;
+                            height: 0px;
+                        }
+
+                        for item[index] in root.info.items : FormatCard {
+                            // Slint 用 Math.mod 而不是 %（% 是单位后缀）
+                            row: Math.floor(index / 4);
+                            col: Math.mod(index, 4);
+                            item: item;
+                            texts: root.texts;
+                            selected: item.id == root.info.selected-id;
+                            picked => { root.pick(index); }
+                        }
+                    }
+                }
+
+                // 底部操作条
+                Rectangle {
+                    height: 64px;
+                    border-width: 1px;
+                    border-color: Theme.hairline;
+                    background: Theme.surface;
+
+                    HorizontalLayout {
+                        cross-axis-alignment: center;
+                        padding-left: Theme.s4;
+                        padding-right: Theme.s3;
+                        spacing: Theme.s3;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            horizontal-stretch: 1;
+
+                            Text {
+                                text: root.info.selected-summary;
+                                color: Theme.ink;
+                                font-size: Theme.fs-body;
+                                font-weight: 500;
+                                overflow: elide;
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.s1;
+                                IconFolder {
+                                    icon-size: 11px;
+                                    tint: Theme.ink-faint;
+                                }
+                                Text {
+                                    text: root.texts.save-to + " " + root.info.save-dir;
+                                    color: Theme.ink-faint;
+                                    font-size: Theme.fs-small;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+
+                        // 下载按钮：整屏唯一的实心强调色
+                        Rectangle {
+                            width: 116px;
+                            height: 38px;
+                            border-radius: Theme.r-md;
+                            background: enabled ? @linear-gradient(180deg, #f0900f 0%, #dd7c05 100%)
+                                : Theme.sunken;
+                            drop-shadow-blur: enabled ? 8px : 0px;
+                            drop-shadow-color: Theme.shadow-lift;
+                            drop-shadow-offset-y: enabled ? 2px : 0px;
+
+                            property <bool> enabled: root.info.selected-id != "";
+
+                            HorizontalLayout {
+                                cross-axis-alignment: center;
+                                alignment: center;
+                                spacing: Theme.s2;
+
+                                IconDownload {
+                                    icon-size: 15px;
+                                    tint: enabled ? Theme.on-accent : Theme.ink-faint;
+                                }
+                                Text {
+                                    text: root.texts.action-download;
+                                    color: enabled ? Theme.on-accent : Theme.ink-faint;
+                                    font-size: Theme.fs-body;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            TouchArea {
+                                mouse-cursor: enabled ? pointer : default;
+                                clicked => {
+                                    if (root.info.selected-id != "") {
+                                        root.download();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
