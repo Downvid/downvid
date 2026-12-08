@@ -1,12 +1,12 @@
 // 左侧竖向导航栏。
 //
-// 为什么是左边而不是顶部：四个页面都是「整块内容」，顶部导航会和下载页的
-// 地址输入抢视觉重心；竖向导航把操作区完整让给内容，也符合桌面应用的惯例。
+// 为什么在左边：四个页面都是整块内容，顶部导航会和下载页的地址输入抢视觉重心。
+// 竖向导航把窗口右侧完整让给内容，也更符合桌面工具类应用的惯例。
 
 import { Theme } from "theme.slint";
 import { Texts } from "texts.slint";
+import { IconDownload, IconHistory, IconSettings, IconAbout } from "icons.slint";
 
-// 页面 id 与 Rust 侧 `Page` 枚举一一对应。
 export enum Page {
     download,
     history,
@@ -14,44 +14,62 @@ export enum Page {
     about,
 }
 
-// 导航项：图标位用一个汉字/符号占位，后续换成真正的图标资源。
+// 一个导航项。
+//
+// hover 与选中是两套视觉：hover 只给一层极淡的底，选中才用强调色条 + 加粗。
+// 混在一起的话，鼠标划过时看不出"当前在哪一页"。
 component RailItem inherits Rectangle {
     in property <string> label;
-    in property <string> glyph;
     in property <bool> active: false;
+    in property <int> glyph-kind: 0;
     callback clicked();
 
-    height: 38px;
-    border-radius: Theme.radius-sm;
-    background: active ? Theme.accent-soft : transparent;
+    height: 36px;
+    border-radius: Theme.r-md;
+    // hover 直接读 TouchArea 的 has-hover：另设一个 hovered 属性再手动转发，
+    // 要么漏掉退出事件，要么多一层没必要的状态。
+    background: active ? Theme.accent-wash : ta.has-hover ? Theme.sunken : transparent;
+    animate background { duration: 110ms; }
 
     HorizontalLayout {
-        padding-left: Theme.space-md;
-        padding-right: Theme.space-sm;
-        spacing: Theme.space-sm;
+        padding-left: Theme.s3;
+        padding-right: Theme.s3;
+        spacing: Theme.s3;
 
-        // active 时左侧加一条竖条：只靠底色区分在浅色主题下对比太弱
+        // 选中指示条：只靠底色区分在暖白底上对比太弱
         Rectangle {
             width: 3px;
-            height: 16px;
+            height: 18px;
             border-radius: 2px;
             background: active ? Theme.accent : transparent;
+            animate background { duration: 110ms; }
         }
 
-        Text {
-            text: root.glyph;
-            color: active ? Theme.text : Theme.text-faint;
-            font-size: 13px;
-            vertical-alignment: center;
+        if glyph-kind == 0 : IconDownload {
+            icon-size: 17px;
+            tint: active ? Theme.accent : Theme.ink-muted;
+        }
+        if glyph-kind == 1 : IconHistory {
+            icon-size: 17px;
+            tint: active ? Theme.accent : Theme.ink-muted;
+        }
+        if glyph-kind == 2 : IconSettings {
+            icon-size: 17px;
+            tint: active ? Theme.accent : Theme.ink-muted;
+        }
+        if glyph-kind == 3 : IconAbout {
+            icon-size: 17px;
+            tint: active ? Theme.accent : Theme.ink-muted;
         }
 
         Text {
             text: root.label;
-            color: active ? Theme.text : Theme.text-muted;
-            font-size: 13px;
+            color: active ? Theme.ink : Theme.ink-soft;
+            font-size: Theme.fs-body;
             font-weight: active ? 600 : 400;
             vertical-alignment: center;
             horizontal-stretch: 1;
+            overflow: elide;
         }
     }
 
@@ -64,83 +82,93 @@ component RailItem inherits Rectangle {
 export component NavRail inherits Rectangle {
     in property <Page> current;
     in property <Texts> texts;
-    in-out property <string> app-version;
+    in property <string> app-version;
     callback navigate(Page);
 
-    width: Theme.rail-width;
+    width: Theme.rail;
     background: Theme.surface;
+    // 与内容区之间只留一条极淡的线：整块背景已经分开了，粗边框会显得笨
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.hairline;
 
     VerticalLayout {
-        padding: Theme.space-md;
-        spacing: Theme.space-xs;
+        padding-top: Theme.s5;
+        padding-bottom: Theme.s4;
+        padding-left: Theme.s3;
+        padding-right: Theme.s3;
+        spacing: Theme.s1;
 
-        // 品牌区
+        // ===== 品牌 =====
         HorizontalLayout {
-            height: 44px;
-            spacing: Theme.space-sm;
-            padding-left: Theme.space-xs;
+            height: 46px;
+            spacing: Theme.s3;
+            padding-left: Theme.s2;
 
-            Rectangle {
-                width: 26px;
-                height: 26px;
-                border-radius: 8px;
-                background: Theme.accent;
-
-                Text {
-                    text: "D";
-                    color: Theme.on-accent;
-                    font-size: 14px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
+            // 用项目里的应用图标，不另画一个字母方块：
+            // 应用图标是唯一「已经定稿」的视觉资产，界面里换成别的会像另一个产品。
+            Image {
+                width: 28px;
+                height: 28px;
+                // 源文件在 app/build/，与安装包使用的是同一份
+                source: @image-url("../../../app/build/appicon.png");
+                image-fit: contain;
             }
 
             Text {
                 text: "DownVid";
-                color: Theme.text;
-                font-size: 15px;
+                color: Theme.ink;
+                font-size: Theme.fs-title;
                 font-weight: 600;
                 vertical-alignment: center;
+                letter-spacing: 0.2px;
             }
         }
 
-        Rectangle { height: Theme.space-sm; }
+        Rectangle { height: Theme.s4; }
 
         RailItem {
             label: root.texts.nav-download;
-            glyph: "↓";
+            glyph-kind: 0;
             active: root.current == Page.download;
             clicked => { root.navigate(Page.download); }
         }
         RailItem {
             label: root.texts.nav-history;
-            glyph: "≡";
+            glyph-kind: 1;
             active: root.current == Page.history;
             clicked => { root.navigate(Page.history); }
         }
         RailItem {
             label: root.texts.nav-settings;
-            glyph: "⚙";
+            glyph-kind: 2;
             active: root.current == Page.settings;
             clicked => { root.navigate(Page.settings); }
         }
         RailItem {
             label: root.texts.nav-about;
-            glyph: "i";
+            glyph-kind: 3;
             active: root.current == Page.about;
             clicked => { root.navigate(Page.about); }
         }
 
-        // 版本号贴底：和现有界面一样，排障时第一眼看得到
         Rectangle { vertical-stretch: 1; }
 
-        Text {
-            text: root.app-version;
-            color: Theme.text-faint;
-            font-size: 11px;
+        // 版本号贴底：排障时第一眼看得到
+        Rectangle {
+            height: 1px;
+            background: Theme.hairline;
+        }
+
+        Rectangle { height: Theme.s2; }
+
+        HorizontalLayout {
+            padding-left: Theme.s3;
+
+            Text {
+                text: root.app-version;
+                color: Theme.ink-faint;
+                font-size: Theme.fs-small;
+            }
         }
     }
 }

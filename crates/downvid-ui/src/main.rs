@@ -43,6 +43,7 @@ fn apply_lang(ui: &AppWindow, lang: Lang) {
         empty_hint: s.empty_hint.into(),
         status_ready: s.status_ready.into(),
         lang_switch: s.lang_switch.into(),
+        page_pending: s.page_pending.into(),
     });
     ui.set_language(lang.as_setting().into());
     ui.set_status(s.status_ready.into());
@@ -73,7 +74,12 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_ui_font(cjk_font(env.os).into());
     ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());
     apply_lang(&ui, lang);
-    ui.set_status_detail(settings_path.display().to_string().into());
+    // 状态栏只放文件名：完整路径会把状态栏撑出窗口（见 app.slint 的说明）
+    let settings_label = settings_path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    ui.set_status_detail(format!("设置：{settings_label}").into());
     if !load_note.is_empty() {
         ui.set_status(load_note.into());
     }

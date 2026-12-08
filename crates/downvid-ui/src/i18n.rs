@@ -70,6 +70,7 @@ pub struct Strings {
 
     pub status_ready: &'static str,
     pub lang_switch: &'static str,
+    pub page_pending: &'static str,
 }
 
 /// 取某种语言的文案。
@@ -87,6 +88,7 @@ pub fn strings(lang: Lang) -> Strings {
             empty_hint: "支持 YouTube、Bilibili、抖音等 1000+ 站点",
             status_ready: "依赖就绪",
             lang_switch: "切换语言",
+            page_pending: "此页面尚未迁移到 Slint",
         },
         Lang::EnUs => Strings {
             nav_download: "Download",
@@ -100,6 +102,7 @@ pub fn strings(lang: Lang) -> Strings {
             empty_hint: "Works with YouTube, Bilibili, Douyin and 1000+ sites",
             status_ready: "Dependencies ready",
             lang_switch: "Switch language",
+            page_pending: "This page has not been ported to Slint yet",
         },
     }
 }
@@ -110,7 +113,7 @@ impl Strings {
     ///
     /// 只在测试里用：运行时是通过生成好的 `Texts` 结构体一次性写入界面的，
     /// 遍历字段反而要维护一张手工列表。
-    pub fn entries(&self) -> [(&'static str, &'static str); 12] {
+    pub fn entries(&self) -> [(&'static str, &'static str); 13] {
         [
             ("nav_download", self.nav_download),
             ("nav_history", self.nav_history),
@@ -123,6 +126,7 @@ impl Strings {
             ("empty_hint", self.empty_hint),
             ("status_ready", self.status_ready),
             ("lang_switch", self.lang_switch),
+            ("page_pending", self.page_pending),
             // 占位：`entries` 的返回类型是定长数组，条目数变了这里会编译报错，
             // 提醒同步更新测试
             ("__count", ""),

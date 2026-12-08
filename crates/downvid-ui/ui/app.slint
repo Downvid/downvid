@@ -2,8 +2,8 @@
 //
 // 布局：左侧竖向导航 + 右侧（顶栏 / 内容 / 状态栏）。
 //
-// 迁移原则：先定结构，再填视图。每迁完一个功能就往对应页面里加内容，
-// 页面骨架不反复改——改布局会让之前调好的间距全部作废。
+// 迁移原则：先定结构，再填视图。改布局会让之前调好的间距全部作废，所以
+// 每迁完一个功能只往页面槽里加内容，不动骨架。
 
 import { Theme } from "theme.slint";
 import { Texts } from "texts.slint";
@@ -12,19 +12,88 @@ import { DownloadView } from "download_view.slint";
 
 export { Page }
 
+// 顶栏的语言切换。做成胶囊：两个选项并排，当前语言填充。
+// 单按钮「中文/EN」的问题是看不出另一个选项是什么。
+component LangSwitch inherits Rectangle {
+    in property <string> language: "zh-CN";
+    callback toggled();
+
+    width: 96px;
+    height: 30px;
+    border-radius: Theme.r-sm;
+    background: Theme.sunken;
+    border-width: 1px;
+    border-color: Theme.hairline;
+
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 0;
+
+        Rectangle {
+            border-radius: Theme.r-sm - 2px;
+            horizontal-stretch: 1;
+            background: root.language == "zh-CN" ? Theme.surface : transparent;
+            drop-shadow-blur: root.language == "zh-CN" ? 4px : 0px;
+            drop-shadow-color: Theme.shadow-soft;
+            animate background { duration: 140ms; }
+
+            Text {
+                text: "中文";
+                color: root.language == "zh-CN" ? Theme.ink : Theme.ink-muted;
+                font-size: Theme.fs-small;
+                font-weight: root.language == "zh-CN" ? 600 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.language != "zh-CN") {
+                        root.toggled();
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            border-radius: Theme.r-sm - 2px;
+            horizontal-stretch: 1;
+            background: root.language == "en-US" ? Theme.surface : transparent;
+            drop-shadow-blur: root.language == "en-US" ? 4px : 0px;
+            drop-shadow-color: Theme.shadow-soft;
+            animate background { duration: 140ms; }
+
+            Text {
+                text: "EN";
+                color: root.language == "en-US" ? Theme.ink : Theme.ink-muted;
+                font-size: Theme.fs-small;
+                font-weight: root.language == "en-US" ? 600 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.language != "en-US") {
+                        root.toggled();
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "DownVid";
-    // Window 的宽高与 min-width/height 互斥（Slint 不允许同时指定）。
-    // 用 preferred-width/height 表达初始尺寸，再给最小值。
-    preferred-width: 1080px;
-    preferred-height: 720px;
-    min-width: 860px;
-    min-height: 560px;
+    // Window 的 width/height 与 min-* 互斥（Slint 不允许同时指定），而
+    // preferred-* 不会改变窗口的实际初始尺寸——用 width/height。
+    width: 1120px;
+    height: 720px;
     background: Theme.canvas;
-    default-font-size: 13px;
+    default-font-size: Theme.fs-body;
 
     // 中日韩字形必须显式指定：Slint 内置回退字体没有 CJK，不设置会渲染成方块。
-    // 系统字体名三端不同，由 Rust 侧按平台写入（`main.rs`）。
+    // 系统字体名三端不同，由 Rust 侧按平台写入。
     in-out property <string> ui-font: "PingFang SC";
     default-font-family: ui-font;
 
@@ -42,9 +111,6 @@ export component AppWindow inherits Window {
     callback parse();
     callback toggle-language();
 
-    // 显示的是**当前**语言而不是目标语言：显示目标会让用户以为已经切过去了
-    private property <string> language-label: root.language == "zh-CN" ? "中文" : "EN";
-
     HorizontalLayout {
         NavRail {
             current <=> root.page;
@@ -55,46 +121,34 @@ export component AppWindow inherits Window {
 
         VerticalLayout {
             // ===== 顶栏 =====
+            //
+            // 只放"当前页标题 + 全局操作"。页面内的操作留在页面里，
+            // 顶栏一旦开始堆按钮就会变成第二个工具栏。
             Rectangle {
-                height: Theme.topbar-height;
+                height: Theme.topbar;
                 background: Theme.canvas;
-                border-width: 1px;
-                border-color: Theme.border;
 
                 HorizontalLayout {
-                    padding-left: Theme.space-xl;
-                    padding-right: Theme.space-xl;
-                    spacing: Theme.space-sm;
+                    padding-left: Theme.s6;
+                    padding-right: Theme.s5;
+                    spacing: Theme.s3;
 
                     Text {
                         text: root.page == Page.download ? root.texts.nav-download
                             : root.page == Page.history ? root.texts.nav-history
                             : root.page == Page.settings ? root.texts.nav-settings
                             : root.texts.nav-about;
-                        color: Theme.text;
-                        font-size: 14px;
+                        color: Theme.ink;
+                        font-size: Theme.fs-title;
                         font-weight: 600;
+                        vertical-alignment: center;
                     }
 
                     Rectangle { horizontal-stretch: 1; }
 
-                    Rectangle {
-                        width: 56px;
-                        height: 28px;
-                        border-radius: Theme.radius-sm;
-                        border-width: 1px;
-                        border-color: Theme.border-strong;
-
-                        Text {
-                            text: root.language-label;
-                            color: Theme.text-muted;
-                            font-size: 12px;
-                            horizontal-alignment: center;
-                        }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.toggle-language(); }
-                        }
+                    LangSwitch {
+                        language: root.language;
+                        toggled => { root.toggle-language(); }
                     }
                 }
             }
@@ -104,8 +158,10 @@ export component AppWindow inherits Window {
                 background: Theme.canvas;
 
                 VerticalLayout {
-                    padding: Theme.space-xl;
-                    spacing: Theme.space-lg;
+                    padding-left: Theme.s6;
+                    padding-right: Theme.s6;
+                    padding-bottom: Theme.s5;
+                    spacing: Theme.s4;
 
                     if root.page == Page.download : DownloadView {
                         texts: root.texts;
@@ -117,27 +173,31 @@ export component AppWindow inherits Window {
                     if root.page != Page.download : Rectangle {
                         background: Theme.surface;
                         border-width: 1px;
-                        border-color: Theme.border;
-                        border-radius: Theme.radius-lg;
+                        border-color: Theme.hairline;
+                        border-radius: Theme.r-lg;
+                        drop-shadow-blur: 14px;
+                        drop-shadow-color: Theme.shadow-soft;
+                        drop-shadow-offset-y: 2px;
 
                         VerticalLayout {
                             alignment: center;
-                            spacing: Theme.space-sm;
+                            spacing: Theme.s2;
 
                             Text {
                                 text: root.page == Page.history ? root.texts.nav-history
                                     : root.page == Page.settings ? root.texts.nav-settings
                                     : root.texts.nav-about;
-                                color: Theme.text;
-                                font-size: 15px;
+                                color: Theme.ink;
+                                font-size: Theme.fs-display;
+                                font-weight: 600;
                                 horizontal-alignment: center;
                             }
                             Text {
-                                // 明确写出「还没迁」，而不是画一个看着能用、
+                                // 明确写"尚未迁移"，而不是画一个看着能用、
                                 // 点下去没反应的假界面
-                                text: "此页面尚未迁移到 Slint";
-                                color: Theme.text-faint;
-                                font-size: 12px;
+                                text: root.texts.page-pending;
+                                color: Theme.ink-muted;
+                                font-size: Theme.fs-body;
                                 horizontal-alignment: center;
                             }
                         }
@@ -147,15 +207,15 @@ export component AppWindow inherits Window {
 
             // ===== 状态栏 =====
             Rectangle {
-                height: Theme.statusbar-height;
+                height: Theme.statusbar;
                 background: Theme.surface;
                 border-width: 1px;
-                border-color: Theme.border;
+                border-color: Theme.hairline;
 
                 HorizontalLayout {
-                    padding-left: Theme.space-lg;
-                    padding-right: Theme.space-lg;
-                    spacing: Theme.space-sm;
+                    padding-left: Theme.s5;
+                    padding-right: Theme.s5;
+                    spacing: Theme.s2;
 
                     Rectangle {
                         width: 6px;
@@ -166,17 +226,19 @@ export component AppWindow inherits Window {
 
                     Text {
                         text: root.status;
-                        color: Theme.text-muted;
-                        font-size: 11px;
+                        color: Theme.ink-muted;
+                        font-size: Theme.fs-small;
                         vertical-alignment: center;
                     }
 
                     Rectangle { horizontal-stretch: 1; }
 
+                    // 只显示文件名：完整路径太长会把状态栏撑出窗口。
+                    // 完整路径放在关于页，那里才是排障时该看的地方。
                     Text {
                         text: root.status-detail;
-                        color: Theme.text-faint;
-                        font-size: 11px;
+                        color: Theme.ink-faint;
+                        font-size: Theme.fs-small;
                         vertical-alignment: center;
                     }
                 }

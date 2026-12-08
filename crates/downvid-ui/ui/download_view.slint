@@ -1,12 +1,94 @@
 // 下载页。
 //
-// 结构：地址输入条 → 内容卡（解析结果 / 空态）。
-// 解析结果列表还没迁（parse / fetch 模块未完成），所以这里只有空态；
-// 迁完之后往 `result-slot` 里填即可，不用改页面骨架。
+// 结构：地址输入卡 → 内容卡。
+//
+// 解析结果列表还没迁（parse / fetch 未完成），所以内容卡目前只有空态。
+// 迁完之后往内容卡里填；页面骨架不用再动。
 
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Texts } from "texts.slint";
+import { IconLink, IconClipboard, IconBolt } from "icons.slint";
+
+// 主操作按钮。禁用时不是变淡，而是去掉阴影、换成灰底——只降透明度会让
+// 用户以为"能点但很淡"。
+component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> busy: false;
+    callback clicked();
+
+    width: 92px;
+    border-radius: Theme.r-md;
+    background: enabled
+        ? @linear-gradient(180deg, #f0900f 0%, #dd7c05 100%)
+        : Theme.sunken;
+    drop-shadow-blur: enabled ? 8px : 0px;
+    drop-shadow-color: Theme.shadow-lift;
+    drop-shadow-offset-y: enabled ? 2px : 0px;
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: Theme.s2;
+
+        IconBolt {
+            icon-size: 15px;
+            tint: enabled ? Theme.on-accent : Theme.ink-faint;
+        }
+        Text {
+            text: root.label;
+            color: enabled ? Theme.on-accent : Theme.ink-faint;
+            font-size: Theme.fs-body;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled && !root.busy) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+// 次要按钮：描边、无底色、hover 才浮起来
+component GhostButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    width: 82px;
+    border-radius: Theme.r-md;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.outline : Theme.divider;
+    background: ta.has-hover ? Theme.sunken : transparent;
+    animate border-color { duration: 120ms; }
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: Theme.s2;
+
+        IconClipboard {
+            icon-size: 14px;
+            tint: Theme.ink-muted;
+        }
+        Text {
+            text: root.label;
+            color: Theme.ink-soft;
+            font-size: Theme.fs-body;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
 
 export component DownloadView inherits Rectangle {
     in property <Texts> texts;
@@ -15,92 +97,61 @@ export component DownloadView inherits Rectangle {
     callback paste();
     callback parse();
 
-    // 空态与「正在解析」共用一块区域：两者的差别只有文案
-    in property <string> empty-title: root.texts.empty-title;
-    in property <string> empty-hint: root.texts.empty-hint;
-
     background: transparent;
 
     VerticalLayout {
-        spacing: Theme.space-lg;
+        spacing: Theme.s5;
 
-        // ===== 地址输入条 =====
+        // ===== 地址输入卡 =====
         Rectangle {
-            height: 62px;
+            height: 68px;
             background: Theme.surface;
             border-width: 1px;
-            border-color: root.busy ? Theme.accent : Theme.border;
-            border-radius: Theme.radius-lg;
+            // 聚焦/忙碌时边框变强调色，让"正在处理"有视觉落点
+            border-color: root.busy ? Theme.accent : Theme.hairline;
+            border-radius: Theme.r-lg;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: Theme.shadow-soft;
+            drop-shadow-offset-y: 2px;
+            animate border-color { duration: 140ms; }
 
             HorizontalLayout {
-                padding: Theme.space-md;
-                spacing: Theme.space-sm;
+                padding: Theme.s3;
+                spacing: Theme.s2;
 
-                Rectangle {
-                    background: Theme.sunken;
-                    border-radius: Theme.radius-md;
+                // 输入区不再套一层描边容器：LineEdit 是 std-widgets，自带背景且
+                // 改不掉，外面再包一个白底盒子会变成「盒子里还有一个盒子」。
+                // 直接让 LineEdit 当输入框本身，左侧只放一个链接图标。
+                HorizontalLayout {
+                    padding-left: Theme.s3;
+                    padding-right: Theme.s3;
+                    spacing: Theme.s3;
                     horizontal-stretch: 1;
 
-                    HorizontalLayout {
-                        padding-left: Theme.space-md;
-                        padding-right: Theme.space-md;
-                        spacing: Theme.space-sm;
+                    IconLink {
+                        icon-size: 16px;
+                        tint: Theme.ink-faint;
+                    }
 
-                        Text {
-                            text: "🔗";
-                            font-size: 13px;
-                        }
-
-                        LineEdit {
-                            text <=> root.url-text;
-                            placeholder-text: root.texts.url-placeholder;
-                            font-size: 14px;
-                            vertical-stretch: 1;
-                        }
+                    LineEdit {
+                        text <=> root.url-text;
+                        placeholder-text: root.texts.url-placeholder;
+                        font-size: Theme.fs-body + 1px;
+                        vertical-stretch: 1;
+                        horizontal-stretch: 1;
                     }
                 }
 
-                // 粘贴：次要操作，描边按钮
-                Rectangle {
-                    width: 64px;
-                    border-radius: Theme.radius-md;
-                    border-width: 1px;
-                    border-color: Theme.border-strong;
-
-                    Text {
-                        text: root.texts.action-paste;
-                        color: Theme.text;
-                        font-size: 13px;
-                        horizontal-alignment: center;
-                    }
-                    TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.paste(); }
-                    }
+                GhostButton {
+                    label: root.texts.action-paste;
+                    clicked => { root.paste(); }
                 }
 
-                // 解析：主操作，实心强调色。空地址时禁用——
-                // 让用户先看到「不可点」比点了没反应好
-                Rectangle {
-                    width: 88px;
-                    border-radius: Theme.radius-md;
-                    background: root.url-text == "" || root.busy ? Theme.accent-soft : Theme.accent;
-
-                    Text {
-                        text: root.texts.action-parse;
-                        color: root.url-text == "" || root.busy ? Theme.text-muted : Theme.on-accent;
-                        font-size: 13px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                    }
-                    TouchArea {
-                        mouse-cursor: root.url-text == "" || root.busy ? default : pointer;
-                        clicked => {
-                            if (root.url-text != "" && !root.busy) {
-                                root.parse();
-                            }
-                        }
-                    }
+                PrimaryButton {
+                    label: root.texts.action-parse;
+                    enabled: root.url-text != "" && !root.busy;
+                    busy: root.busy;
+                    clicked => { root.parse(); }
                 }
             }
         }
@@ -109,26 +160,56 @@ export component DownloadView inherits Rectangle {
         Rectangle {
             background: Theme.surface;
             border-width: 1px;
-            border-color: Theme.border;
-            border-radius: Theme.radius-lg;
+            border-color: Theme.hairline;
+            border-radius: Theme.r-lg;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: Theme.shadow-lift;
+            drop-shadow-offset-y: 3px;
+            // 撑满剩余高度：卡片高度跟着窗口走，内容在卡内垂直居中，
+            // 底部就不会留出一截没人管的空白
             vertical-stretch: 1;
 
+            // 垂直居中靠上下两个 spacer：VerticalLayout 的 alignment 控制的是
+            // 交叉轴（水平），主轴方向只能用 stretch 分配剩余空间。
             VerticalLayout {
-                alignment: center;
-                spacing: Theme.space-sm;
+                Rectangle { vertical-stretch: 1; }
+
+                // 空态主图用应用图标：比一个通用「链接」符号更能说明这是哪款应用。
+                // horizontal-stretch 必须显式给：VerticalLayout 的 alignment 只管
+                // 交叉轴，子项不加 stretch 时会从左侧排版而不是居中。
+                HorizontalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+
+                    Image {
+                        width: 64px;
+                        height: 64px;
+                        source: @image-url("../../../app/build/appicon.png");
+                        image-fit: contain;
+                    }
+                }
+
+                Rectangle { height: Theme.s4; }
 
                 Text {
-                    text: root.empty-title;
-                    color: Theme.text;
-                    font-size: 15px;
+                    text: root.texts.empty-title;
+                    color: Theme.ink;
+                    font-size: Theme.fs-display;
+                    font-weight: 600;
                     horizontal-alignment: center;
+                    letter-spacing: -0.2px;
                 }
+
+                Rectangle { height: Theme.s1; }
+
                 Text {
-                    text: root.empty-hint;
-                    color: Theme.text-muted;
-                    font-size: 12px;
+                    text: root.texts.empty-hint;
+                    color: Theme.ink-muted;
+                    font-size: Theme.fs-body;
                     horizontal-alignment: center;
                 }
+
+                Rectangle { vertical-stretch: 1; }
             }
         }
     }

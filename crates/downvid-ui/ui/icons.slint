@@ -1,0 +1,59 @@
+// 图标。
+//
+// 为什么不用 emoji：三端 emoji 字体不同，同一个「⚙」在 macOS 是彩色、
+// 在 Linux 可能缺字形直接显示成豆腐块。用矢量路径则完全可控。
+//
+// 统一 24×24 视图框、1.6px 线宽、圆头端点——这是线性图标最容易保持一致的一组
+// 参数。改线宽会立刻显得比别的图标"重"。
+
+import { Theme } from "theme.slint";
+
+// 线性图标基座。子元素只提供 commands。
+component Stroke inherits Path {
+    in property <length> icon-size: 18px;
+    in property <color> tint: Theme.ink-muted;
+
+    width: icon-size;
+    height: icon-size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: tint;
+    stroke-width: 1.7px;
+    stroke-line-cap: round;
+    fill: transparent;
+}
+
+// 向下箭头 + 托盘
+export component IconDownload inherits Stroke {
+    commands: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3";
+}
+
+// 列表
+export component IconHistory inherits Stroke {
+    commands: "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01";
+}
+
+// 滑块（设置）
+export component IconSettings inherits Stroke {
+    commands: "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6";
+}
+
+// 信息圆
+export component IconAbout inherits Stroke {
+    commands: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 16v-4 M12 8h.01";
+}
+
+// 链接（地址输入框左侧）
+export component IconLink inherits Stroke {
+    commands: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71";
+}
+
+// 剪贴板（粘贴按钮）
+export component IconClipboard inherits Stroke {
+    commands: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z";
+}
+
+// 闪电（解析按钮）
+export component IconBolt inherits Stroke {
+    commands: "M13 2 3 14h9l-1 8 10-12h-9l1-8z";
+}
