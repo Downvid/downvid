@@ -27,7 +27,7 @@ Rust，界面也不再是 Svelte 运行时。Go 与 Wails 在 2.x 期间逐步�
 | 0 | `version` / `asset` / `manifest` | `cargo test` + 与发布脚本对拍 | 完成 |
 | 1 | `appdir` / `settings` | 与 Go 侧逐字段、逐路径对拍 | 完成 |
 | 2 | 清单检查 + 下载 + SHA-256 校验 | 本地假服务器 7 个用例 + 线上真实清单 | 完成 |
-| 3 | `history` / `fetch` / `download`（进程管理、进度解析） | 与 Go 侧共用同一批进度样本 | 待做 |
+| 3 | `history` / `download_args` / `progress` / `runner` | Go/Rust 对拍 + 真进程测试 | 完成（`fetch` 待做） |
 | 4 | `parse` / `jsruntime` / `pluginhost` | 插件协议重设计（换成 rquickjs），单独出文档 | 待做 |
 | 5 | 新界面（**Slint**）：布局骨架 + 设置读写已通 | 与现有界面逐屏对照 | 进行中 |
 | 6 | 打包与自更新（代替 Wails 产物） | 三平台真机安装 + 一次自动更新 | 待做 |

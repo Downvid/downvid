@@ -68,3 +68,4 @@ jobs:
         run: |
           node scripts/crosscheck-update-rules.mjs
           node scripts/crosscheck-settings.mjs
+          node scripts/crosscheck-download-args.mjs

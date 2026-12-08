@@ -1,0 +1,149 @@
+{
+  "说明": [
+    "Go 与 Rust 的 yt-dlp 参数组装对拍用的输入。",
+    "两边读同一份文件，输出完整 argv 后逐元素比较。",
+    "字段名刻意用 Go 的 JSON 键（首字母大写），这样 Go 侧零转换；",
+    "Rust 侧用 serde rename 对齐。"
+  ],
+  "cases": [
+    {
+      "Name": "视频+音频（默认模板）",
+      "OutputDir": "/out",
+      "Options": { "URL": "https://example.com/v", "FormatID": "137" },
+      "Context": {}
+    },
+    {
+      "Name": "视频自带音轨",
+      "OutputDir": "/out",
+      "Options": { "URL": "https://example.com/v", "FormatID": "22", "HasAudio": true },
+      "Context": {}
+    },
+    {
+      "Name": "音频模式",
+      "OutputDir": "/out",
+      "Options": { "URL": "https://example.com/v", "FormatID": "140", "DownloadMode": "audio" },
+      "Context": {}
+    },
+    {
+      "Name": "字幕模式",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://example.com/v",
+        "DownloadMode": "subtitle",
+        "Subtitles": ["zh-Hans", "en"]
+      },
+      "Context": {}
+    },
+    {
+      "Name": "视频带人工+自动字幕",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://example.com/v",
+        "FormatID": "137",
+        "Subtitles": ["zh-Hans"],
+        "AutoSubtitles": ["en", "ja"]
+      },
+      "Context": {}
+    },
+    {
+      "Name": "用户模板已含高度",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://example.com/v",
+        "FormatID": "137",
+        "FilenameTmpl": "%(title)s [%(height)sp].%(ext)s"
+      },
+      "Context": {}
+    },
+    {
+      "Name": "用户模板含字面清晰度标签",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://example.com/v",
+        "FormatID": "137",
+        "FilenameTmpl": "%(title)s [1080p60-137].%(ext)s"
+      },
+      "Context": {}
+    },
+    {
+      "Name": "用户模板缺扩展名",
+      "OutputDir": "/out",
+      "Options": { "URL": "https://example.com/v", "FormatID": "137", "FilenameTmpl": "%(title)s" },
+      "Context": {}
+    },
+    {
+      "Name": "代理 + aria2 + ffmpeg",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://example.com/v",
+        "FormatID": "137",
+        "TaskID": "task-1",
+        "Proxy": "http://127.0.0.1:7890"
+      },
+      "Context": {
+        "Aria2Path": "/opt/aria2c",
+        "FfmpegLocation": "/home/u/.downvid/runtime/bin"
+      }
+    },
+    {
+      "Name": "关闭加速",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://example.com/v",
+        "FormatID": "137",
+        "Acceleration": { "Enabled": false, "MaxConnections": 16 }
+      },
+      "Context": { "Aria2Path": "/opt/aria2c" }
+    },
+    {
+      "Name": "YouTube 连接数截到 8",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://www.youtube.com/watch?v=x",
+        "FormatID": "137",
+        "Acceleration": { "Enabled": true, "MaxConnections": 16 }
+      },
+      "Context": { "Aria2Path": "/opt/aria2c" }
+    },
+    {
+      "Name": "YouTube + JS 运行时",
+      "OutputDir": "/out",
+      "Options": { "URL": "https://youtu.be/abc", "FormatID": "137" },
+      "Context": {
+        "JSRuntime": { "Kind": "node", "Path": "/Applications/DownVid.app/Contents/MacOS/DownVid" }
+      }
+    },
+    {
+      "Name": "多音轨指定语言",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://example.com/v",
+        "FormatID": "137",
+        "AudioTrack": { "FormatID": "251", "Language": "ja", "IsM3u8": false }
+      },
+      "Context": {}
+    },
+    {
+      "Name": "m3u8 音轨直接用它",
+      "OutputDir": "/out",
+      "Options": {
+        "URL": "https://example.com/v",
+        "FormatID": "137",
+        "AudioTrack": { "FormatID": "251-1", "Language": "en", "IsM3u8": true }
+      },
+      "Context": {}
+    },
+    {
+      "Name": "extractor 额外参数",
+      "OutputDir": "/out",
+      "Options": { "URL": "https://twitter.com/x/status/1", "FormatID": "137" },
+      "Context": { "ExtractorArgs": ["--extractor-args", "twitter:api=syndication"] }
+    },
+    {
+      "Name": "任务 id 含斜杠",
+      "OutputDir": "/out",
+      "Options": { "URL": "https://example.com/v", "FormatID": "137", "TaskID": "abc/def" },
+      "Context": { "Aria2Path": "/opt/aria2c" }
+    }
+  ]
+}

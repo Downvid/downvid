@@ -15,5 +15,16 @@ serde_json = "1"
 ureq = { version = "3", features = ["rustls"] }
 sha2 = "0.10"
 
-[lints]
-workspace = true
+# POSIX 上结束进程组要发 `kill(-pid, SIGTERM)`，std 没有这个能力。
+# 只在 unix 上引入；Windows 走 taskkill /T。
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# 不继承 workspace 的 `unsafe_code = forbid`：结束进程组只能调 libc::kill，
+# std 没有安全封装。这里降到 deny，并在那一处显式 `#[allow(unsafe_code)]`
+# 说明为什么需要；其余任何 unsafe 仍然编译失败。
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

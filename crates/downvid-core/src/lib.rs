@@ -11,6 +11,10 @@
 //! | [`version`] | `app/internal/update/sources.go` 的 `CompareVersions` |
 //! | [`asset`] | `selfupdate.go` 的 `ClassifyAsset` / `PickInstallAsset`、`wml.go` 的 `WMLInstallableKind`、`scripts/lib/update-manifest.mjs` |
 //! | [`manifest`] | `scripts/lib/update-manifest.mjs` 的 `buildManifest` 的校验部分 |
+//! | [`download_args`] | `app/internal/download/ytdlp_args.go`（参数逐字契约） |
+//! | [`history`] | `app/internal/history`（判重、原子落盘、损坏备份） |
+//! | [`progress`] | `app/internal/download/progress_line.go`（进度与换流） |
+//! | [`runner`] | `app/internal/download/run.go`（并发上限、进程树、暂停） |
 //! | [`update`] | `app/internal/update` 的发现 + 下载 + SHA-256 |
 //!
 //! # 迁移规则
@@ -24,7 +28,11 @@
 
 pub mod appdir;
 pub mod asset;
+pub mod download_args;
+pub mod history;
 pub mod manifest;
+pub mod progress;
+pub mod runner;
 pub mod settings;
 pub mod update;
 pub mod version;
