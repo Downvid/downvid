@@ -164,6 +164,7 @@ export component AppWindow inherits Window {
     callback select-tab(int);
     callback pick(int);
     callback download();
+    callback check-update();
     callback window-close();
     callback window-minimize();
     callback window-toggle-maximize();
@@ -224,6 +225,33 @@ export component AppWindow inherits Window {
                 }
 
                 Rectangle { horizontal-stretch: 1; }
+
+                // 检查更新：放在标题栏是因为它是全局操作，不属于任何一页
+                Rectangle {
+                    height: 28px;
+                    min-width: 76px;
+                    border-radius: Theme.r-sm;
+                    background: ta.has-hover ? Theme.sunken : transparent;
+                    animate background { duration: 120ms; }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        padding-left: Theme.s2;
+                        padding-right: Theme.s2;
+
+                        Text {
+                            text: root.texts.action-check-update;
+                            color: Theme.ink-muted;
+                            font-size: Theme.fs-small;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.check-update(); }
+                    }
+                }
 
                 LangSwitch {
                     language: root.language;

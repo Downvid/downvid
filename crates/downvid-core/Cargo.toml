@@ -10,6 +10,10 @@ description = "DownVid 的核心逻辑（Rust 迁移中）"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# HTTP：只用来读清单和下载安装包。用 rustls，不依赖系统 OpenSSL
+# （三个平台的 CI 都要能编，装 OpenSSL 开发包是最常见的构建失败源）。
+ureq = { version = "3", features = ["rustls"] }
+sha2 = "0.10"
 
 [lints]
 workspace = true

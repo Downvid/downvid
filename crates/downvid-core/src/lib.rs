@@ -11,6 +11,7 @@
 //! | [`version`] | `app/internal/update/sources.go` 的 `CompareVersions` |
 //! | [`asset`] | `selfupdate.go` 的 `ClassifyAsset` / `PickInstallAsset`、`wml.go` 的 `WMLInstallableKind`、`scripts/lib/update-manifest.mjs` |
 //! | [`manifest`] | `scripts/lib/update-manifest.mjs` 的 `buildManifest` 的校验部分 |
+//! | [`update`] | `app/internal/update` 的发现 + 下载 + SHA-256 |
 //!
 //! # 迁移规则
 //!
@@ -25,4 +26,5 @@ pub mod appdir;
 pub mod asset;
 pub mod manifest;
 pub mod settings;
+pub mod update;
 pub mod version;

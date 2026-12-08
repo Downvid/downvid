@@ -60,6 +60,8 @@ fn apply_lang(ui: &AppWindow, lang: Lang) {
         save_to: s.save_to.into(),
         result_back: s.result_back.into(),
         recommended: s.recommended.into(),
+        action_check_update: s.action_check_update.into(),
+        status_checking: s.status_checking.into(),
     });
     ui.set_language(lang.as_setting().into());
     ui.set_status(s.status_ready.into());
@@ -175,6 +177,68 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_download_view_state(ViewState::Transfers);
     }
 
+    // ===== 检查更新 =====
+    //
+    // 真网络、真清单：这一步验证的是 core 里的 update 模块（发现 + 选产物 +
+    // 下载 + SHA-256），不是界面。所以它放在标题栏——全局操作，不属于任何一页。
+    //
+    // 检查本身可能有 30 秒超时，绝不能占住界面线程：放到独立线程，
+    // 结果用 invoke_from_event_loop 送回界面。
+    let weak = ui.as_weak();
+    let current_version = std::env::var("DOWNVID_UI_VERSION")
+        .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
+    ui.on_check_update(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let strings = i18n::strings(Lang::from_setting(&ui.get_language()));
+        ui.set_status(strings.status_checking.into());
+
+        let weak = weak.clone();
+        let current = current_version.clone();
+        std::thread::spawn(move || {
+            let options = downvid_core::update::CheckOptions::new(current);
+            let message = match downvid_core::update::check(&options) {
+                Ok(result) if result.available => {
+                    let platform_hint = if result.asset.is_some() {
+                        "可自动更新"
+                    } else {
+                        "需手动下载"
+                    };
+                    format!(
+                        "发现新版本 {}（{}）{}",
+                        result.latest_version, platform_hint, "，点「下载」开始"
+                    )
+                }
+                Ok(result) => {
+                    if result.incomplete {
+                        format!(
+                            "无法确认最新版本（{} 个源不可用）",
+                            result.failed_sources.len()
+                        )
+                    } else {
+                        format!("已是最新版本（{}）", result.latest_version)
+                    }
+                }
+                Err(err) => format!("检查失败：{err}"),
+            };
+            eprintln!("[check-update] {message}");
+            let weak = weak.clone();
+            if let Err(err) = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_status(message.into());
+                }
+            }) {
+                eprintln!("[check-update] 回送界面失败：{err}");
+            }
+        });
+    });
+
+    // 开发/验证用：启动就检查一次，不用手点
+    if std::env::var("DOWNVID_UI_CHECK_UPDATE").as_deref() == Ok("1") {
+        ui.invoke_check_update();
+    }
+
     // ===== 格式选择 =====
     //
     // 这三条是**真逻辑**，不是占位：选中哪张卡片、切到哪个标签页、底部摘要
@@ -282,11 +346,17 @@ fn main() -> Result<(), slint::PlatformError> {
     // 而且截到的是「屏幕」不是「窗口」——尺寸、缩放、遮挡都会影响判断。
     // take_snapshot 拿到的就是这个窗口的光栅结果。
     let snapshot_timer = slint::Timer::default();
+    // 默认 400ms；涉及网络的场景（如自动检查更新）用
+    // DOWNVID_UI_SNAPSHOT_DELAY_MS 延后，否则拍到的还是「正在检查…」
+    let snapshot_delay = std::env::var("DOWNVID_UI_SNAPSHOT_DELAY_MS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(400);
     if let Ok(path) = std::env::var("DOWNVID_UI_SNAPSHOT") {
         let weak = ui.as_weak();
         snapshot_timer.start(
             slint::TimerMode::SingleShot,
-            std::time::Duration::from_millis(400),
+            std::time::Duration::from_millis(snapshot_delay),
             move || {
                 if let Some(ui) = weak.upgrade() {
                     match ui.window().take_snapshot() {
