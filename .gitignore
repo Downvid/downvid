@@ -90,3 +90,9 @@ app/build/darwin/Info.dev.plist
 
 # Rust（crates/ 迁移中）
 /target/
+
+#cf
+.wrangler/
+
+# zeroth
+.zeroth/
