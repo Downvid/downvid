@@ -8,7 +8,7 @@ package manifest
 import rt "github.com/yxxbc/downvid/backend/internal/runtime"
 
 // YtDlpTag yt-dlp nightly 构建的固定 tag（日期版本号）
-const YtDlpTag = "2026.12.06.003813"
+const YtDlpTag = "2026.12.07.232651"
 
 // FFmpegTag ffmpeg-static 的固定 tag
 const FFmpegTag = "b6.1.1"
@@ -33,27 +33,27 @@ const (
 // 为空的 Bundled 表示该平台两包相同（Windows），无需回退。
 var ytdlpAssets = map[string]ytdlpAsset{
 	"darwin/arm64": {
-		Name: "yt-dlp", SHA256: "6719564a18c764419522d0da8dea1f54c4ee49f47e0e2bdde91962b75ac45173",
-		Bundled: "yt-dlp_macos", BundledSHA256: "14e6290825a925e0cd1650a6358bd024d5c00438ed3dafb6fda60c5f94de1554",
+		Name: "yt-dlp", SHA256: "d5334587756e2f8fe6428f9986549575dd616fc7aecb34676795b366232353ab",
+		Bundled: "yt-dlp_macos", BundledSHA256: "c7b3070a05658b534a04f71f3ebb987eaf1d43ec1632c62a39af245c8c0497ba",
 		ZipApp: true,
 	},
 	"darwin/x64": {
-		Name: "yt-dlp", SHA256: "6719564a18c764419522d0da8dea1f54c4ee49f47e0e2bdde91962b75ac45173",
-		Bundled: "yt-dlp_macos", BundledSHA256: "14e6290825a925e0cd1650a6358bd024d5c00438ed3dafb6fda60c5f94de1554",
+		Name: "yt-dlp", SHA256: "d5334587756e2f8fe6428f9986549575dd616fc7aecb34676795b366232353ab",
+		Bundled: "yt-dlp_macos", BundledSHA256: "c7b3070a05658b534a04f71f3ebb987eaf1d43ec1632c62a39af245c8c0497ba",
 		ZipApp: true,
 	},
 	"linux/x64": {
-		Name: "yt-dlp", SHA256: "6719564a18c764419522d0da8dea1f54c4ee49f47e0e2bdde91962b75ac45173",
-		Bundled: "yt-dlp_linux", BundledSHA256: "5b8f1effcbcb788914db3286fe39085adef90c3dd0708afe7b58e201dc99e634",
+		Name: "yt-dlp", SHA256: "d5334587756e2f8fe6428f9986549575dd616fc7aecb34676795b366232353ab",
+		Bundled: "yt-dlp_linux", BundledSHA256: "38ceefc39d98eca1af4a6374f7d9b18c5b26ec6a6d8efed0f184607a85b3240d",
 		ZipApp: true,
 	},
 	"linux/arm64": {
-		Name: "yt-dlp", SHA256: "6719564a18c764419522d0da8dea1f54c4ee49f47e0e2bdde91962b75ac45173",
-		Bundled: "yt-dlp_linux_aarch64", BundledSHA256: "952c7005af8c7cdf9b29875147db0f35d4f6b5791e4a7c2e6db320a733fb5cc8",
+		Name: "yt-dlp", SHA256: "d5334587756e2f8fe6428f9986549575dd616fc7aecb34676795b366232353ab",
+		Bundled: "yt-dlp_linux_aarch64", BundledSHA256: "c4f50d3ff738a608af7ed2026c40b8161b6f0875f32de3986194e3438509bc5b",
 		ZipApp: true,
 	},
 	"win32/x64": {
-		Name: "yt-dlp.exe", SHA256: "9db0ba46560d444d555a1629752d2e9cd7316ce2ffe4bf074595c23b46f640f1",
+		Name: "yt-dlp.exe", SHA256: "af63e62847bf2dc26dd840709f5955f894d733b66f8e3a6f8ef45d61e848395b",
 		Bundled: "", BundledSHA256: "",
 		ZipApp: false,
 	},
