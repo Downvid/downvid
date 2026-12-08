@@ -93,11 +93,16 @@ var classifyRules = []struct {
 	// `Fresh cookies (not necessarily logged in) are needed`：不需要登录，但必须有
 	// 一次真实浏览器会话产生的 cookie（ttwid / msToken 等）。归到 authentication，
 	// 界面才会提示去配置 Cookie，而不是说「无法解析该链接」。
-	{KindAuthentication, regexp.MustCompile(`(?i)Sign in|private video|登录|authentication|cookies? .{0,40}needed`)},
+	// `only works when logged-in`（vimeo）与 `Sign in to confirm`（YouTube 反机器人页）
+	// 都是「要凭证」，不是「链接坏了」。这条是 Rust 对拍时补的：
+	// 原先 vimeo 会被判成 unknown，界面只说「无法解析该链接」。
+	{KindAuthentication, regexp.MustCompile(`(?i)Sign in|private video|登录|authentication|cookies? .{0,40}needed|logged-?in`)},
 	{KindRateLimit, regexp.MustCompile(`(?i)429|Too Many Requests`)},
 	{KindAccessDenied, regexp.MustCompile(`(?i)403|Forbidden`)},
 	{KindNetwork, regexp.MustCompile(`(?i)timed? out|timeout|network|Unable to download.*page|ConnectionError`)},
-	{KindNotFound, regexp.MustCompile(`(?i)Video unavailable|404|not found|已被删除`)},
+	// yt-dlp 的原文是 `This video is unavailable`；只写 `Video unavailable`
+	// 会漏掉中间那个 is（跑真实链接时发现的，Rust 对拍也确认了同一处）
+	{KindNotFound, regexp.MustCompile(`(?i)video (is )?unavailable|404|not found|已被删除`)},
 }
 
 // ClassifyParseError 判断错误类别。

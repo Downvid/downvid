@@ -90,6 +90,7 @@ pub struct Strings {
     pub recommended: &'static str,
     pub action_check_update: &'static str,
     pub status_checking: &'static str,
+    pub status_parsing: &'static str,
 }
 
 /// 取某种语言的文案。
@@ -125,6 +126,7 @@ pub fn strings(lang: Lang) -> Strings {
             recommended: "推荐",
             action_check_update: "检查更新",
             status_checking: "正在检查更新…",
+            status_parsing: "正在解析…",
         },
         Lang::EnUs => Strings {
             nav_download: "Download",
@@ -156,6 +158,7 @@ pub fn strings(lang: Lang) -> Strings {
             recommended: "Recommended",
             action_check_update: "Check updates",
             status_checking: "Checking for updates…",
+            status_parsing: "Parsing…",
         },
     }
 }
@@ -166,7 +169,7 @@ impl Strings {
     ///
     /// 只在测试里用：运行时是通过生成好的 `Texts` 结构体一次性写入界面的，
     /// 遍历字段反而要维护一张手工列表。
-    pub fn entries(&self) -> [(&'static str, &'static str); 30] {
+    pub fn entries(&self) -> [(&'static str, &'static str); 31] {
         [
             ("nav_download", self.nav_download),
             ("nav_history", self.nav_history),
@@ -197,6 +200,7 @@ impl Strings {
             ("recommended", self.recommended),
             ("action_check_update", self.action_check_update),
             ("status_checking", self.status_checking),
+            ("status_parsing", self.status_parsing),
             // 占位：`entries` 的返回类型是定长数组，条目数变了这里会编译报错，
             // 提醒同步更新测试
             ("__count", ""),

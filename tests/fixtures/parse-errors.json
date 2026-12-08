@@ -1,0 +1,99 @@
+{
+  "说明": [
+    "Go 与 Rust 的错误分类对拍输入。",
+    "启发式规则靠上游文案，改一句就可能失配——只有对拍能及时发现。"
+  ],
+  "cases": [
+    {
+      "Name": "unsupported",
+      "Raw": "ERROR: Unsupported URL: https://x/y"
+    },
+    {
+      "Name": "invalid url",
+      "Raw": "ERROR: not a valid URL"
+    },
+    {
+      "Name": "format unavailable",
+      "Raw": "ERROR: Requested format is not available"
+    },
+    {
+      "Name": "page reload",
+      "Raw": "WARNING: The page needs to be reloaded"
+    },
+    {
+      "Name": "challenge",
+      "Raw": "ERROR: signature extraction failed"
+    },
+    {
+      "Name": "authentication sign in",
+      "Raw": "ERROR: Sign in to confirm you're not a bot"
+    },
+    {
+      "Name": "vimeo logged-in",
+      "Raw": "ERROR: [vimeo] 1: The web client only works when logged-in."
+    },
+    {
+      "Name": "access denied",
+      "Raw": "ERROR: HTTP Error 403: Forbidden"
+    },
+    {
+      "Name": "rate limit",
+      "Raw": "ERROR: HTTP Error 429: Too Many Requests"
+    },
+    {
+      "Name": "network timeout",
+      "Raw": "ERROR: Unable to download webpage: timeout"
+    },
+    {
+      "Name": "not found",
+      "Raw": "ERROR: [youtube] abc: This video is unavailable"
+    },
+    {
+      "Name": "not found 404",
+      "Raw": "ERROR: HTTP Error 404: Not Found"
+    },
+    {
+      "Name": "douyin platform blocked",
+      "Raw": "ERROR: 403 Forbidden ArgusSecurityPlugin Signature Not Found"
+    },
+    {
+      "Name": "kuaishou captcha",
+      "Raw": "graphql error: Need captcha"
+    },
+    {
+      "Name": "marker wins",
+      "Raw": "[[parse-error:rate-limit]]403 Forbidden"
+    },
+    {
+      "Name": "chinese marker",
+      "Raw": "错误类别：authentication\n该视频需要登录"
+    },
+    {
+      "Name": "unknown marker falls through",
+      "Raw": "[[parse-error:whatever]]Unsupported URL"
+    },
+    {
+      "Name": "unrecognized",
+      "Raw": "some unrelated log line"
+    },
+    {
+      "Name": "empty",
+      "Raw": ""
+    },
+    {
+      "Name": "douyin url context",
+      "Raw": "ERROR: Unsupported URL",
+      "URL": "https://v.douyin.com/abc"
+    },
+    {
+      "Name": "kuaishou url context",
+      "Raw": "ERROR: Unsupported URL",
+      "URL": "https://v.kuaishou.com/abc"
+    },
+    {
+      "Name": "neutral url context",
+      "Raw": "ERROR: Unsupported URL",
+      "URL": "https://example.com/x"
+    }
+  ]
+}

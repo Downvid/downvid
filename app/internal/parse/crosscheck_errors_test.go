@@ -1,147 +1,66 @@
 package parse
 
-// TS ↔ Go 交叉验证（由 scripts/crosscheck-port.mjs 驱动）。
+// 错误分类的对拍：Rust 版与这里必须对同一段 yt-dlp 输出给出同一类别。
 //
-// 覆盖错误分类、脱敏诊断、YouTube 回退策略——这三块决定用户看到什么提示、
-// 以及「提交 Issue」按钮出不出现。判错了不会报错，只会让提示变成废话。
+// 分类错了不会崩，只会让用户看到错误的建议：把「缺签名」说成「请检查 Cookies」，
+// 用户会反复去配 Cookies，而那条路是死的。这段逻辑又是启发式匹配，
+// 上游改一句文案就可能失配——只有对拍能及时发现。
+//
+// 由 `scripts/crosscheck-parse-errors.mjs` 驱动。
+
 import (
 	"encoding/json"
 	"os"
 	"testing"
 )
 
-func crossModuleParseTx() string {
-	if m := os.Getenv("DOWNVID_CROSSCHECK_MODULE"); m != "" {
-		return m
-	}
-	return "parse-error"
+type crosscheckErrCase struct {
+	Name string `json:"Name"`
+	Raw  string `json:"Raw"`
+	URL  string `json:"URL"`
 }
 
-func TestCrossCheckParseError(t *testing.T) {
-	casesPath := "/tmp/downvid-cases-" + crossModuleParseTx() + ".json"
-	tsPath := "/tmp/downvid-tsout-" + crossModuleParseTx() + ".json"
-
-	raw, err := os.ReadFile(casesPath)
-	if err != nil {
-		t.Skipf("无 %s（先跑 pnpm crosscheck:port --module=parse-error）", casesPath)
-	}
-	tsRaw, err := os.ReadFile(tsPath)
-	if err != nil {
-		t.Skipf("无 %s", tsPath)
-	}
-
-	var cases []struct {
-		Kind     string `json:"kind"`
-		Raw      string `json:"raw"`
-		Versions struct {
-			Ytdlp   string `json:"ytdlp"`
-			Runtime string `json:"runtime"`
-		} `json:"versions"`
-	}
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
-	}
-	var want []json.RawMessage
-	if err := json.Unmarshal(tsRaw, &want); err != nil {
-		t.Fatal(err)
-	}
-	if len(cases) != len(want) {
-		t.Fatalf("用例数不一致 %d vs %d", len(cases), len(want))
-	}
-
-	for i, c := range cases {
-		var got any
-		switch c.Kind {
-		case "classify":
-			got = string(ClassifyParseError(c.Raw))
-		case "diagnostic":
-			got = ParseDiagnostic(c.Raw, Versions{Ytdlp: c.Versions.Ytdlp, Runtime: c.Versions.Runtime})
-		default:
-			t.Fatalf("用例 %d 未知 kind=%q", i, c.Kind)
-		}
-
-		gotJSON, _ := json.Marshal(got)
-		var gotVal, wantVal any
-		_ = json.Unmarshal(gotJSON, &gotVal)
-		_ = json.Unmarshal(want[i], &wantVal)
-
-		gotNorm, _ := json.Marshal(gotVal)
-		wantNorm, _ := json.Marshal(wantVal)
-		if string(gotNorm) != string(wantNorm) {
-			t.Errorf("用例 %d（%s）不一致\n got: %s\nwant: %s", i, c.Kind, gotNorm, want[i])
-		}
-	}
-	t.Logf("交叉验证通过：%d 组错误分类/诊断与 TS 逐字一致", len(cases))
+type crosscheckErrFile struct {
+	Cases []crosscheckErrCase `json:"cases"`
 }
 
-func TestCrossCheckYoutubeRetry(t *testing.T) {
-	casesPath := "/tmp/downvid-cases-youtube-retry.json"
-	tsPath := "/tmp/downvid-tsout-youtube-retry.json"
-	if m := os.Getenv("DOWNVID_CROSSCHECK_MODULE"); m == "youtube-retry" {
-		// 正常路径
-	} else if m != "" {
-		// 别的模块在跑，跳过
-		t.Skip("当前模块不是 youtube-retry")
+func TestCrosscheckErrorsDump(t *testing.T) {
+	out := os.Getenv("DOWNVID_CROSSCHECK_ERRORS_OUT")
+	if out == "" {
+		t.Skip("只在 crosscheck-parse-errors.mjs 里运行")
+	}
+	path := os.Getenv("DOWNVID_CROSSCHECK_ERRORS_IN")
+	if path == "" {
+		t.Fatal("缺少 DOWNVID_CROSSCHECK_ERRORS_IN")
 	}
 
-	raw, err := os.ReadFile(casesPath)
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Skipf("无 %s（先跑 pnpm crosscheck:port --module=youtube-retry）", casesPath)
+		t.Fatalf("读取 fixture 失败：%v", err)
 	}
-	tsRaw, err := os.ReadFile(tsPath)
+	var fixture crosscheckErrFile
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatalf("fixture 不是合法 JSON：%v", err)
+	}
+
+	type row struct {
+		Name string `json:"name"`
+		Kind string `json:"kind"`
+	}
+	rows := make([]row, 0, len(fixture.Cases))
+	for _, c := range fixture.Cases {
+		kind := ClassifyParseError(c.Raw)
+		if c.URL != "" {
+			kind = classifyForURL(c.Raw, c.URL)
+		}
+		rows = append(rows, row{Name: c.Name, Kind: string(kind)})
+	}
+
+	data, err := json.MarshalIndent(rows, "", "  ")
 	if err != nil {
-		t.Skipf("无 %s", tsPath)
+		t.Fatalf("序列化失败：%v", err)
 	}
-
-	var cases []struct {
-		Kind    string     `json:"kind"`
-		Err     string     `json:"err"`
-		State   RetryState `json:"state"`
-		Version string     `json:"version"`
+	if err := os.WriteFile(out, data, 0o644); err != nil {
+		t.Fatalf("写输出失败：%v", err)
 	}
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
-	}
-	var want []json.RawMessage
-	if err := json.Unmarshal(tsRaw, &want); err != nil {
-		t.Fatal(err)
-	}
-	if len(cases) != len(want) {
-		t.Fatalf("用例数不一致 %d vs %d", len(cases), len(want))
-	}
-
-	for i, c := range cases {
-		var got any
-		switch c.Kind {
-		case "retry":
-			next := NextYoutubeRetry(c.Err, c.State, c.Version)
-			if next == nil {
-				got = nil
-			} else {
-				got = map[string]any{"manifests": next.Manifests, "client": next.Client}
-			}
-		case "args":
-			args := YoutubeExtractorArgs(c.State)
-			// TS 返回 [] 而 Go 返回 nil —— 归一化成空数组
-			if args == nil {
-				args = []string{}
-			}
-			got = args
-		default:
-			t.Fatalf("用例 %d 未知 kind=%q", i, c.Kind)
-		}
-
-		gotJSON, _ := json.Marshal(got)
-		var gotVal, wantVal any
-		_ = json.Unmarshal(gotJSON, &gotVal)
-		_ = json.Unmarshal(want[i], &wantVal)
-
-		gotNorm, _ := json.Marshal(gotVal)
-		wantNorm, _ := json.Marshal(wantVal)
-		if string(gotNorm) != string(wantNorm) {
-			t.Errorf("用例 %d（%s err=%q state=%+v v=%q）不一致\n got: %s\nwant: %s",
-				i, c.Kind, c.Err, c.State, c.Version, gotNorm, want[i])
-		}
-	}
-	t.Logf("交叉验证通过：%d 组 YouTube 回退与 TS 逐字一致", len(cases))
 }

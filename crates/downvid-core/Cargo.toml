@@ -13,6 +13,8 @@ serde_json = "1"
 # HTTP：只用来读清单和下载安装包。用 rustls，不依赖系统 OpenSSL
 # （三个平台的 CI 都要能编，装 OpenSSL 开发包是最常见的构建失败源）。
 ureq = { version = "3", features = ["rustls"] }
+# 错误分类靠 yt-dlp 的输出做启发式匹配，与 Go 侧同一批正则。
+regex = "1"
 sha2 = "0.10"
 
 # POSIX 上结束进程组要发 `kill(-pid, SIGTERM)`，std 没有这个能力。

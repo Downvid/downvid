@@ -97,6 +97,12 @@ pub struct Tasks {
     paused: Arc<Mutex<std::collections::HashSet<String>>>,
     /// 待汇报的结束通知。
     finished: Arc<Mutex<Vec<Finished>>>,
+    /// 已结束的任务 id。
+    ///
+    /// 用来**丢弃迟到的进度消息**：`run` 返回后通道里可能还压着几条 Update，
+    /// 它们会把已完成的条目改回「下载中」，界面就永远停在 99%。
+    /// 这是跑测试时抓到的真实竞态，不是测试写法问题。
+    done_ids: Arc<Mutex<std::collections::HashSet<String>>>,
     pub ytdlp_path: Option<PathBuf>,
     pub aria2_path: Option<PathBuf>,
     pub ffmpeg_dir: Option<PathBuf>,
@@ -120,6 +126,7 @@ impl Tasks {
             rx: Mutex::new(rx),
             paused: Arc::new(Mutex::new(std::collections::HashSet::new())),
             finished: Arc::new(Mutex::new(Vec::new())),
+            done_ids: Arc::new(Mutex::new(std::collections::HashSet::new())),
             ytdlp_path,
             aria2_path,
             ffmpeg_dir,
@@ -189,6 +196,7 @@ impl Tasks {
         let tx = self.tx.clone();
         let runner = Arc::clone(&self.runner);
         let paused = Arc::clone(&self.paused);
+        let done_ids = Arc::clone(&self.done_ids);
         let task_id = id.clone();
 
         std::thread::spawn(move || {
@@ -324,6 +332,12 @@ impl Tasks {
                 ),
             };
 
+            // 先登记「已结束」，再写最终状态：这样 drain 里任何迟到的
+            // Update 都会被丢掉
+            if let Ok(mut set) = done_ids.lock() {
+                set.insert(task_id.clone());
+            }
+
             // 合并最终状态到已有条目上：title / meta 由 UI 侧维护，
             // 这里只覆盖状态字段
             if let Ok(mut map) = entries.lock() {
@@ -370,6 +384,15 @@ impl Tasks {
         while let Ok(message) = rx.try_recv() {
             match message {
                 Message::Update(patch) => {
+                    // 迟到的进度消息不能覆盖已完成的条目
+                    let already_done = self
+                        .done_ids
+                        .lock()
+                        .map(|set| set.contains(&patch.id))
+                        .unwrap_or(false);
+                    if already_done {
+                        continue;
+                    }
                     if let Ok(mut map) = self.entries.lock() {
                         if let Some(entry) = map.get_mut(&patch.id) {
                             entry.state = patch.state;

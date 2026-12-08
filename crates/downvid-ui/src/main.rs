@@ -64,6 +64,7 @@ fn apply_lang(ui: &AppWindow, lang: Lang) {
         recommended: s.recommended.into(),
         action_check_update: s.action_check_update.into(),
         status_checking: s.status_checking.into(),
+        status_parsing: s.status_parsing.into(),
     });
     ui.set_language(lang.as_setting().into());
     ui.set_status(s.status_ready.into());
@@ -428,18 +429,64 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    let weak = ui.as_weak();
-    ui.on_parse(move || {
-        if let Some(ui) = weak.upgrade() {
-            let url = ui.get_url_text();
-            if url.trim().is_empty() {
+    // ===== 真解析 =====
+    //
+    // 起 yt-dlp 拿 info JSON → 组装格式列表 → 写进结果页。
+    // 解析要等站点响应（可能几十秒），所以放到独立线程，结果回送 UI 线程。
+    {
+        let weak = ui.as_weak();
+        let settings_for_parse = Store::new(&settings_path);
+        let cache_dir = env.user_data().join("parse-cache");
+        let ytdlp = tasks.ytdlp_path.clone();
+        ui.on_parse(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let url = ui.get_url_text().trim().to_string();
+            if url.is_empty() {
                 return;
             }
-            // 解析链路（parse / fetch / jsruntime）还没迁。回显输入而不是
-            // 清空，用户能确认自己粘对了。
-            ui.set_status(format!("解析：{}（解析模块尚未迁移）", url.trim()).into());
-        }
-    });
+            let Some(ytdlp) = ytdlp.clone() else {
+                ui.set_status("找不到 yt-dlp，请先在「设置 → 运行依赖」里安装".into());
+                return;
+            };
+
+            let strings = i18n::strings(Lang::from_setting(&ui.get_language()));
+            ui.set_status(strings.status_parsing.into());
+
+            let settings = settings_for_parse.load().unwrap_or_default();
+            let cache_dir = cache_dir.clone();
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let mut options =
+                    downvid_core::parse_run::ParseOptions::new(&ytdlp, url.clone(), cache_dir);
+                options.proxy = settings.proxy.clone();
+                options.timeout = std::time::Duration::from_secs(90);
+
+                let result = downvid_core::parse_run::parse(&options);
+
+                let weak = weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match result {
+                        Ok(outcome) => {
+                            let info = outcome.info;
+                            ui.set_result(ui_result_from(&info, &settings));
+                            ui.set_download_view_state(ViewState::Result);
+                            ui.set_status(
+                                format!("解析完成：{} 个格式", info.formats.len()).into(),
+                            );
+                        }
+                        Err(err) => {
+                            // 用户看的是可行动的文案；诊断留给日志
+                            eprintln!("[parse] {}", err.diagnostic);
+                            ui.set_status(err.message.into());
+                        }
+                    }
+                });
+            });
+        });
+    }
 
     // 开发期截图：设了 DOWNVID_UI_SNAPSHOT=<file.ppm> 时，窗口起来 400ms 后
     // 导出真实渲染结果并退出。
@@ -619,6 +666,87 @@ fn demo_shell(
         } else {
             settings.download_dir.clone().into()
         },
+    }
+}
+
+/// 核心解析结果 → 界面结构。
+///
+/// 只搬运，不做判断：格式列表、音轨、字幕都已在核心算好，这里再算一遍
+/// 就会出现「界面显示的与下载用的不一致」。
+fn ui_result_from(
+    info: &downvid_core::parse_info::VideoInfo,
+    settings: &downvid_core::settings::Settings,
+) -> ResultInfo {
+    let items: Vec<FormatItem> = info
+        .formats
+        .iter()
+        .enumerate()
+        .map(|(index, format)| FormatItem {
+            id: format.format_id.clone().into(),
+            label: format.quality.clone().into(),
+            meta: {
+                let mut parts = vec![format.ext.clone()];
+                if format.filesize > 0 {
+                    parts.push(downvid_core::progress::format_bytes(format.filesize));
+                }
+                parts.retain(|p| !p.is_empty());
+                parts.join(" · ").into()
+            },
+            badge: if format.fps > 0 {
+                format!("{} fps", format.fps).into()
+            } else {
+                "".into()
+            },
+            recommended: index == 0,
+        })
+        .collect();
+
+    let selected = info.formats.first();
+    ResultInfo {
+        title: info.title.clone().into(),
+        uploader: info.uploader.clone().into(),
+        duration: format_duration(info.duration).into(),
+        platform: downvid_core::parse_info::platform_of(&info.webpage_url)
+            .to_uppercase()
+            .into(),
+        count_video: info.formats.len() as i32,
+        count_audio: info.audio_formats.len() as i32,
+        count_sub: info.subtitles.len() as i32,
+        active_tab: 0,
+        items: slint::ModelRc::new(slint::VecModel::from(items)),
+        selected_id: selected
+            .map(|f| f.format_id.clone().into())
+            .unwrap_or_default(),
+        selected_summary: selected
+            .map(|f| {
+                let size = if f.filesize > 0 {
+                    format!(" · {}", downvid_core::progress::format_bytes(f.filesize))
+                } else {
+                    String::new()
+                };
+                format!("{} · {}{}", f.quality, f.ext, size)
+            })
+            .unwrap_or_default()
+            .into(),
+        save_dir: if settings.download_dir.is_empty() {
+            "~/Downloads".into()
+        } else {
+            settings.download_dir.clone().into()
+        },
+    }
+}
+
+/// 秒数 → `h:mm:ss` / `m:ss`。
+fn format_duration(seconds: f64) -> String {
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return String::new();
+    }
+    let total = seconds.round() as i64;
+    let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
     }
 }
 
