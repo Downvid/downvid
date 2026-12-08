@@ -71,6 +71,14 @@ pub struct Strings {
     pub status_ready: &'static str,
     pub lang_switch: &'static str,
     pub page_pending: &'static str,
+
+    pub title_transfers: &'static str,
+    pub state_downloading: &'static str,
+    pub state_merging: &'static str,
+    pub state_completed: &'static str,
+    pub state_paused: &'static str,
+    pub action_cancel: &'static str,
+    pub action_open_folder: &'static str,
 }
 
 /// 取某种语言的文案。
@@ -89,6 +97,13 @@ pub fn strings(lang: Lang) -> Strings {
             status_ready: "依赖就绪",
             lang_switch: "切换语言",
             page_pending: "此页面尚未迁移到 Slint",
+            title_transfers: "下载任务",
+            state_downloading: "下载中",
+            state_merging: "正在合并音视频",
+            state_completed: "已完成",
+            state_paused: "已暂停",
+            action_cancel: "取消",
+            action_open_folder: "打开所在文件夹",
         },
         Lang::EnUs => Strings {
             nav_download: "Download",
@@ -103,6 +118,13 @@ pub fn strings(lang: Lang) -> Strings {
             status_ready: "Dependencies ready",
             lang_switch: "Switch language",
             page_pending: "This page has not been ported to Slint yet",
+            title_transfers: "Transfers",
+            state_downloading: "Downloading",
+            state_merging: "Merging audio and video",
+            state_completed: "Completed",
+            state_paused: "Paused",
+            action_cancel: "Cancel",
+            action_open_folder: "Show in folder",
         },
     }
 }
@@ -113,7 +135,7 @@ impl Strings {
     ///
     /// 只在测试里用：运行时是通过生成好的 `Texts` 结构体一次性写入界面的，
     /// 遍历字段反而要维护一张手工列表。
-    pub fn entries(&self) -> [(&'static str, &'static str); 13] {
+    pub fn entries(&self) -> [(&'static str, &'static str); 20] {
         [
             ("nav_download", self.nav_download),
             ("nav_history", self.nav_history),
@@ -127,6 +149,13 @@ impl Strings {
             ("status_ready", self.status_ready),
             ("lang_switch", self.lang_switch),
             ("page_pending", self.page_pending),
+            ("title_transfers", self.title_transfers),
+            ("state_downloading", self.state_downloading),
+            ("state_merging", self.state_merging),
+            ("state_completed", self.state_completed),
+            ("state_paused", self.state_paused),
+            ("action_cancel", self.action_cancel),
+            ("action_open_folder", self.action_open_folder),
             // 占位：`entries` 的返回类型是定长数组，条目数变了这里会编译报错，
             // 提醒同步更新测试
             ("__count", ""),

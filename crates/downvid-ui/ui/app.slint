@@ -1,25 +1,67 @@
 // DownVid 主窗口。
 //
-// 布局：左侧竖向导航 + 右侧（顶栏 / 内容 / 状态栏）。
+// 布局：
 //
-// 迁移原则：先定结构，再填视图。改布局会让之前调好的间距全部作废，所以
-// 每迁完一个功能只往页面槽里加内容，不动骨架。
+//   ┌───────────────────────────────────────────────┐
+//   │ 标题栏（自绘）：窗口按钮 · 页面标题 · 语言切换 │
+//   ├──────────┬────────────────────────────────────┤
+//   │ 竖向导航 │ 内容区                             │
+//   │          ├────────────────────────────────────┤
+//   │          │ 状态栏                             │
+//   └──────────┴────────────────────────────────────┘
+//
+// 为什么自绘标题栏：原生标题栏由系统按自己的材质画，和应用的暖白底拼在一起
+// 会出现一条看得见的「另一块区域」（macOS 上是半透明材质）。`no-frame: true`
+// 之后整个窗口都是我们的画布，也就没有拼接缝。窗口拖动由 `WindowMoveArea`
+// 交给系统处理，缩放由 `resize-border-width` 负责。
 
 import { Theme } from "theme.slint";
 import { Texts } from "texts.slint";
 import { NavRail, Page } from "nav_rail.slint";
-import { DownloadView } from "download_view.slint";
+import { DownloadView, ViewState, Task } from "download_view.slint";
 
 export { Page }
+export { ViewState, Task }
 
-// 顶栏的语言切换。做成胶囊：两个选项并排，当前语言填充。
-// 单按钮「中文/EN」的问题是看不出另一个选项是什么。
+// 窗口按钮（红/黄/绿）。macOS 的交通灯语义，跨平台保持一致：
+// 用户对「左上角三个圆点」的心智模型是通用的。
+component WindowLight inherits Rectangle {
+    in property <color> tone;
+    in property <color> tone-hover;
+    in property <string> glyph;
+    in property <color> glyph-color: #5c2b00;
+    callback clicked();
+
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: ta.has-hover ? tone-hover : tone;
+    animate background { duration: 90ms; }
+
+    // 悬停才显示符号：平时三个纯色圆点更安静
+    if ta.has-hover : Text {
+        text: root.glyph;
+        color: root.glyph-color;
+        font-size: 9px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 顶栏的语言切换。胶囊：两个选项并排，当前语言填充。
+// 单按钮「中文/EN」看不出另一个选项是什么。
 component LangSwitch inherits Rectangle {
     in property <string> language: "zh-CN";
     callback toggled();
 
     width: 96px;
-    height: 30px;
+    height: 28px;
     border-radius: Theme.r-sm;
     background: Theme.sunken;
     border-width: 1px;
@@ -27,7 +69,6 @@ component LangSwitch inherits Rectangle {
 
     HorizontalLayout {
         padding: 2px;
-        spacing: 0;
 
         Rectangle {
             border-radius: Theme.r-sm - 2px;
@@ -85,8 +126,10 @@ component LangSwitch inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "DownVid";
-    // Window 的 width/height 与 min-* 互斥（Slint 不允许同时指定），而
-    // preferred-* 不会改变窗口的实际初始尺寸——用 width/height。
+    // 无边框：整个窗口都是自己的画布，避免原生标题栏和内容拼接出接缝
+    no-frame: true;
+    // 无边框窗口必须自己给一个缩放边，否则四边拖不动
+    resize-border-width: 6px;
     width: 1120px;
     height: 720px;
     background: Theme.canvas;
@@ -105,141 +148,185 @@ export component AppWindow inherits Window {
     in-out property <string> status-detail: "";
     in-out property <string> app-version: "";
     in-out property <string> language: "zh-CN";
+    in-out property <ViewState> download-view-state: ViewState.empty;
+    in-out property <[Task]> tasks: [];
 
     // ===== 交给 Rust 处理的动作 =====
     callback paste();
     callback parse();
     callback toggle-language();
+    callback pause-toggled(int);
+    callback cancel(int);
+    callback reveal(int);
+    callback window-close();
+    callback window-minimize();
+    callback window-toggle-maximize();
 
-    HorizontalLayout {
-        NavRail {
-            current <=> root.page;
-            texts: root.texts;
-            app-version: root.app-version;
-            navigate(p) => { root.page = p; }
+    VerticalLayout {
+        // ===== 标题栏 =====
+        Rectangle {
+            height: 42px;
+            background: Theme.canvas;
+            border-width: 1px;
+            border-color: Theme.hairline;
+
+            // 拖动区铺满整条标题栏。文档保证「纯点击不触发移动」，
+            // 所以放在它上面的按钮依然可点。
+            WindowMoveArea {}
+
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                padding-left: Theme.s4;
+                padding-right: Theme.s3;
+                spacing: Theme.s2;
+
+                // 三个窗口按钮之间贴得近、和后面的内容拉开距离——这是 macOS 的惯例
+                WindowLight {
+                    tone: #ff5f57;
+                    tone-hover: #fe3b30;
+                    glyph: "×";
+                    glyph-color: #6b0d08;
+                    clicked => { root.window-close(); }
+                }
+                WindowLight {
+                    tone: #febc2e;
+                    tone-hover: #fdae1c;
+                    glyph: "−";
+                    glyph-color: #7a4a00;
+                    clicked => { root.window-minimize(); }
+                }
+                WindowLight {
+                    tone: #28c840;
+                    tone-hover: #1aad2b;
+                    glyph: "+";
+                    glyph-color: #0a5212;
+                    clicked => { root.window-toggle-maximize(); }
+                }
+
+                Rectangle { width: Theme.s3; }
+
+                // 页面标题放在标题栏里：顶栏不再单独占一条，省下 52px
+                Text {
+                    text: root.page == Page.download ? root.texts.nav-download
+                        : root.page == Page.history ? root.texts.nav-history
+                        : root.page == Page.settings ? root.texts.nav-settings
+                        : root.texts.nav-about;
+                    color: Theme.ink;
+                    font-size: Theme.fs-body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                LangSwitch {
+                    language: root.language;
+                    toggled => { root.toggle-language(); }
+                }
+            }
         }
 
-        VerticalLayout {
-            // ===== 顶栏 =====
-            //
-            // 只放"当前页标题 + 全局操作"。页面内的操作留在页面里，
-            // 顶栏一旦开始堆按钮就会变成第二个工具栏。
-            Rectangle {
-                height: Theme.topbar;
-                background: Theme.canvas;
-
-                HorizontalLayout {
-                    padding-left: Theme.s6;
-                    padding-right: Theme.s5;
-                    spacing: Theme.s3;
-
-                    Text {
-                        text: root.page == Page.download ? root.texts.nav-download
-                            : root.page == Page.history ? root.texts.nav-history
-                            : root.page == Page.settings ? root.texts.nav-settings
-                            : root.texts.nav-about;
-                        color: Theme.ink;
-                        font-size: Theme.fs-title;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-
-                    Rectangle { horizontal-stretch: 1; }
-
-                    LangSwitch {
-                        language: root.language;
-                        toggled => { root.toggle-language(); }
-                    }
+        // ===== 主体：导航 + 内容 =====
+        HorizontalLayout {
+            VerticalLayout {
+                NavRail {
+                    current <=> root.page;
+                    texts: root.texts;
+                    app-version: root.app-version;
+                    navigate(p) => { root.page = p; }
                 }
             }
 
-            // ===== 内容区 =====
-            Rectangle {
-                background: Theme.canvas;
+            VerticalLayout {
+                Rectangle {
+                    background: Theme.canvas;
 
-                VerticalLayout {
-                    padding-left: Theme.s6;
-                    padding-right: Theme.s6;
-                    padding-bottom: Theme.s5;
-                    spacing: Theme.s4;
+                    VerticalLayout {
+                        padding-left: Theme.s6;
+                        padding-right: Theme.s6;
+                        padding-top: Theme.s4;
+                        padding-bottom: Theme.s5;
+                        spacing: Theme.s4;
 
-                    if root.page == Page.download : DownloadView {
-                        texts: root.texts;
-                        url-text <=> root.url-text;
-                        paste => { root.paste(); }
-                        parse => { root.parse(); }
-                    }
+                        if root.page == Page.download : DownloadView {
+                            texts: root.texts;
+                            url-text <=> root.url-text;
+                            state <=> root.download-view-state;
+                            tasks <=> root.tasks;
+                            paste => { root.paste(); }
+                            parse => { root.parse(); }
+                            pause-toggled(i) => { root.pause-toggled(i); }
+                            cancel(i) => { root.cancel(i); }
+                            reveal(i) => { root.reveal(i); }
+                        }
 
-                    if root.page != Page.download : Rectangle {
-                        background: Theme.surface;
-                        border-width: 1px;
-                        border-color: Theme.hairline;
-                        border-radius: Theme.r-lg;
-                        drop-shadow-blur: 14px;
-                        drop-shadow-color: Theme.shadow-soft;
-                        drop-shadow-offset-y: 2px;
+                        if root.page != Page.download : Rectangle {
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.hairline;
+                            border-radius: Theme.r-lg;
 
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: Theme.s2;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: Theme.s2;
 
-                            Text {
-                                text: root.page == Page.history ? root.texts.nav-history
-                                    : root.page == Page.settings ? root.texts.nav-settings
-                                    : root.texts.nav-about;
-                                color: Theme.ink;
-                                font-size: Theme.fs-display;
-                                font-weight: 600;
-                                horizontal-alignment: center;
-                            }
-                            Text {
-                                // 明确写"尚未迁移"，而不是画一个看着能用、
-                                // 点下去没反应的假界面
-                                text: root.texts.page-pending;
-                                color: Theme.ink-muted;
-                                font-size: Theme.fs-body;
-                                horizontal-alignment: center;
+                                Text {
+                                    text: root.page == Page.history ? root.texts.nav-history
+                                        : root.page == Page.settings ? root.texts.nav-settings
+                                        : root.texts.nav-about;
+                                    color: Theme.ink;
+                                    font-size: Theme.fs-display;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                }
+                                Text {
+                                    // 明确写「尚未迁移」，而不是画一个看着能用、
+                                    // 点下去没反应的假界面
+                                    text: root.texts.page-pending;
+                                    color: Theme.ink-muted;
+                                    font-size: Theme.fs-body;
+                                    horizontal-alignment: center;
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // ===== 状态栏 =====
-            Rectangle {
-                height: Theme.statusbar;
-                background: Theme.surface;
-                border-width: 1px;
-                border-color: Theme.hairline;
+                // ===== 状态栏 =====
+                Rectangle {
+                    height: Theme.statusbar;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.hairline;
 
-                HorizontalLayout {
-                    padding-left: Theme.s5;
-                    padding-right: Theme.s5;
-                    spacing: Theme.s2;
+                    HorizontalLayout {
+                        cross-axis-alignment: center;
+                        padding-left: Theme.s5;
+                        padding-right: Theme.s5;
+                        spacing: Theme.s2;
 
-                    Rectangle {
-                        width: 6px;
-                        height: 6px;
-                        border-radius: 3px;
-                        background: Theme.ok;
-                    }
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.ok;
+                        }
 
-                    Text {
-                        text: root.status;
-                        color: Theme.ink-muted;
-                        font-size: Theme.fs-small;
-                        vertical-alignment: center;
-                    }
+                        Text {
+                            text: root.status;
+                            color: Theme.ink-muted;
+                            font-size: Theme.fs-small;
+                            vertical-alignment: center;
+                        }
 
-                    Rectangle { horizontal-stretch: 1; }
+                        Rectangle { horizontal-stretch: 1; }
 
-                    // 只显示文件名：完整路径太长会把状态栏撑出窗口。
-                    // 完整路径放在关于页，那里才是排障时该看的地方。
-                    Text {
-                        text: root.status-detail;
-                        color: Theme.ink-faint;
-                        font-size: Theme.fs-small;
-                        vertical-alignment: center;
+                        Text {
+                            text: root.status-detail;
+                            color: Theme.ink-faint;
+                            font-size: Theme.fs-small;
+                            vertical-alignment: center;
+                        }
                     }
                 }
             }

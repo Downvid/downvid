@@ -8,11 +8,11 @@ repository.workspace = true
 description = "DownVid 的 Slint 界面（2.x 迁移中）"
 
 [dependencies]
-slint = "1"
+slint = "1.19"
 downvid-core = { path = "../downvid-core" }
 
 [build-dependencies]
-slint-build = "1"
+slint-build = "1.19"
 
 # 不继承 workspace 的 lints：那里是 `unsafe_code = forbid`，而 Slint 生成的代码
 # 带 `#[allow(unsafe_code)]`，`forbid` 不允许被内部 allow 覆盖，会直接编译失败。

@@ -1,24 +1,54 @@
 // 下载页。
 //
-// 结构：地址输入卡 → 内容卡。
+// 三种状态共用一个内容卡，靠 Rust 侧写入的 `state` 切换：
 //
-// 解析结果列表还没迁（parse / fetch 未完成），所以内容卡目前只有空态。
-// 迁完之后往内容卡里填；页面骨架不用再动。
+//   empty     —— 还没解析：空态引导
+//   transfers —— 有任务（下载中 / 暂停 / 完成）：任务列表
+//
+// 为什么不把「下载中」做成右侧抽屉：左导航已经把窗口切成两块，再加第三条
+// 竖栏会挤成三栏，而任务行本身很窄（一条进度 + 两个按钮），纵向排更省地方。
 
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Texts } from "texts.slint";
-import { IconLink, IconClipboard, IconBolt } from "icons.slint";
+import {
+    IconLink, IconClipboard, IconBolt, IconPause, IconPlay, IconClose, IconFolder,
+} from "icons.slint";
 
-// 主操作按钮。禁用时不是变淡，而是去掉阴影、换成灰底——只降透明度会让
-// 用户以为"能点但很淡"。
+// 内容卡的状态。与 Rust 侧 `DownloadState` 一一对应。
+export enum ViewState {
+    empty,
+    transfers,
+}
+
+// 一条下载任务的快照。Rust 侧按进度事件更新这个结构体的字段。
+//
+// 为什么要快照而不是让界面自己算：进度、速度、剩余时间来自 yt-dlp 的输出行，
+// 解析与状态机都在 Rust；界面只负责显示。把状态机放进 .slint 会让
+// 「暂停后恢复」这类逻辑没法单测。
+export struct Task {
+    title: string,
+    /// 格式摘要，例如「144P · mp4 · 74.4 MB」
+    meta: string,
+    /// 0..1
+    progress: float,
+    /// 右侧的状态文案（下载中 / 正在合并 / 已暂停 / 已完成）
+    state-text: string,
+    /// 速度或大小，例如「3.2 MB/s · 剩余 12 秒」
+    detail: string,
+    /// 0=下载中 1=暂停 2=完成 3=合并
+    kind: int,
+    /// 行内强调色：下载中用琥珀，完成用绿，暂停/失败用灰
+    accent-ok: bool,
+}
+
 component PrimaryButton inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
-    in property <bool> busy: false;
     callback clicked();
 
     width: 92px;
+    height: 40px;
     border-radius: Theme.r-md;
     background: enabled
         ? @linear-gradient(180deg, #f0900f 0%, #dd7c05 100%)
@@ -29,7 +59,7 @@ component PrimaryButton inherits Rectangle {
     animate background { duration: 120ms; }
 
     HorizontalLayout {
-        alignment: center;
+        cross-axis-alignment: center;
         spacing: Theme.s2;
 
         IconBolt {
@@ -48,19 +78,19 @@ component PrimaryButton inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => {
-            if (root.enabled && !root.busy) {
+            if (root.enabled) {
                 root.clicked();
             }
         }
     }
 }
 
-// 次要按钮：描边、无底色、hover 才浮起来
 component GhostButton inherits Rectangle {
     in property <string> label;
     callback clicked();
 
-    width: 82px;
+    width: 84px;
+    height: 40px;
     border-radius: Theme.r-md;
     border-width: 1px;
     border-color: ta.has-hover ? Theme.outline : Theme.divider;
@@ -69,7 +99,7 @@ component GhostButton inherits Rectangle {
     animate background { duration: 120ms; }
 
     HorizontalLayout {
-        alignment: center;
+        cross-axis-alignment: center;
         spacing: Theme.s2;
 
         IconClipboard {
@@ -90,12 +120,171 @@ component GhostButton inherits Rectangle {
     }
 }
 
+// 行内小图标按钮（暂停 / 取消 / 打开文件夹）。
+component IconAction inherits Rectangle {
+    in property <bool> hovered: false;
+    callback clicked();
+    width: 30px;
+    height: 30px;
+    border-radius: Theme.r-sm;
+    background: ta.has-hover ? Theme.sunken : transparent;
+    animate background { duration: 100ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 一条任务。
+component TaskRow inherits Rectangle {
+    in property <Task> task;
+    in property <Texts> texts;
+    in property <int> index;
+    callback pause-toggled(int);
+    callback cancel(int);
+    callback reveal(int);
+
+    height: 74px;
+    border-radius: Theme.r-md;
+    background: Theme.surface;
+
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: Theme.s2;
+        padding-right: Theme.s3;
+        spacing: Theme.s3;
+
+        // 缩略图位：还没有真实缩略图（解析结果里才有），先用序号占位。
+        // 加序号而不是留一个灰块，是因为「第几个任务」在多任务时确实有用。
+        Rectangle {
+            width: 56px;
+            height: 40px;
+            border-radius: Theme.r-sm;
+            background: Theme.accent-wash;
+
+            // 一个 Text 填满父框再居中：套两层布局反而会出现
+            // 「文字贴在角的左边」——布局主轴的对齐和元素自身的对齐是两回事。
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.index + 1;
+                color: Theme.accent;
+                font-size: Theme.fs-body;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // 标题 + 元信息 + 进度条
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.s1;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.task.title;
+                color: Theme.ink;
+                font-size: Theme.fs-body;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.task.meta;
+                color: Theme.ink-muted;
+                font-size: Theme.fs-small;
+                overflow: elide;
+            }
+
+            // 进度条：不用 std 的 ProgressIndicator（样式改不动），自绘一条。
+            // 两个宽度都要显式写：不写时 Rectangle 的**首选宽度是 0**，
+            // 布局会按子元素内容反推，结果整条进度条缩在中间。
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.sunken;
+
+                Rectangle {
+                    x: 0;
+                    width: max(4px, parent.width * root.task.progress);
+                    height: parent.height;
+                    border-radius: 2px;
+                    background: root.task.accent-ok ? Theme.ok
+                        : (root.task.kind == 1 ? Theme.ink-faint : Theme.accent);
+                    animate width { duration: 220ms; }
+                }
+            }
+        }
+
+        // 状态与速度
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.s1;
+            width: 132px;
+
+            Text {
+                text: root.task.state-text;
+                color: root.task.accent-ok ? Theme.ok : Theme.ink-soft;
+                font-size: Theme.fs-small;
+                horizontal-alignment: right;
+            }
+            Text {
+                text: root.task.detail;
+                color: Theme.ink-faint;
+                font-size: Theme.fs-small;
+                horizontal-alignment: right;
+            }
+        }
+
+        // 操作：暂停/继续、打开文件夹、取消
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            spacing: Theme.s1;
+
+            IconAction {
+                clicked => { root.pause-toggled(root.index); }
+                if root.task.kind == 1 : IconPlay {
+                    icon-size: 15px;
+                    tint: Theme.ink-soft;
+                }
+                if root.task.kind != 1 : IconPause {
+                    icon-size: 15px;
+                    tint: Theme.ink-soft;
+                }
+            }
+
+            IconAction {
+                clicked => { root.reveal(root.index); }
+                IconFolder {
+                    icon-size: 15px;
+                    tint: Theme.ink-muted;
+                }
+            }
+
+            IconAction {
+                clicked => { root.cancel(root.index); }
+                IconClose {
+                    icon-size: 15px;
+                    tint: Theme.ink-muted;
+                }
+            }
+        }
+    }
+}
+
 export component DownloadView inherits Rectangle {
     in property <Texts> texts;
     in-out property <string> url-text;
     in-out property <bool> busy: false;
+    in-out property <ViewState> state: ViewState.empty;
+    in-out property <[Task]> tasks: [];
     callback paste();
     callback parse();
+    callback pause-toggled(int);
+    callback cancel(int);
+    callback reveal(int);
 
     background: transparent;
 
@@ -107,7 +296,6 @@ export component DownloadView inherits Rectangle {
             height: 68px;
             background: Theme.surface;
             border-width: 1px;
-            // 聚焦/忙碌时边框变强调色，让"正在处理"有视觉落点
             border-color: root.busy ? Theme.accent : Theme.hairline;
             border-radius: Theme.r-lg;
             drop-shadow-blur: 14px;
@@ -116,13 +304,14 @@ export component DownloadView inherits Rectangle {
             animate border-color { duration: 140ms; }
 
             HorizontalLayout {
+                cross-axis-alignment: center;
                 padding: Theme.s3;
                 spacing: Theme.s2;
 
-                // 输入区不再套一层描边容器：LineEdit 是 std-widgets，自带背景且
-                // 改不掉，外面再包一个白底盒子会变成「盒子里还有一个盒子」。
-                // 直接让 LineEdit 当输入框本身，左侧只放一个链接图标。
+                // 主轴对齐保持默认 stretch：写 alignment: center 会让子项退回
+                // 首选宽度，输入框就缩成一小条。垂直居中用 cross-axis-alignment。
                 HorizontalLayout {
+                    cross-axis-alignment: center;
                     padding-left: Theme.s3;
                     padding-right: Theme.s3;
                     spacing: Theme.s3;
@@ -133,12 +322,32 @@ export component DownloadView inherits Rectangle {
                         tint: Theme.ink-faint;
                     }
 
-                    LineEdit {
-                        text <=> root.url-text;
-                        placeholder-text: root.texts.url-placeholder;
-                        font-size: Theme.fs-body + 1px;
-                        vertical-stretch: 1;
+                    // 输入框容器：内部两个孩子是**叠放**的（Rectangle 不是布局，
+                    // 子元素按 x/y 定位），所以占位文字能正好压在输入文字上。
+                    // 不写 height: parent.height —— 在布局里引用父高度会形成
+                    // 绑定环（父高度由子决定）。交给布局沿交叉轴拉伸即可。
+                    Rectangle {
                         horizontal-stretch: 1;
+
+                        TextInput {
+                            width: 100%;
+                            height: 100%;
+                            text <=> root.url-text;
+                            color: Theme.ink;
+                            font-size: Theme.fs-body + 1px;
+                            single-line: true;
+                        }
+
+                        // TextInput 没有 placeholder 属性。不带 TouchArea，
+                        // 点击穿透到下面的输入框。
+                        if root.url-text == "" : Text {
+                            width: 100%;
+                            height: 100%;
+                            text: root.texts.url-placeholder;
+                            color: Theme.ink-faint;
+                            font-size: Theme.fs-body + 1px;
+                            vertical-alignment: center;
+                        }
                     }
                 }
 
@@ -150,7 +359,6 @@ export component DownloadView inherits Rectangle {
                 PrimaryButton {
                     label: root.texts.action-parse;
                     enabled: root.url-text != "" && !root.busy;
-                    busy: root.busy;
                     clicked => { root.parse(); }
                 }
             }
@@ -165,20 +373,14 @@ export component DownloadView inherits Rectangle {
             drop-shadow-blur: 18px;
             drop-shadow-color: Theme.shadow-lift;
             drop-shadow-offset-y: 3px;
-            // 撑满剩余高度：卡片高度跟着窗口走，内容在卡内垂直居中，
-            // 底部就不会留出一截没人管的空白
             vertical-stretch: 1;
 
-            // 垂直居中靠上下两个 spacer：VerticalLayout 的 alignment 控制的是
-            // 交叉轴（水平），主轴方向只能用 stretch 分配剩余空间。
-            VerticalLayout {
+            if root.state == ViewState.empty : VerticalLayout {
+                // 垂直居中靠上下两个 spacer：VerticalLayout 的 alignment 控制交叉轴
                 Rectangle { vertical-stretch: 1; }
 
-                // 空态主图用应用图标：比一个通用「链接」符号更能说明这是哪款应用。
-                // horizontal-stretch 必须显式给：VerticalLayout 的 alignment 只管
-                // 交叉轴，子项不加 stretch 时会从左侧排版而不是居中。
                 HorizontalLayout {
-                    alignment: center;
+                    cross-axis-alignment: center;
                     horizontal-stretch: 1;
 
                     Image {
@@ -210,6 +412,61 @@ export component DownloadView inherits Rectangle {
                 }
 
                 Rectangle { vertical-stretch: 1; }
+            }
+
+            if root.state == ViewState.transfers : VerticalLayout {
+                padding: Theme.s3;
+                spacing: Theme.s2;
+
+                // 标题行：任务数与操作入口。放在卡内而不是顶栏，
+                // 顶栏只放"当前在哪一页"。
+                HorizontalLayout {
+                    cross-axis-alignment: center;
+                    padding-left: Theme.s1;
+                    padding-right: Theme.s1;
+                    spacing: Theme.s2;
+
+                    Text {
+                        text: root.texts.title-transfers;
+                        color: Theme.ink;
+                        font-size: Theme.fs-body;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: root.tasks.length;
+                        color: Theme.ink-muted;
+                        font-size: Theme.fs-small;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+
+                // 任务列表。ScrollView 让任务多时能滚，而不是把卡片撑破。
+                ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: Theme.s1;
+
+                        for task[index] in root.tasks : VerticalLayout {
+                            spacing: 0;
+
+                            TaskRow {
+                                task: task;
+                                index: index;
+                                texts: root.texts;
+                                pause-toggled(i) => { root.pause-toggled(i); }
+                                cancel(i) => { root.cancel(i); }
+                                reveal(i) => { root.reveal(i); }
+                            }
+
+                            // 最后一条后面不加线，否则卡片底部会多出半截空白
+                            if index < root.tasks.length - 1 : Rectangle {
+                                height: 1px;
+                                background: Theme.hairline;
+                            }
+                        }
+                    }
+                }
             }
         }
     }

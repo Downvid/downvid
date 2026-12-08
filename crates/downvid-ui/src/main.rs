@@ -12,6 +12,8 @@
 
 mod i18n;
 
+use slint::ComponentHandle;
+
 use downvid_core::appdir::{Env, Os};
 use downvid_core::settings::{LoadError, Store};
 use i18n::Lang;
@@ -44,6 +46,13 @@ fn apply_lang(ui: &AppWindow, lang: Lang) {
         status_ready: s.status_ready.into(),
         lang_switch: s.lang_switch.into(),
         page_pending: s.page_pending.into(),
+        title_transfers: s.title_transfers.into(),
+        state_downloading: s.state_downloading.into(),
+        state_merging: s.state_merging.into(),
+        state_completed: s.state_completed.into(),
+        state_paused: s.state_paused.into(),
+        action_cancel: s.action_cancel.into(),
+        action_open_folder: s.action_open_folder.into(),
     });
     ui.set_language(lang.as_setting().into());
     ui.set_status(s.status_ready.into());
@@ -107,11 +116,66 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // ===== 自绘标题栏的窗口按钮 =====
+    //
+    // 无边框窗口没有系统按钮，这三个动作由我们自己转发给系统。
+    let weak = ui.as_weak();
+    ui.on_window_close(move || {
+        if let Some(ui) = weak.upgrade() {
+            let _ = ui.hide();
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_window_minimize(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.window().set_minimized(true);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_window_toggle_maximize(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.window().set_maximized(!ui.window().is_maximized());
+        }
+    });
+
     let weak = ui.as_weak();
     ui.on_paste(move || {
         if let Some(ui) = weak.upgrade() {
             // 剪贴板要走平台 API，迁移期先明确提示，不假装成功
             ui.set_status("粘贴：剪贴板模块尚未迁移".into());
+        }
+    });
+
+    // ===== 下载中的视图 =====
+    //
+    // 下载模块（进程管理 + 进度解析）还没迁，所以这里**不伪造任务**：只有显式
+    // 设置 `DOWNVID_UI_DEMO=transfers` 时才填样例数据，用来肉眼检查任务列表的
+    // 排版。默认走空态，不会让用户以为真有任务在跑。
+    if std::env::var("DOWNVID_UI_DEMO").as_deref() == Ok("transfers") {
+        ui.set_tasks(slint::ModelRc::new(slint::VecModel::from(demo_tasks())));
+        ui.set_download_view_state(ViewState::Transfers);
+    }
+
+    let weak = ui.as_weak();
+    ui.on_pause_toggled(move |_index| {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_status("暂停/继续：下载模块尚未迁移".into());
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_cancel(move |_index| {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_status("取消任务：下载模块尚未迁移".into());
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_reveal(move |_index| {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_status("打开所在文件夹：文件系统模块尚未迁移".into());
         }
     });
 
@@ -128,5 +192,94 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // 开发期截图：设了 DOWNVID_UI_SNAPSHOT=<file.ppm> 时，窗口起来 400ms 后
+    // 导出真实渲染结果并退出。
+    //
+    // 为什么要这个：靠系统截图核对界面，每次都得先抢焦点、再裁剪，
+    // 而且截到的是「屏幕」不是「窗口」——尺寸、缩放、遮挡都会影响判断。
+    // take_snapshot 拿到的就是这个窗口的光栅结果。
+    let snapshot_timer = slint::Timer::default();
+    if let Ok(path) = std::env::var("DOWNVID_UI_SNAPSHOT") {
+        let weak = ui.as_weak();
+        snapshot_timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(400),
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    match ui.window().take_snapshot() {
+                        Ok(buffer) => {
+                            if let Err(err) = write_ppm(&path, &buffer) {
+                                eprintln!("写快照失败：{err}");
+                            } else {
+                                println!(
+                                    "快照已写入 {path}（{}x{}）",
+                                    buffer.width(),
+                                    buffer.height()
+                                );
+                            }
+                        }
+                        Err(err) => eprintln!("take_snapshot 失败：{err}"),
+                    }
+                }
+                let _ = slint::quit_event_loop();
+            },
+        );
+    }
+
     ui.run()
+}
+
+/// 把渲染结果写成 PPM（P6）。
+///
+/// 不为截图引入 png 依赖：PPM 是「头部 + 原始 RGB」，十几行就能写对，
+/// 需要 PNG 时用 `sips -s format png` 转一下即可。
+fn write_ppm(
+    path: &str,
+    buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>,
+) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let (width, height) = (buffer.width(), buffer.height());
+    let mut out = Vec::with_capacity(width as usize * height as usize * 3 + 32);
+    write!(out, "P6\n{width} {height}\n255\n")?;
+    for pixel in buffer.as_slice() {
+        out.extend_from_slice(&[pixel.r, pixel.g, pixel.b]);
+    }
+    std::fs::write(path, out)
+}
+
+/// 仅用于排版检查的样例任务（`DOWNVID_UI_DEMO=transfers`）。
+///
+/// 三种状态各一条：下载中（有速度/剩余）、合并中（99%）、已完成。
+/// 数据本身没有意义，只覆盖进度条的三种配色。
+fn demo_tasks() -> Vec<Task> {
+    vec![
+        Task {
+            title: "Autumn Mt. Fuji Drive / 8K 60fps HDR / Relaxing Piano Music".into(),
+            meta: "1440P · mp4 · 74.4 MB".into(),
+            progress: 0.42,
+            state_text: "下载中".into(),
+            detail: "3.2 MB/s · 剩余 18 秒".into(),
+            kind: 0,
+            accent_ok: false,
+        },
+        Task {
+            title: "Real Coding Vlog - As a Software Engineer (ep. 404)".into(),
+            meta: "1080P · mp4 · 312 MB".into(),
+            progress: 0.99,
+            state_text: "正在合并音视频".into(),
+            detail: "99%".into(),
+            kind: 3,
+            accent_ok: false,
+        },
+        Task {
+            title: "Day in the Life of a Google Senior Software Engineer".into(),
+            meta: "1440P · mp4 · 128 MB".into(),
+            progress: 1.0,
+            state_text: "已完成".into(),
+            detail: "128 MB".into(),
+            kind: 2,
+            accent_ok: true,
+        },
+    ]
 }

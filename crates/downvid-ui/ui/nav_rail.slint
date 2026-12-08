@@ -31,7 +31,11 @@ component RailItem inherits Rectangle {
     background: active ? Theme.accent-wash : ta.has-hover ? Theme.sunken : transparent;
     animate background { duration: 110ms; }
 
+    // alignment: center 让**所有**子项沿交叉轴居中。不设的话固定高度的
+    // 图标会贴顶，而文字按自身的 vertical-alignment 居中——两者差半个行高，
+    // 看起来就是「图标比文字高一截」。
     HorizontalLayout {
+        cross-axis-alignment: center;
         padding-left: Theme.s3;
         padding-right: Theme.s3;
         spacing: Theme.s3;
@@ -100,6 +104,7 @@ export component NavRail inherits Rectangle {
 
         // ===== 品牌 =====
         HorizontalLayout {
+            cross-axis-alignment: center;
             height: 46px;
             spacing: Theme.s3;
             padding-left: Theme.s2;
