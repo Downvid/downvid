@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   buildManifest,
   classifyAsset,
+  legacyAutoInstallable,
+  manualOnlyViolations,
   normalizeVersion,
 } from '../scripts/lib/update-manifest.mjs'
 
@@ -31,6 +33,24 @@ describe('classifyAsset', () => {
       expect(classifyAsset(name)).toEqual(want)
     })
   }
+
+  it('新命名（去掉 Wails）解析结果与旧名一致', () => {
+    // 换框架后的产物名。解析不出平台/架构，这一版就根本进不了清单，
+    // 存量用户会以为「没有新版本」—— 静默失效比报错更难发现。
+    const pairs: Array<[string, string]> = [
+      ['DownVid-mac-universal-2.0.0.zip', 'DownVid-Wails-mac-universal-1.7.3.zip'],
+      ['DownVid-windows-x64-2.0.0-installer.exe', 'DownVid-Wails-windows-x64-1.7.3-installer.exe'],
+      ['DownVid-linux-x64-2.0.0.deb', 'DownVid-Wails-linux-x64-1.7.3.deb'],
+      ['DownVid-linux-arm64-2.0.0.tar.gz', 'DownVid-Wails-linux-x64-1.7.3.tar.gz'],
+    ]
+    for (const [next, legacy] of pairs) {
+      const a = classifyAsset(next)
+      const b = classifyAsset(legacy)
+      expect(a, next).not.toBeNull()
+      expect({ ...a, arch: b!.arch }, `${next} 的平台与格式应与旧名一致`).toEqual(b)
+    }
+    expect(classifyAsset('DownVid-linux-arm64-2.0.0.tar.gz')).toMatchObject({ arch: 'arm64' })
+  })
 
   it('忽略 Electron 产物与校验文件', () => {
     expect(classifyAsset('DownVid-Setup-1.7.3.exe')).toBeNull()
@@ -96,10 +116,60 @@ describe('buildManifest', () => {
     ).toThrow(/SHA-256/)
   })
 
-  it('没有 Wails 产物直接失败', () => {
+  it('没有可识别的产物直接失败', () => {
     expect(() =>
       buildManifest({ ...base, assets: [{ name: 'checksums.txt', sha256: sha, size: 1 }] }),
-    ).toThrow(/DownVid-Wails/)
+    ).toThrow(/DownVid-<platform>/)
+  })
+})
+
+describe('兼容迁移：仅手动下载', () => {
+  const manifestSha = 'a'.repeat(64)
+  const manifestBase = {
+    appId: 'com.downvid.downvid',
+    repo: 'Downvid/downvid',
+    version: '2.0.0',
+    tag: 'v2.0.0',
+  }
+  const legacy = (name: string) => ({ name, sha256: manifestSha, size: 1 })
+
+  it('旧名里可自动安装的形态会被拦下', () => {
+    // 这几种会被 v1 客户端直接拿去静默安装，而换框架后的安装路径没人验证过
+    expect(legacyAutoInstallable('DownVid-Wails-mac-universal-1.7.3.zip')).toBe(true)
+    expect(legacyAutoInstallable('DownVid-Wails-windows-x64-1.7.3-installer.exe')).toBe(true)
+    expect(legacyAutoInstallable('DownVid-Wails-linux-x64-1.7.3.AppImage')).toBe(true)
+  })
+
+  it('旧名的 discovery-only 形态放行', () => {
+    expect(legacyAutoInstallable('DownVid-Wails-mac-universal-1.7.3.dmg')).toBe(false)
+    expect(legacyAutoInstallable('DownVid-Wails-windows-x64-1.7.3.zip')).toBe(false)
+    expect(legacyAutoInstallable('DownVid-Wails-linux-x64-1.7.3.deb')).toBe(false)
+  })
+
+  it('新名产物对 v1 客户端一律不可自动安装', () => {
+    // v1 的规则里根本没有不带 Wails 的名字，所以哪怕是 zip 也只会「发现版本」
+    expect(legacyAutoInstallable('DownVid-mac-universal-2.0.0.zip')).toBe(false)
+    expect(legacyAutoInstallable('DownVid-windows-x64-2.0.0-installer.exe')).toBe(false)
+  })
+
+  it('manualOnly 清单里混进可自动安装的产物就报错', () => {
+    const assets = [
+      legacy('DownVid-mac-universal-2.0.0.zip'),
+      legacy('DownVid-Wails-mac-universal-2.0.0.zip'),
+    ]
+    expect(manualOnlyViolations(assets)).toEqual(['DownVid-Wails-mac-universal-2.0.0.zip'])
+    expect(() => buildManifest({ ...manifestBase, assets, manualOnly: true })).toThrow(/仅手动下载/)
+  })
+
+  it('全部是 discovery-only 时正常生成', () => {
+    const assets = [
+      legacy('DownVid-mac-universal-2.0.0.dmg'),
+      legacy('DownVid-windows-x64-2.0.0.zip'),
+      legacy('DownVid-linux-x64-2.0.0.deb'),
+    ]
+    const manifest = buildManifest({ ...manifestBase, assets, manualOnly: true })
+    expect(manifest.assets.map((a) => a.name)).toEqual([...assets.map((a) => a.name)].sort())
+    expect(manualOnlyViolations(manifest.assets)).toEqual([])
   })
 })
 

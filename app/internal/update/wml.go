@@ -159,13 +159,35 @@ func wmlStaticSource(url string) wmlupdate.SourceConfig {
 	}
 }
 
-// wmlAssetRules 只认 DownVid 现有的产物名。
+// wmlAssetRules 认两套产物名：带 `Wails-` 的旧名与不带的新名。
 //
-// 每个平台先给「可自动安装」的形态，再给一个只用于**发现版本**的后备形态
-// （dmg / zip / deb）。后备形态让 `Check` 在产物不全时仍能报出「有新版本」，
-// 下载阶段再由 WMLInstallableKind 拒绝并提示手动下载 —— 否则链停在
-// `no_asset`，用户连版本号都看不到。
+// 旧名不能删：v1 客户端把规则编译在体内，而**旧客户端的规则不在我们手里**，
+// 所以过渡期结束前，发布时仍要按旧名附上 discovery-only 产物（dmg / zip / deb）。
+// 新名排在前面：新版本同时有两种名字时，优先用自己出的那种。
+//
+// 每个平台先给「可自动安装」的形态，再给一个只用于**发现版本**的后备形态。
+// 后备形态让 `Check` 在产物不全时仍能报出「有新版本」，下载阶段再由
+// WMLInstallableKind 拒绝并提示手动下载 —— 否则链停在 `no_asset`，
+// 用户连版本号都看不到。
 func wmlAssetRules() []wmlupdate.AssetRule {
+	rules := []wmlupdate.AssetRule{
+		// 新名（换框架后）。macOS 的 zip 依旧是可自动安装形态。
+		{OS: "darwin", Match: "DownVid-mac-universal-{version}.zip", Format: "zip"},
+		{OS: "darwin", Match: "DownVid-mac-universal-{version}.dmg", Format: "dmg"},
+		{OS: "windows", Arch: "amd64", Match: "DownVid-windows-x64-{version}-installer.exe", Format: "exe"},
+		{OS: "windows", Arch: "amd64", Match: "DownVid-windows-x64-{version}.zip", Format: "zip"},
+		{OS: "linux", Arch: "amd64", Match: "DownVid-linux-x64-{version}.AppImage", Format: "raw"},
+		{OS: "linux", Arch: "amd64", Match: "DownVid-linux-x64-{version}.tar.gz", Format: "tar.gz"},
+		{OS: "linux", Arch: "amd64", Match: "DownVid-linux-x64-{version}.deb", Format: "raw"},
+	}
+	return append(rules, wmlLegacyAssetRules()...)
+}
+
+// wmlLegacyAssetRules 是 v1 的产物名。
+//
+// 保留它们是为了让存量用户还能收到「有新版本」的提醒（手动下载）；
+// 过渡期完全结束后可以整段删除，同时删掉 wml_test.go 里对应的断言。
+func wmlLegacyAssetRules() []wmlupdate.AssetRule {
 	return []wmlupdate.AssetRule{
 		{OS: "darwin", Match: "DownVid-Wails-mac-universal-{version}.zip", Format: "zip"},
 		{OS: "darwin", Match: "DownVid-Wails-mac-universal-{version}.dmg", Format: "dmg"},

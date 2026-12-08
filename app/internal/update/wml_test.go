@@ -97,6 +97,7 @@ func TestWMLManifestOrder(t *testing.T) {
 
 // TestWMLAssetRulesOrder 钉住平台资产的选择顺序。
 //
+// 新名在前、旧名在后：新版本同时列出两套名字时，用自己出的那套。
 // 第一规则必须是可自动安装的形态；后备规则只用于发现版本。
 func TestWMLAssetRulesOrder(t *testing.T) {
 	rules := wmlAssetRules()
@@ -106,6 +107,15 @@ func TestWMLAssetRulesOrder(t *testing.T) {
 		match  string
 		format string
 	}{
+		// 新名（无 Wails）
+		{"darwin", "", "DownVid-mac-universal-{version}.zip", "zip"},
+		{"darwin", "", "DownVid-mac-universal-{version}.dmg", "dmg"},
+		{"windows", "amd64", "DownVid-windows-x64-{version}-installer.exe", "exe"},
+		{"windows", "amd64", "DownVid-windows-x64-{version}.zip", "zip"},
+		{"linux", "amd64", "DownVid-linux-x64-{version}.AppImage", "raw"},
+		{"linux", "amd64", "DownVid-linux-x64-{version}.tar.gz", "tar.gz"},
+		{"linux", "amd64", "DownVid-linux-x64-{version}.deb", "raw"},
+		// 旧名（v1 客户端用），排在新名之后
 		{"darwin", "", "DownVid-Wails-mac-universal-{version}.zip", "zip"},
 		{"darwin", "", "DownVid-Wails-mac-universal-{version}.dmg", "dmg"},
 		{"windows", "amd64", "DownVid-Wails-windows-x64-{version}-installer.exe", "exe"},

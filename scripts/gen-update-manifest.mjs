@@ -22,6 +22,10 @@
  *   node scripts/gen-update-manifest.mjs --version 1.8.0 --tag v1.8.0 \
  *     --artifacts artifacts --out website/updates/manifest.github.json
  *
+ * 换框架的那一版加 --manual-only：只允许 discovery-only 产物，混进
+ * 会被 v1 客户端自动安装的旧名产物（mac .zip / windows -installer.exe /
+ * linux .AppImage）会直接失败。详见 docs/release.md「换框架（兼容迁移）」。
+ *
  * 生成国内镜像清单时用 --release-base 指向该镜像自己的产物地址，例如：
  *   node scripts/gen-update-manifest.mjs --version 1.8.0 --tag v1.8.0 \
  *     --artifacts /tmp/assets --out website/updates/manifest.gitee.json \
@@ -98,6 +102,9 @@ async function main() {
   const notesFile = arg('notes-file', '')
   const artifactsDir = arg('artifacts', '')
   const releaseBase = arg('release-base', '')
+  // 换框架的那一版用它：只列 discovery-only 产物，存量客户端只能看到
+  // 「有新版本 → 打开下载页」，不会拿旧安装器去装新架构的包。
+  const manualOnly = process.argv.includes('--manual-only')
   let version = arg('version', '')
   let tag = arg('tag', '')
   let notes = notesFile ? fs.readFileSync(notesFile, 'utf8') : ''
@@ -134,6 +141,7 @@ async function main() {
     notes: notes.trim(),
     publishedAt: publishedAt || new Date().toISOString(),
     releaseBase: releaseBase || undefined,
+    manualOnly,
   })
 
   fs.mkdirSync(path.dirname(out), { recursive: true })

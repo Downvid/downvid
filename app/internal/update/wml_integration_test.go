@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -119,5 +120,80 @@ func TestCheckAndDownloadAgainstStaticManifest(t *testing.T) {
 	}
 	if string(got) != string(payload) {
 		t.Fatalf("artifact bytes = %q", got)
+	}
+}
+
+// discoveryOnlyAssetName 返回当前平台**只能发现版本**的旧名产物。
+//
+// 换框架后的第一版就长这样：新名产物给新客户端自动更新，旧名只留
+// dmg / zip / deb，让 v1 客户端能报出「有新版本」但装不了。
+func discoveryOnlyAssetName(version string) (string, string) {
+	switch runtime.GOOS {
+	case "darwin":
+		return fmt.Sprintf("DownVid-Wails-mac-universal-%s.dmg", version), "dmg"
+	case "windows":
+		return fmt.Sprintf("DownVid-Wails-windows-x64-%s.zip", version), "zip"
+	default:
+		return fmt.Sprintf("DownVid-Wails-linux-x64-%s.deb", version), ""
+	}
+}
+
+// TestCheckReportsManualOnlyRelease 覆盖「换框架的那一版」：
+//
+// 清单里只有 discovery-only 产物 → Check 必须报「有新版本」但**不给下载计划**，
+// 界面因此显示「打开下载页面」。这是 v1 客户端唯一能安全跨过换框架的路径：
+// 它们内置的安装器（ditto / NSIS / AppImage 覆盖）没有任何人验证过新架构。
+func TestCheckReportsManualOnlyRelease(t *testing.T) {
+	const version = "2.0.0"
+	name, format := discoveryOnlyAssetName(version)
+
+	var baseURL string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, _ *http.Request) {
+		asset := map[string]any{
+			"name":   name,
+			"os":     runtime.GOOS,
+			"url":    baseURL + "/" + name,
+			"sha256": strings.Repeat("a", 64),
+			"size":   1,
+		}
+		if format != "" {
+			asset["format"] = format
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"schema_version": 1,
+			"app_id":         WMLAppID,
+			"channel":        WMLChannel,
+			"version":        version,
+			"published_at":   time.Now().UTC().Format(time.RFC3339),
+			"notes":          "new architecture",
+			"assets":         []map[string]any{asset},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	baseURL = srv.URL
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	rel, plan, err := CheckWML(ctx, WMLOptions{
+		Source:         "gitee",
+		CurrentVersion: "1.14.1",
+		StateDir:       t.TempDir(),
+		manifestURLs:   []string{srv.URL + "/manifest.json"},
+	})
+	if err != nil {
+		t.Fatalf("CheckWML: %v", err)
+	}
+	if !rel.Available || rel.Version != version {
+		t.Fatalf("应报告 %s 可用，got %+v", version, rel)
+	}
+	if plan != nil {
+		plan.Close()
+		t.Fatal("只有 discovery-only 产物时不该给出下载计划")
+	}
+	if kind := WMLInstallableKind(name); kind != KindUnsupported {
+		t.Fatalf("WMLInstallableKind(%s) = %q, want unsupported", name, kind)
 	}
 }

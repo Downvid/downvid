@@ -261,6 +261,31 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 
 下载锁定检查时选中的版本和产物；安装仍由各平台的安装逻辑完成。
 
+### 换框架（兼容迁移）
+
+存量客户端把「选哪个产物、怎么装」**编译在体内**，我们改不了它。所以换框架的那一版
+必须是「只能手动下载」的：
+
+1. **产物名换成不带框架名的一套**：`DownVid-<platform>-<arch>-<version>.<ext>`
+   （原来写死的 `DownVid-Wails-*` 只作为过渡期的兼容名）。
+2. **同一份发布里再附旧名的 discovery-only 产物**，让存量客户端能报出「有新版本」：
+
+   | 平台 | 兼容产物（旧名） | 会不会被自动安装 |
+   | --- | --- | --- |
+   | macOS | `DownVid-Wails-mac-universal-<v>.dmg` | 否（`.zip` 才会） |
+   | Windows | `DownVid-Wails-windows-x64-<v>.zip` | 否（`-installer.exe` 才会） |
+   | Linux | `DownVid-Wails-linux-x64-<v>.deb` | 否（`.AppImage` 才会） |
+
+3. **生成清单时加 `--manual-only`**：一旦混进会被自动安装的旧名产物，脚本直接失败。
+   检测逻辑在 `scripts/lib/update-manifest.mjs` 的 `legacyAutoInstallable()`，与
+   v1 客户端的 `wmlAssetRules` 一一对应。
+
+用户这一版看到的是「有新版本 → 打开下载页面」，自己下载安装。新客户端自带新名的
+规则，之后的版本又能正常自动更新。
+
+> 旧名规则（`wmlLegacyAssetRules`）要等确认存量用户已经过完这一版再删；
+> 提前删掉的结果是那些用户连「有新版本」都看不到，而不是报错。
+
 ### 镜像同步
 
 GitHub、Gitee（`Xynrin/downvid`）与 CNB（`yxxbc/downvid`）都是完整镜像：清单里的资产 URL

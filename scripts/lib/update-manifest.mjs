@@ -10,16 +10,24 @@
  * 不必启动 CLI 或联网。
  */
 
+// 两套产物名并存：
+//
+//   DownVid-Wails-mac-universal-1.7.3.zip   ← v1 客户端编译在里的规则
+//   DownVid-mac-universal-1.7.3.zip         ← 去掉框架名的新方案
+//
+// 旧客户端无法更新自己的产物规则，所以换框架后的第一版必须**同时**列出
+// 旧名的 discovery-only 产物（dmg / zip / deb），否则它们连版本号都看不到。
+// 新客户端只认新名，过渡期结束就能把旧名的规则整段删掉。
 const ASSET_RE =
-  /^DownVid-Wails-(mac|windows|linux)-([a-z0-9]+)-(.+?)(-installer)?\.(zip|dmg|exe|tar\.gz|deb|AppImage)$/i
+  /^DownVid-(?:Wails-)?(mac|windows|linux)-([a-z0-9]+)-(.+?)(-installer)?\.(zip|dmg|exe|tar\.gz|deb|AppImage)$/i
 
 const SHA256_RE = /^[0-9a-f]{64}$/i
 
 /**
  * 从产物名解析平台、架构与格式。
  *
- * 只认 Wails 产物（`DownVid-Wails-*`）。Electron 的 DownVid-Setup-* /
- * DownVid-Portable-* 不属于新更新通道，返回 null 由调用方跳过。
+ * 认两套命名：带 `Wails-` 的旧名与不带的新名。Electron 的 DownVid-Setup-* /
+ * DownVid-Portable-* 不属于任何一套更新通道，返回 null 由调用方跳过。
  */
 export function classifyAsset(name) {
   const m = ASSET_RE.exec(name)
@@ -41,8 +49,42 @@ export function classifyAsset(name) {
   return { os, arch, format }
 }
 
-/** 去掉版本号前的 v；只接受数字点分版本，避免拼出 `v1.7.3` 这种非 SemVer。 */
-export function normalizeVersion(version) {
+/**
+ * 判断某个产物会不会被 **v1 客户端**自动装（而不是只当作「有新版本」）。
+ *
+ * v1 客户端把 `wmlAssetRules` 编译在体内，只认 `DownVid-Wails-*`：
+ *   macOS   只看 `.zip`（内含 .app，ditto 整包替换）
+ *   Windows 只看 `-installer.exe`（NSIS `/S` 静默安装）
+ *   Linux   只看 `.AppImage`（原子 rename 覆盖）
+ *
+ * 换框架的那一版**必须**让这个函数对每个平台都返回 false：否则存量用户会
+ * 用旧安装器去装新架构的包（macOS 替换 .app、Windows 跑 NSIS），而这条
+ * 路径没人验证过。不带 Wails 的新名产物一律返回 false —— v1 的规则匹配不到它。
+ */
+export function legacyAutoInstallable(name) {
+  const m = ASSET_RE.exec(name)
+  if (!m) return false
+  if (m[0].toLowerCase().indexOf('downvid-wails-') !== 0) return false
+  const os = m[1].toLowerCase() === 'mac' ? 'darwin' : m[1].toLowerCase()
+  const ext = m[5].toLowerCase()
+  if (os === 'darwin') return ext === 'zip'
+  if (os === 'windows') return Boolean(m[4]) && ext === 'exe'
+  if (os === 'linux') return ext === 'appimage'
+  return false
+}
+
+/**
+ * 兼容迁移的硬阀：只允许「手动下载」的清单。
+ *
+ * 返回违规产物名；空数组表示这一版不会让存量用户静默换掉自己的安装。
+ */
+export function manualOnlyViolations(assets) {
+  return (assets ?? [])
+    .map((asset) => asset?.name)
+    .filter((name) => typeof name === 'string' && legacyAutoInstallable(name))
+}
+
+/** 去掉版本号前的 v；只接受数字点分版本，避免拼出 `v1.7.3` 这种非 SemVer。 */export function normalizeVersion(version) {
   const out = String(version ?? '').trim().replace(/^v/i, '')
   if (!/^[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?$/.test(out)) {
     throw new Error(`版本号不是合法的 SemVer：${JSON.stringify(version)}`)
@@ -61,9 +103,19 @@ export function buildManifest({
   notes = '',
   publishedAt = new Date().toISOString(),
   releaseBase,
+  manualOnly = false,
 }) {
   if (!appId) throw new Error('appId 不能为空')
   if (!repo) throw new Error('repo 不能为空')
+  if (manualOnly) {
+    const bad = manualOnlyViolations(assets)
+    if (bad.length > 0) {
+      throw new Error(
+        `这一版声明为「仅手动下载」，但这些产物会被 v1 客户端自动安装：${bad.join('、')}\n` +
+          'macOS 不要发 DownVid-Wails-*.zip，Windows 不要发 -installer.exe，Linux 不要发 .AppImage。',
+      )
+    }
+  }
   const normalizedVersion = normalizeVersion(version)
   const releaseTag = tag || `v${normalizedVersion}`
   const base =
@@ -106,7 +158,7 @@ export function buildManifest({
     out.push(entry)
   }
 
-  if (out.length === 0) throw new Error('没有找到任何 DownVid-Wails-* 产物')
+  if (out.length === 0) throw new Error('没有找到任何 DownVid-<platform>-* 产物')
   out.sort((a, b) => a.name.localeCompare(b.name))
 
   return {
