@@ -37,7 +37,8 @@ describe('官网地址', () => {
     const about = read('app/frontend/src/components/AboutView.svelte')
     expect(about).toContain('WEBSITE_URL')
     // 硬编码的域名不会随常量一起更新
-    expect(about).not.toMatch(/https:\/\/downvid-[a-z]+\.vercel\.app/)
+    // 硬编码的域名不会随常量一起更新（旧的 Vercel 域名、pages.dev 都算）
+    expect(about).not.toMatch(/https:\/\/(?:downvid-[a-z]+\.vercel\.app|downvid\.pages\.dev)/)
   })
 })
 

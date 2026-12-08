@@ -1,9 +1,9 @@
-# 产品官网（Vercel 静态托管）
+# 产品官网（Cloudflare Pages）
 
 无构建的多文件静态落地页，**一个发布目标**：
 
-- **Vercel**：<https://downvid-coral.vercel.app>（`vercel.json` 指定 `outputDirectory: "website"`，
-  全球 Edge CDN 加速；项目 `downvid` 已连上 GitHub 仓库，推送 `main` 自动部署）
+- **Cloudflare Pages**：<https://downvid.yxxbc.bid>（项目 `downvid`，直接上传 `website/`；
+  同一个域名也托管更新清单 `/updates/*.json`，客户端从国内外都能直接读到）
 
 GitHub Pages **不再使用**：仓库从未在 Settings → Pages 里选过源（`has_pages=false`），
 `actions/configure-pages` 因此只会稳定报 `Get Pages site failed`。那个工作流
@@ -27,23 +27,24 @@ website/
 
 ## 部署
 
-推送 `main` 即发布（Vercel 的 Git 集成，命中 `website/**` 或 `vercel.json` 时重建）。
+两条部署路径：
 
-发布流程不靠「Git 集成大概收到了这次 push」：`release.yml` 把版本号提交回 `main` 之后，
-会显式触发一次 Vercel Deploy Hook（仓库 secret `VERCEL_DEPLOY_HOOK`），再回读线上页面的
-`data-version`，确认部署真的生效——那次提交由 `GITHUB_TOKEN` 推送，在 GitHub 里看不到
-任何 CI 信号，静默失败时官网会停在上一版。secret 未配置时该步骤只警告并跳过。
-详见 `docs/release.md` 的「为什么还要显式触发一次部署」。
+1. **`website/**` 有改动** → `deploy-website.yml` 自动部署（`wrangler pages deploy website`）。
+2. **发布流程** → `release.yml` 在把版本号提交回 `main` 之后**自己再部署一次**。
+   那次提交用的是 `GITHUB_TOKEN`，GitHub 不会为它触发新的 workflow（防递归），
+   不显式部署就会「Release 已发出、官网停在上一版」。
 
-本地预览：
+两条路径都用仓库 secret `CLOUDFLARE_API_TOKEN`（Pages:Edit）与
+`CLOUDFLARE_ACCOUNT_ID`；没配时只警告并跳过，不会把主分支变红。
+
+本地预览与手动发布：
 
 ```bash
-pnpm exec vercel dev      # 或 python3 -m http.server --directory website
+python3 -m http.server --directory website   # 预览
+npx wrangler pages deploy website --project-name downvid --branch main
 ```
 
-`vercel.json` 把 `buildCommand` / `installCommand` 覆盖成 `echo`，避免 Vercel 误判为 Vite
-项目后去跑 Electron 构建；`cleanUrls: true` 让 `/index.html` 与 `/` 等价。
-`.vercelignore` 排除 `backend/ electron/ src/ tests/ docs/`。
+`wrangler.toml` 不存在也不需要：Pages 是纯静态上传，没有构建步骤。
 
 ## 校验
 

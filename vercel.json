@@ -1,7 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "echo 'build skipped'",
-  "installCommand": "echo 'install skipped'",
-  "outputDirectory": "website",
-  "cleanUrls": true
-}

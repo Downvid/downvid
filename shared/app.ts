@@ -35,7 +35,7 @@ export const ISSUES_URL = `${REPO_URL}/issues`
  * 换域名时漏改一处不会报错，只会让人点进一个 404。
  * `pnpm lint:website` 与 `tests/app-links.test.ts` 会比对 `website/README.md`。
  */
-export const WEBSITE_URL = 'https://downvid-coral.vercel.app'
+export const WEBSITE_URL = 'https://downvid.yxxbc.bid'
 
 /**
  * 赞助入口（爱发电）。README 的赞助章节与「关于」页都用它，

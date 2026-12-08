@@ -34,7 +34,7 @@
 </p>
 
 <p>
-  <a href="https://downvid-coral.vercel.app">Web Sitesi</a>
+  <a href="https://downvid.yxxbc.bid">Web Sitesi</a>
   ·
   <a href="https://github.com/Downvid/downvid/releases">İndir</a>
   ·

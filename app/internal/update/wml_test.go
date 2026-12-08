@@ -23,7 +23,7 @@ func TestWMLSourceMapping(t *testing.T) {
 			t.Fatalf("sources = %d, want 3", len(sc.Sources))
 		}
 		if sc.Sources[0].Type != wmlupdate.SourceStatic ||
-			!strings.Contains(sc.Sources[0].ManifestURLs[0], "raw.githubusercontent.com/Downvid/downvid") {
+			!strings.Contains(sc.Sources[0].ManifestURLs[0], "downvid.yxxbc.bid") {
 			t.Fatalf("source[0] = %+v, want github static", sc.Sources[0])
 		}
 		if sc.Sources[1].Type != wmlupdate.SourceStatic ||
@@ -42,7 +42,7 @@ func TestWMLSourceMapping(t *testing.T) {
 			typ    string
 			host   string
 		}{
-			{"github", wmlupdate.SourceStatic, "raw.githubusercontent.com"},
+			{"github", wmlupdate.SourceStatic, "downvid.yxxbc.bid"},
 			{"gitee", wmlupdate.SourceStatic, "gitee.com"},
 			{"cnb", wmlupdate.SourceStatic, "cnb.cool"},
 		}
@@ -81,7 +81,7 @@ func TestWMLSourceMapping(t *testing.T) {
 
 // TestWMLManifestOrder 钉住三个完整镜像的清单地址。
 func TestWMLManifestOrder(t *testing.T) {
-	if !strings.Contains(wmlGitHubManifestURL, "raw.githubusercontent.com/Downvid/downvid/") ||
+	if !strings.Contains(wmlGitHubManifestURL, "downvid.yxxbc.bid/updates/") ||
 		!strings.Contains(wmlGitHubManifestURL, "manifest.github.json") {
 		t.Errorf("github manifest = %q", wmlGitHubManifestURL)
 	}

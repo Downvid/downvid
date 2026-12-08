@@ -712,27 +712,22 @@ jobs:
             echo "::warning::未配置 GITEE_TOKEN，Gitee 镜像未推送"
           fi
 
-      # ===== 显式触发官网部署：不指望「Git 集成恰好收到了这次 push」 =====
+      # ===== 部署官网（Cloudflare Pages）=====
       #
-      # 官网本来只靠 Vercel 的 Git 集成：推 main 就部署。但上面那次提交是用
-      # GITHUB_TOKEN 推的——GitHub 不会为它新建 Actions run（防递归），而 Vercel 那边
-      # 到底有没有部署、部署的是哪个提交，在 GitHub 里**看不到任何信号**。
-      # 一次静默失败的后果是：Release 已经发出去，官网的离线兜底版本号却停在上一版。
+      # 为什么这里要自己部署一次：上面那次提交是用 GITHUB_TOKEN 推的，GitHub 不会
+      # 为它新建 Actions run（防递归），所以 deploy-website 工作流不会被触发。
+      # 不在这里显式部署，Release 发出去而官网停在上一版，且没有任何信号。
       #
-      # 所以这里显式调一次 Deploy Hook（Vercel 项目 → Settings → Git → Deploy Hooks，
-      # 分支选 main，URL 存成仓库 secret `VERCEL_DEPLOY_HOOK`），再回读线上页面，
-      # 确认 `data-version` 真的变成了本次版本。只有「确实部署成功」才算这一步通过。
-      #
-      # 没配 secret 时只警告、不失败：Git 集成仍是兜底，发布不该因为少一条可选
-      # 触发路径而变红；但那条 warning 不代表官网已经更新。
-      # 同一个提交重复触发会被 Vercel 自己取消，不会堆积部署。
-      - name: 触发官网部署
+      # 没配 CLOUDFLARE_API_TOKEN 时只警告：主分支不该因为少一个 secret 变红，
+      # 但那条 warning 不代表官网已经更新。
+      - name: 部署官网
         if: needs.version.outputs.prerelease != 'true'
         env:
-          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$VERCEL_DEPLOY_HOOK" ]; then
-            echo "::warning::未配置 VERCEL_DEPLOY_HOOK，跳过显式部署；官网仍会由 Vercel 的 Git 集成发布。"
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::未配置 CLOUDFLARE_API_TOKEN，跳过官网部署"
             exit 0
           fi
 
@@ -743,32 +738,13 @@ jobs:
             exit 1
           fi
 
-          echo "触发 Deploy Hook：$SITE"
-          CURL_RC=0
-          # 状态码与响应体一次取回：不落临时文件，少一个可能写不进去的路径
-          RESP=$(curl -sS -X POST -w '\n%{http_code}' "$VERCEL_DEPLOY_HOOK") || CURL_RC=$?
-          HTTP=$(printf '%s\n' "$RESP" | tail -n1)
-          BODY=$(printf '%s\n' "$RESP" | sed '$d')
-          if [ "$CURL_RC" -ne 0 ]; then
-            echo "::error::调用 Vercel Deploy Hook 失败（curl exit $CURL_RC）：$BODY"
-            exit 1
-          fi
-          case "$HTTP" in
-            2*) ;;
-            *)
-              echo "::error::Vercel Deploy Hook 返回 HTTP $HTTP：$BODY"
-              exit 1
-              ;;
-          esac
-          echo "$BODY"
-          if ! printf '%s' "$BODY" | grep -q '"job"'; then
-            echo "::error::Deploy Hook 没有返回 job，部署未触发：$BODY"
-            exit 1
-          fi
+          npx --yes wrangler@4 pages deploy website \
+            --project-name downvid \
+            --branch main \
+            --commit-hash "$GITHUB_SHA"
 
           # 部署是异步的：轮询线上页面，直到 data-version 变成本次版本。
-          # 静态站通常 30–90 秒；给 5 分钟，超时就是真出问题了（不要静默收工）。
-          # 每次带不同的查询串：避免 CDN 把上一次的旧 HTML 缓存住，白等 5 分钟
+          # 每次带不同的查询串，避免 CDN 把旧 HTML 缓存住，白等 5 分钟。
           for attempt in $(seq 1 30); do
             if curl -fsS "$SITE/?deploy=$VERSION-$attempt" | grep -Eq "data-version[^>]*>v$VERSION<"; then
               echo "官网已更新到 v$VERSION（第 $attempt 次检查）"
@@ -776,5 +752,5 @@ jobs:
             fi
             sleep 10
           done
-          echo "::error::5 分钟内线上官网仍未出现 v$VERSION：去 Vercel 面板看这次部署的日志。"
+          echo "::error::5 分钟内线上官网仍未出现 v$VERSION：去 Cloudflare Pages 面板看这次部署的日志。"
           exit 1

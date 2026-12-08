@@ -42,14 +42,15 @@ const (
 
 // 三镜像的清单地址。每个镜像的 manifest 都指向**自己的**资产：
 //
-//	GitHub  —— Downvid/downvid 仓库 raw 里的 manifest.github.json
+//	GitHub  —— 官网域名下的 manifest.github.json（源文件提交在仓库里，
+//	           由 Cloudflare Pages 托管；国内外都能直接读，不依赖 raw 域名）
 //	Gitee   —— Xynrin/downvid 仓库 raw 里的 manifest.gitee.json
 //	CNB     —— yxxbc/downvid 的固定 update Release 资产 manifest.cnb.json
 //
 // 三者都是普通 HTTPS 直链，客户端不需要任何 token，也不经过任何 API。
 // CNB 的 raw API 需要登录，所以清单放在 Release 资产里。
 const (
-	wmlGitHubManifestURL = "https://raw.githubusercontent.com/Downvid/downvid/main/website/updates/manifest.github.json"
+	wmlGitHubManifestURL = "https://downvid.yxxbc.bid/updates/manifest.github.json"
 	wmlGiteeManifestURL  = "https://gitee.com/Xynrin/downvid/raw/main/website/updates/manifest.gitee.json"
 	wmlCNBManifestURL    = "https://cnb.cool/yxxbc/downvid/-/releases/download/update/manifest.cnb.json"
 )

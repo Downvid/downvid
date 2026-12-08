@@ -25,7 +25,7 @@
 </p>
 
 <p>
-  <a href="https://downvid-coral.vercel.app"><b>官网</b></a> ·
+  <a href="https://downvid.yxxbc.bid"><b>官网</b></a> ·
   <a href="https://github.com/Downvid/downvid/releases"><b>下载</b></a> ·
   <a href="./docs/installation.md">安装指南</a> ·
   <a href="./docs/troubleshooting.md">故障排除</a> ·

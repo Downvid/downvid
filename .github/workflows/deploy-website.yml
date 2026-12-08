@@ -1,0 +1,84 @@
+name: Deploy website
+
+# 官网从 Vercel 迁到 Cloudflare Pages（downvid.yxxbc.bid）。
+#
+# 为什么单独一个工作流：release.yml 推 main 用的是 GITHUB_TOKEN，GitHub 不会为
+# 它触发新的 workflow，所以发布流程里必须**显式**部署一次（见 release.yml 的
+# 「部署官网」步骤）。这个工作流负责平时的改动：只要 website/ 有变更就发布。
+#
+# 需要的仓库 secret：
+#   CLOUDFLARE_API_TOKEN  —— Pages:Edit（建议再带上 Zone:Read 以便看自定义域状态）
+#   CLOUDFLARE_ACCOUNT_ID —— 账户 ID，不是敏感信息也可以放在 variables 里
+#
+# 没配 token 时只警告不失败：主分支不该因为少一个可选 secret 变红。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'shared/app.ts'
+      - '.github/workflows/deploy-website.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-website
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: 校验官网
+        run: node scripts/lint-website.mjs
+
+      - name: 部署到 Cloudflare Pages
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::未配置 CLOUDFLARE_API_TOKEN，跳过部署"
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::缺少 CLOUDFLARE_ACCOUNT_ID"
+            exit 1
+          fi
+          npx --yes wrangler@4 pages deploy website \
+            --project-name downvid \
+            --branch main \
+            --commit-hash "$GITHUB_SHA"
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      # 部署成功后回读线上页面：只有「确实能读到」才算这一步通过。
+      # 域名只在 shared/app.ts 里维护，这里不另写一份。
+      - name: 回读线上页面
+        if: steps.deploy.outputs.deployed == 'true'
+        run: |
+          SITE=$(grep -oE "WEBSITE_URL = '[^']+'" shared/app.ts | cut -d"'" -f2)
+          if [ -z "$SITE" ]; then
+            echo "::error::无法从 shared/app.ts 解析 WEBSITE_URL"
+            exit 1
+          fi
+          for attempt in $(seq 1 20); do
+            if curl -fsS "$SITE/?deploy=$GITHUB_SHA-$attempt" | grep -q 'data-version'; then
+              echo "官网可访问：$SITE"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::部署后 3 分钟仍读不到官网：$SITE"
+          exit 1

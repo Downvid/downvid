@@ -1,6 +1,10 @@
 # 运行依赖（yt-dlp / ffmpeg / aria2 / deno）
 
 > 从 `AGENTS.md` 拆出，内容未改动。
+>
+> 每个依赖**具体传了哪些参数**（yt-dlp 的完整 flag 表、aria2 的选项串、
+> 进度模板的字段顺序、探测超时）见
+> [`dependency-parameters.md`](./dependency-parameters.md)。
 
 **安装包不携带这些二进制**。探测**只认两个位置**，三端完全一致：
 

@@ -32,11 +32,11 @@ describe('parseInline', () => {
   })
 
   it('http(s) 链接保留', () => {
-    const tokens = parseInline('[官网](https://downvid-coral.vercel.app)')
+    const tokens = parseInline('[官网](https://downvid.yxxbc.bid)')
     expect(tokens[0]).toEqual({
       kind: 'link',
       text: '官网',
-      href: 'https://downvid-coral.vercel.app',
+      href: 'https://downvid.yxxbc.bid',
     })
   })
 

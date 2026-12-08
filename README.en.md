@@ -25,7 +25,7 @@
 </p>
 
 <p>
-  <a href="https://downvid-coral.vercel.app"><b>Website</b></a> ·
+  <a href="https://downvid.yxxbc.bid"><b>Website</b></a> ·
   <a href="https://github.com/Downvid/downvid/releases"><b>Download</b></a> ·
   <a href="./docs/installation.md">Install guide</a> ·
   <a href="./docs/troubleshooting.md">Troubleshooting</a> ·

@@ -128,21 +128,25 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 
 ## 为什么还要显式触发一次部署
 
-推 `main` 本来就会由 Vercel 的 Git 集成部署，但这条链路的成败在 GitHub 里**没有任何信号**：
+推 `main` 会由 `deploy-website.yml` 部署到 Cloudflare Pages，但那条链路的成败在发布 job 里
+**看不到**：
 
 - `release.yml` 用 `GITHUB_TOKEN` 推提交，GitHub 不会为它新建 Actions run（防递归），
-  仓库里看不到这次 push 的任何结果
-- Vercel 侧有没有建部署、部署的是哪个提交，只有打开 Vercel 面板才知道
+  `deploy-website.yml` 因此不会被触发
 - 静默失败的后果和版本号过期一样：Release 已经发出去，官网却还停在上一版
 
-所以发布流程最后多一步：向 Vercel 的 Deploy Hook 发一次 `POST`，然后轮询
-`https://downvid-coral.vercel.app`（域名取自 `shared/app.ts` 的 `WEBSITE_URL`，不另写一份），
+所以发布流程最后自己再部署一次（`wrangler pages deploy website --project-name downvid`），
+然后轮询 `https://downvid.yxxbc.bid`（域名取自 `shared/app.ts` 的 `WEBSITE_URL`，不另写一份），
 直到页面的 `data-version` 变成 `v<本次版本>`；5 分钟仍未变就判这次发布失败。
 
-**只需要配一次**：Vercel 项目 `downvid` → Settings → Git → Deploy Hooks，名称随意、
-分支选 `main`，把生成的 URL 存成 GitHub 仓库的 Actions secret `VERCEL_DEPLOY_HOOK`。
-没配时这一步只发一条 warning 并跳过——Git 集成仍是兜底，发布不该因为少一条可选
-触发路径而变红；但那条 warning **不代表**官网已经更新。
+**只需要配一次**：Cloudflare 账户里创建 API Token（权限 `Cloudflare Pages:Edit`），
+连同 Account ID 一起存成仓库 secret `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`。
+没配时这一步只发一条 warning 并跳过——主分支不该因为少一个 secret 变红；但那条 warning
+**不代表**官网已经更新。
+
+> 同一个域名也托管更新清单（`/updates/manifest.github.json`）。为什么不再用
+> `raw.githubusercontent.com`：那个域名在国内多数网络不可达，而 GitHub 源是 `auto`
+> 三条里的第一条；换成自有域名后国内外都能直接读到同一份文件，Gitee / CNB 继续做镜像。
 
 ## 产物命名契约
 

@@ -72,9 +72,10 @@
 
 ## 改产品官网（`website/`）
 
-无构建的多文件站点（`index.html` / `styles.css` / `app.js`），由 Vercel 项目 `downvid` 的 Git 集成
-在推送 main 后直接发布（`vercel.json` 指定 `outputDirectory: "website"`）。
-`release.yml` 会显式触发一次 Vercel Deploy Hook，再回读线上页面的 `data-version` 确认部署生效。
+无构建的多文件站点（`index.html` / `styles.css` / `app.js`），由 Cloudflare Pages 项目 `downvid`
+托管在 <https://downvid.yxxbc.bid>。`website/**` 有改动时 `deploy-website.yml` 自动部署；
+`release.yml` 在提交版本号后自己再部署一次，并回读线上页面的 `data-version` 确认生效。
+同一个域名也托管更新清单 `updates/manifest.github.json`（客户端读它，不读 raw 域名）。
 
 容易静默失败、`pnpm lint:website` 全部覆盖的几点：
 
