@@ -2,61 +2,61 @@
   "schema_version": 1,
   "app_id": "com.downvid.downvid",
   "channel": "stable",
-  "version": "1.14.1",
-  "published_at": "2026-12-06T10:10:59Z",
-  "notes": "<!-- 此正文由 scripts/gen-release-notes.mjs 生成，请勿手动编辑 -->\n\n## 📝 更新内容 / What's Changed\n\n这一版只做一件事：**新电脑、没有任何开发环境，也能装好就用。**\n\n### 修复\n\n- **新电脑上解析 YouTube 不再要求用户自己装 Node。** 全新 macOS（无 Homebrew、无 Node）\n  装好应用后，解析 YouTube 会提示「需要 Node.js 22+ / Deno 2.3+」，而「运行依赖」里\n  没有任何一项能解决它——等于把用户挡在门外（#107）。现在 Deno 也进了依赖清单：\n  在「设置 → 运行依赖」点一下就能下载，装完立即生效；探测时优先用这份托管副本，\n  已经装了 Node 的机器行为不变。\n- **缺依赖时不再只甩一句英文报错。** 解析失败若是因为缺 yt-dlp 或 Deno，错误页\n  直接给出「下载运行依赖」按钮，装完点重试即可；下载前会检查 ffmpeg，需要合并音轨\n  或把音轨转成 MP3 时同样给出一键安装，而不是把 yt-dlp 的\n  `ffmpeg is not installed` 原样显示给用户。缺 Deno 的解析错误现在同时带「缺依赖」\n  与「runtime-unavailable」两个标记，提示方向不会再指到「检查 Cookie」上去。\n- **下载依赖不再可能卡在「选哪个包」这一步。** 没装命令行工具的 macOS 上，\n  `python3 --version` 会弹「需要安装开发者工具」的对话框并一直等；探测没有超时，\n  界面就停在进度不动。现在 3 秒拿不到结果就按「没有可用 Python」处理，退回\n  自带解释器的 yt-dlp 包。\n- **运行依赖清单更新到 yt-dlp 2026.12.06.003813。** 新版包含 YouTube 的站点修复；\n  已装旧版的话，在「设置 → 运行依赖」点该项的「更新」即可。\n\n### 变更\n\n- 安装文档按现在的探测规则改写：依赖只认 DownVid 托管目录与手动指定路径，\n  不再显示「系统安装」；补上了 Deno 的说明。\n\n## 🎨 Change Logo\n\n<p align=\"center\"><img src=\"https://raw.githubusercontent.com/Downvid/downvid/main/app/build/appicon.png\" width=\"132\" alt=\"DownVid\"></p>\n\n[![macOS DMG](https://img.shields.io/static/v1?style=for-the-badge&label=macOS&message=DMG&labelColor=black&color=1F1F1F&logo=apple&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-mac-universal-1.14.1.dmg) [![macOS ZIP](https://img.shields.io/static/v1?style=for-the-badge&label=macOS&message=ZIP&labelColor=black&color=1F1F1F&logo=apple&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-mac-universal-1.14.1.zip) [![Windows SETUP](https://img.shields.io/static/v1?style=for-the-badge&label=Windows&message=SETUP&labelColor=black&color=0078D6&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHpNMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwek0xMyAxM2gxMXYxMUgxM3oiLz48L3N2Zz4%3D&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-windows-x64-1.14.1-installer.exe) [![Windows ZIP](https://img.shields.io/static/v1?style=for-the-badge&label=Windows&message=ZIP&labelColor=black&color=0078D6&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHpNMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwek0xMyAxM2gxMXYxMUgxM3oiLz48L3N2Zz4%3D&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-windows-x64-1.14.1.zip) [![Linux DEB](https://img.shields.io/static/v1?style=for-the-badge&label=Linux&message=DEB&labelColor=black&color=B45309&logo=linux&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-linux-x64-1.14.1.deb) [![Linux TAR.GZ](https://img.shields.io/static/v1?style=for-the-badge&label=Linux&message=TAR.GZ&labelColor=black&color=B45309&logo=linux&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-linux-x64-1.14.1.tar.gz)\n\n| 系统 / OS | 架构 / Architecture | 下载 / Download |\n|:---|:---|:---|\n| 🍎 macOS | Universal<br><sub>Apple silicon + Intel</sub> | [DMG](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-mac-universal-1.14.1.dmg) · [ZIP](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-mac-universal-1.14.1.zip) |\n| 🪟 Windows | x64<br><sub>Intel / AMD</sub> | [SETUP](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-windows-x64-1.14.1-installer.exe) · [ZIP](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-windows-x64-1.14.1.zip) |\n| 🐧 Linux | x64<br><sub>Intel / AMD</sub> | [DEB](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-linux-x64-1.14.1.deb) · [TAR.GZ](https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-linux-x64-1.14.1.tar.gz) |",
+  "version": "1.15.0",
+  "published_at": "2026-12-08T02:50:12.080Z",
+  "notes": "<!-- 此正文由 scripts/gen-release-notes.mjs 生成，请勿手动编辑 -->\n\n## 📝 更新内容 / What's Changed\n\n这一版把「检查更新」整条链路换掉了，其余是小修补。\n\n### 修复\n\n- **不再因为一个镜像先回复就误报「已是最新版本」。** 自动检查会并行比较 GitHub / Gitee / CNB\n  三个源，部分源故障时如实说「无法确认」并允许重试，而不是拿最早回来的那个旧结果当结论。\n- **「下载更新」用的是刚才检查到的那个版本。** 以前按下按钮会重新查一次最新版，网络抖动时\n  可能查到一个更新的版本、下到与提示不符的包；现在锁定同一次检查的结果，并校验 SHA-256。\n- **并发下载时不再丢进度事件。** 同时下多个任务时，「正在合并音视频」这类状态可能整条丢失，\n  进度条卡在最后几秒不动。\n- 需要手动安装的版本（例如产物形态不支持自动替换）现在直接给出下载入口，不再点了没反应。\n\n### 变更\n\n- **检查更新不再调用 GitHub API。** 三个源统一读取随发布提交的静态清单：一次普通 HTTPS 请求，\n  不再消耗未认证 API 的 60 次/小时配额（共用出口 IP 时很容易被限流，限流后又退化成「无法确认」），\n  检查也更快。\n- **官网搬到 downvid.yxxbc.bid**（Cloudflare Pages）。更新清单从同一个域名读取，国内网络\n  访问明显更稳；原地址仍保留作为兜底，两个都不通时才会报检查失败。\n\n### 新增\n\n- 关于页与 README 增加 Telegram 交流群入口。\n\n### 迁移说明\n\n这一版是下一版（换框架）的**必经前置**：它把新的产物命名规则和静态清单装进客户端。\n跳过它直接装下一版，就再也没有自动更新能力了。\n\n## 🎨 Change Logo\n\n<p align=\"center\"><img src=\"https://raw.githubusercontent.com/Downvid/downvid/main/app/build/appicon.png\" width=\"132\" alt=\"DownVid\"></p>\n\n[![macOS DMG](https://img.shields.io/static/v1?style=for-the-badge&label=macOS&message=DMG&labelColor=black&color=1F1F1F&logo=apple&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-mac-universal-1.15.0.dmg) [![macOS ZIP](https://img.shields.io/static/v1?style=for-the-badge&label=macOS&message=ZIP&labelColor=black&color=1F1F1F&logo=apple&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-mac-universal-1.15.0.zip) [![Windows SETUP](https://img.shields.io/static/v1?style=for-the-badge&label=Windows&message=SETUP&labelColor=black&color=0078D6&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHpNMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwek0xMyAxM2gxMXYxMUgxM3oiLz48L3N2Zz4%3D&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-windows-x64-1.15.0-installer.exe) [![Windows ZIP](https://img.shields.io/static/v1?style=for-the-badge&label=Windows&message=ZIP&labelColor=black&color=0078D6&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHpNMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwek0xMyAxM2gxMXYxMUgxM3oiLz48L3N2Zz4%3D&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-windows-x64-1.15.0.zip) [![Linux DEB](https://img.shields.io/static/v1?style=for-the-badge&label=Linux&message=DEB&labelColor=black&color=B45309&logo=linux&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-linux-x64-1.15.0.deb) [![Linux TAR.GZ](https://img.shields.io/static/v1?style=for-the-badge&label=Linux&message=TAR.GZ&labelColor=black&color=B45309&logo=linux&logoColor=white)](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-linux-x64-1.15.0.tar.gz)\n\n| 系统 / OS | 架构 / Architecture | 下载 / Download |\n|:---|:---|:---|\n| 🍎 macOS | Universal<br><sub>Apple silicon + Intel</sub> | [DMG](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-mac-universal-1.15.0.dmg) · [ZIP](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-mac-universal-1.15.0.zip) |\n| 🪟 Windows | x64<br><sub>Intel / AMD</sub> | [SETUP](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-windows-x64-1.15.0-installer.exe) · [ZIP](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-windows-x64-1.15.0.zip) |\n| 🐧 Linux | x64<br><sub>Intel / AMD</sub> | [DEB](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-linux-x64-1.15.0.deb) · [TAR.GZ](https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-linux-x64-1.15.0.tar.gz) |",
   "assets": [
     {
-      "name": "DownVid-Wails-linux-x64-1.14.1.deb",
+      "name": "DownVid-Wails-linux-x64-1.15.0.deb",
       "os": "linux",
       "arch": "amd64",
-      "url": "https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-linux-x64-1.14.1.deb",
-      "sha256": "30adfe2195b63cb07b7a88d3720473a95ae25655297792d00516db57313b5098",
-      "size": 9446442
+      "url": "https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-linux-x64-1.15.0.deb",
+      "sha256": "abc6ba1783db2e0e35260ee6086df7bed7acd7fb73ec0e06920f9ff7a04d92d6",
+      "size": 9490614
     },
     {
-      "name": "DownVid-Wails-linux-x64-1.14.1.tar.gz",
+      "name": "DownVid-Wails-linux-x64-1.15.0.tar.gz",
       "os": "linux",
       "arch": "amd64",
-      "url": "https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-linux-x64-1.14.1.tar.gz",
-      "sha256": "f91a23b717f2954eb46bc0a95242c55e44a9726163dd9b684d8ae09d38519045",
-      "size": 11662785,
+      "url": "https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-linux-x64-1.15.0.tar.gz",
+      "sha256": "410964bf9ac82856cc751d971aeb96eea290b6b986d7f35b272140feba93de48",
+      "size": 11724920,
       "format": "tar.gz"
     },
     {
-      "name": "DownVid-Wails-mac-universal-1.14.1.dmg",
+      "name": "DownVid-Wails-mac-universal-1.15.0.dmg",
       "os": "darwin",
       "arch": "universal",
-      "url": "https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-mac-universal-1.14.1.dmg",
-      "sha256": "ef29c18c5758589e69899fb1c82b0c44bdddb1379b4e7895dfd7ccb8cf527f69",
-      "size": 29052241,
+      "url": "https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-mac-universal-1.15.0.dmg",
+      "sha256": "cc38f2c675b02be966a665b9f0865f044bee0f23f7d000f31dc46de015123582",
+      "size": 29168455,
       "format": "dmg"
     },
     {
-      "name": "DownVid-Wails-mac-universal-1.14.1.zip",
+      "name": "DownVid-Wails-mac-universal-1.15.0.zip",
       "os": "darwin",
       "arch": "universal",
-      "url": "https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-mac-universal-1.14.1.zip",
-      "sha256": "1e4a69766faf2f585fbc8bfda13291148b222f3ec4b7ce9bab85592a7e274721",
-      "size": 29123506,
+      "url": "https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-mac-universal-1.15.0.zip",
+      "sha256": "907e92e0019d0dc0ab9b7dbe7fed7472bb232004041a52c51d16a8da228164ae",
+      "size": 29242186,
       "format": "zip"
     },
     {
-      "name": "DownVid-Wails-windows-x64-1.14.1-installer.exe",
+      "name": "DownVid-Wails-windows-x64-1.15.0-installer.exe",
       "os": "windows",
       "arch": "amd64",
-      "url": "https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-windows-x64-1.14.1-installer.exe",
-      "sha256": "90e6f1422456e1f922d168d13c3edcf5d37d0dcfc9dfad07679b8c67ccb66895",
-      "size": 13985691,
+      "url": "https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-windows-x64-1.15.0-installer.exe",
+      "sha256": "6f51a011ae150ff37dd13a7485e9c781f1de4ec8137f87114ef45b307569c614",
+      "size": 14041709,
       "format": "exe"
     },
     {
-      "name": "DownVid-Wails-windows-x64-1.14.1.zip",
+      "name": "DownVid-Wails-windows-x64-1.15.0.zip",
       "os": "windows",
       "arch": "amd64",
-      "url": "https://github.com/Downvid/downvid/releases/download/v1.14.1/DownVid-Wails-windows-x64-1.14.1.zip",
-      "sha256": "5258fefe269d4cf3f5ef5ba53231953f5a7245946f8ede43976f3254e7e7ae00",
-      "size": 12343228,
+      "url": "https://github.com/Downvid/downvid/releases/download/v1.15.0/DownVid-Wails-windows-x64-1.15.0.zip",
+      "sha256": "9e3d351131b93c5b251a88680e084ede2c6d0651b4bc1974af7c10f5e4f0d7d2",
+      "size": 12408146,
       "format": "zip"
     }
   ]
