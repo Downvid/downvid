@@ -20,9 +20,13 @@ import { Texts } from "texts.slint";
 import { NavRail, Page } from "nav_rail.slint";
 import { DownloadView, ViewState, Task } from "download_view.slint";
 import { ResultInfo } from "result_view.slint";
+import { SettingsView, SettingsData } from "settings_view.slint";
+import { HistoryView, HistoryItem } from "history_view.slint";
+import { AboutView, AboutLink } from "about_view.slint";
 
 export { Page }
 export { ViewState, Task }
+export { SettingsData, HistoryItem, AboutLink }
 
 // 窗口按钮（红/黄/绿）。macOS 的交通灯语义，跨平台保持一致：
 // 用户对「左上角三个圆点」的心智模型是通用的。
@@ -152,6 +156,10 @@ export component AppWindow inherits Window {
     in-out property <ViewState> download-view-state: ViewState.empty;
     in-out property <[Task]> tasks: [];
     in-out property <ResultInfo> result;
+    in-out property <SettingsData> settings;
+    in-out property <[HistoryItem]> history-items: [];
+    in property <[AboutLink]> about-links: [];
+    in-out property <string> build-date: "";
 
     // ===== 交给 Rust 处理的动作 =====
     callback paste();
@@ -165,6 +173,19 @@ export component AppWindow inherits Window {
     callback pick(int);
     callback download();
     callback check-update();
+    // 设置页
+    callback pick-download-dir();
+    callback pick-cookies-file();
+    callback setting-changed(string);
+    callback reset-settings();
+    // 历史页
+    callback history-reveal(int);
+    callback history-remove(int);
+    callback history-clear();
+    // 关于页
+    callback open-url(string);
+    // 切换页面：Rust 侧借此刷新该页数据（磁盘上的历史可能变了）
+    callback navigate(Page);
     callback window-close();
     callback window-minimize();
     callback window-toggle-maximize();
@@ -262,16 +283,31 @@ export component AppWindow inherits Window {
 
         // ===== 主体：导航 + 内容 =====
         HorizontalLayout {
+            // 显式写出主轴对齐：默认虽是 stretch，但右侧内容列曾经按首选宽度
+            // 收缩（窗口右边留空、状态栏被截断），写反而能排除掉一半原因
+            alignment: stretch;
             VerticalLayout {
+                // 导航栏宽度固定，但右侧内容列必须显式 stretch：
+                // 不写时整列按「首选宽度」收缩，窗口右边留一块空画布，
+                // 底部状态栏也跟着被截断（看起来像窗口少了一截）
+                horizontal-stretch: 0;
                 NavRail {
                     current <=> root.page;
                     texts: root.texts;
                     app-version: root.app-version;
-                    navigate(p) => { root.page = p; }
+                    navigate(p) => {
+                root.page = p;
+                root.navigate(p);
+            }
                 }
             }
 
             VerticalLayout {
+                // 显式给宽度：只写 horizontal-stretch 时这一列仍按首选宽度收缩
+                // （窗口右边留一块空画布、状态栏被截断）。用窗口宽度减去导航栏，
+                // 结果与「撑满剩余宽度」等价，但没有布局推断的余地。
+                width: root.width - Theme.rail;
+
                 Rectangle {
                     background: Theme.canvas;
 
@@ -299,34 +335,29 @@ export component AppWindow inherits Window {
                             reveal(i) => { root.reveal(i); }
                         }
 
-                        if root.page != Page.download : Rectangle {
-                            background: Theme.surface;
-                            border-width: 1px;
-                            border-color: Theme.hairline;
-                            border-radius: Theme.r-lg;
+                        if root.page == Page.history : HistoryView {
+                            texts: root.texts;
+                            items <=> root.history-items;
+                            reveal(i) => { root.history-reveal(i); }
+                            remove(i) => { root.history-remove(i); }
+                            clear => { root.history-clear(); }
+                        }
 
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: Theme.s2;
+                        if root.page == Page.settings : SettingsView {
+                            texts: root.texts;
+                            data <=> root.settings;
+                            pick-dir => { root.pick-download-dir(); }
+                            pick-cookies => { root.pick-cookies-file(); }
+                            changed(v) => { root.setting-changed(v); }
+                            reset => { root.reset-settings(); }
+                        }
 
-                                Text {
-                                    text: root.page == Page.history ? root.texts.nav-history
-                                        : root.page == Page.settings ? root.texts.nav-settings
-                                        : root.texts.nav-about;
-                                    color: Theme.ink;
-                                    font-size: Theme.fs-display;
-                                    font-weight: 600;
-                                    horizontal-alignment: center;
-                                }
-                                Text {
-                                    // 明确写「尚未迁移」，而不是画一个看着能用、
-                                    // 点下去没反应的假界面
-                                    text: root.texts.page-pending;
-                                    color: Theme.ink-muted;
-                                    font-size: Theme.fs-body;
-                                    horizontal-alignment: center;
-                                }
-                            }
+                        if root.page == Page.about : AboutView {
+                            texts: root.texts;
+                            version: root.app-version;
+                            build-date: root.build-date;
+                            links: root.about-links;
+                            open-url(url) => { root.open-url(url); }
                         }
                     }
                 }

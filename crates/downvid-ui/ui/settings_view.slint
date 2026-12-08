@@ -1,0 +1,409 @@
+// 设置页。
+//
+// 结构：左侧分区列表（可滚动）+ 右侧表单。
+//
+// 为什么不用标签页：设置项分四组，每组十几条，标签页会让「代理」这种
+// 跨组的项藏得很难找；竖向分区一屏能扫完。
+//
+// 所有取值都由 Rust 侧从 `settings.json` 读进来、改动后写回去；
+// 界面不持有「当前设置」这份状态——两份状态迟早会不一致。
+
+import { LineEdit, Slider, CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Texts } from "texts.slint";
+import { IconFolder, IconSettings } from "icons.slint";
+
+/// 一个设置分组。
+export struct SettingGroup {
+    title: string,
+    hint: string,
+}
+
+/// 当前的设置快照（Rust 侧写入）。
+export struct SettingsData {
+    download-dir: string,
+    filename-template: string,
+    /// 0=best 1=1080p 2=720p 3=audio
+    quality-index: int,
+    /// 0=auto 1=manual
+    cookie-mode-index: int,
+    cookies-file: string,
+    proxy: string,
+    bypass-proxy: bool,
+    /// 0=关 1=开
+    acceleration-enabled: bool,
+    max-connections: int,
+    /// 0=auto 1=github 2=cnb
+    update-source-index: int,
+    auto-check-update: bool,
+    auto-download-update: bool,
+    /// 0=auto 1=zh-CN 2=en-US
+    language-index: int,
+    dep-ytdlp: string,
+    dep-ffmpeg: string,
+}
+
+/// 一行设置：左边标题 + 说明，右边控件。
+component Row inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> last: false;
+
+    // 高度由内容决定；固定高度在多语言下会被截断
+    height: content.preferred-height + Theme.s3 * 2;
+
+    content := HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: Theme.s5;
+        padding-right: Theme.s5;
+        padding-top: Theme.s3;
+        padding-bottom: Theme.s3;
+        spacing: Theme.s4;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: Theme.fs-body;
+                font-weight: 500;
+            }
+            if root.hint != "" : Text {
+                text: root.hint;
+                color: Theme.ink-muted;
+                font-size: Theme.fs-small;
+                wrap: word-wrap;
+            }
+        }
+
+        // 右侧控件槽
+        @children
+    }
+
+    // 行之间用极淡的线分隔：整块白底上没有线，视觉上会糊成一片
+    if !root.last : Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        width: parent.width - Theme.s5 * 2;
+        x: Theme.s5;
+        background: Theme.hairline;
+    }
+}
+
+/// 分区标题。
+component SectionTitle inherits Text {
+    color: Theme.ink-muted;
+    font-size: Theme.fs-small;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    padding-left: Theme.s5;
+    padding-top: Theme.s4;
+    padding-bottom: Theme.s2;
+}
+
+export component SettingsView inherits Rectangle {
+    in property <Texts> texts;
+    in-out property <SettingsData> data;
+    callback pick-dir();
+    callback pick-cookies();
+    callback changed(string);
+    callback reset();
+
+    background: transparent;
+
+    ScrollView {
+        VerticalLayout {
+            spacing: Theme.s2;
+
+            // ===== 下载 =====
+            SectionTitle { text: root.texts.section-download; }
+
+            Rectangle {
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                border-radius: Theme.r-lg;
+
+                VerticalLayout {
+                    Row {
+                        title: root.texts.setting-download-dir;
+                        hint: root.texts.setting-download-dir-hint;
+
+                        Rectangle {
+                            width: 260px;
+                            height: 32px;
+                            border-radius: Theme.r-sm;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+
+                            HorizontalLayout {
+                                padding-left: Theme.s2;
+                                padding-right: Theme.s2;
+                                spacing: Theme.s1;
+
+                                Text {
+                                    text: root.data.download-dir;
+                                    color: Theme.ink-soft;
+                                    font-size: Theme.fs-small;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                IconFolder {
+                                    icon-size: 13px;
+                                    tint: Theme.ink-muted;
+                                }
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.pick-dir(); }
+                            }
+                        }
+                    }
+
+                    Row {
+                        title: root.texts.setting-filename;
+                        hint: root.texts.setting-filename-hint;
+
+                        Rectangle {
+                            width: 260px;
+                            height: 32px;
+                            border-radius: Theme.r-sm;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+
+                            HorizontalLayout {
+                                padding-left: Theme.s2;
+
+                                LineEdit {
+                                    text: root.data.filename-template;
+                                    font-size: Theme.fs-small;
+                                    edited(v) => { root.changed("filename:" + v); }
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        last: true;
+                        title: root.texts.setting-quality;
+                        hint: root.texts.setting-quality-hint;
+
+                        ComboBox {
+                            width: 160px;
+                            current-index: root.data.quality-index;
+                            model: [root.texts.quality-best, root.texts.quality-1080, root.texts.quality-720, root.texts.quality-audio];
+                            selected(v) => { root.changed("quality:" + v); }
+                        }
+                    }
+                }
+            }
+
+            // ===== 加速 =====
+            SectionTitle { text: root.texts.section-acceleration; }
+
+            Rectangle {
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                border-radius: Theme.r-lg;
+
+                VerticalLayout {
+                    Row {
+                        title: root.texts.setting-acceleration;
+                        hint: root.texts.setting-acceleration-hint;
+
+                        CheckBox {
+                            text: "";
+                            checked: root.data.acceleration-enabled;
+                            toggled => { root.changed("accel-enabled:" + (self.checked ? "1" : "0")); }
+                        }
+                    }
+
+                    Row {
+                        last: true;
+                        title: root.texts.setting-connections;
+                        hint: root.texts.setting-connections-prefix + root.data.max-connections
+                              + root.texts.setting-connections-suffix;
+
+                        Rectangle {
+                            width: 220px;
+                            height: 32px;
+
+                            HorizontalLayout {
+                                cross-axis-alignment: center;
+                                spacing: Theme.s2;
+
+                                Text {
+                                    text: "4";
+                                    color: Theme.ink-faint;
+                                    font-size: Theme.fs-small;
+                                    vertical-alignment: center;
+                                }
+                                Slider {
+                                    minimum: 4;
+                                    maximum: 16;
+                                    step: 4;
+                                    value: root.data.max-connections;
+                                    // 与 yt-dlp 一端的上限一致：16 是 clamp 上限
+                                    changed(v) => { root.changed("connections:" + round(v)); }
+                                    horizontal-stretch: 1;
+                                }
+                                Text {
+                                    text: "16";
+                                    color: Theme.ink-faint;
+                                    font-size: Theme.fs-small;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ===== 网络 =====
+            SectionTitle { text: root.texts.section-network; }
+
+            Rectangle {
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                border-radius: Theme.r-lg;
+
+                VerticalLayout {
+                    Row {
+                        title: root.texts.setting-proxy;
+                        hint: root.texts.setting-proxy-hint;
+
+                        Rectangle {
+                            width: 260px;
+                            height: 32px;
+                            border-radius: Theme.r-sm;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+
+                            HorizontalLayout {
+                                padding-left: Theme.s2;
+
+                                LineEdit {
+                                    text: root.data.proxy;
+                                    placeholder-text: "http://127.0.0.1:7890";
+                                    font-size: Theme.fs-small;
+                                    edited(v) => { root.changed("proxy:" + v); }
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        title: root.texts.setting-bypass-proxy;
+                        hint: root.texts.setting-bypass-proxy-hint;
+
+                        CheckBox {
+                            text: "";
+                            checked: root.data.bypass-proxy;
+                            toggled => { root.changed("bypass-proxy:" + (self.checked ? "1" : "0")); }
+                        }
+                    }
+
+                    Row {
+                        last: true;
+                        title: root.texts.setting-cookie-mode;
+                        hint: root.texts.setting-cookie-mode-hint;
+
+                        HorizontalLayout {
+                            cross-axis-alignment: center;
+                            spacing: Theme.s2;
+
+                            ComboBox {
+                                width: 160px;
+                                current-index: root.data.cookie-mode-index;
+                                model: [root.texts.cookie-auto, root.texts.cookie-manual];
+                                selected(v) => { root.changed("cookie-mode:" + v); }
+                            }
+
+                            if root.data.cookie-mode-index == 1 : Rectangle {
+                                width: 120px;
+                                height: 32px;
+                                border-radius: Theme.r-sm;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+
+                                Text {
+                                    text: root.texts.action-pick-file;
+                                    color: Theme.ink-soft;
+                                    font-size: Theme.fs-small;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.pick-cookies(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ===== 更新与语言 =====
+            SectionTitle { text: root.texts.section-update; }
+
+            Rectangle {
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                border-radius: Theme.r-lg;
+
+                VerticalLayout {
+                    Row {
+                        title: root.texts.setting-update-source;
+                        hint: root.texts.setting-update-source-hint;
+
+                        ComboBox {
+                            width: 160px;
+                            current-index: root.data.update-source-index;
+                            model: [root.texts.source-auto, root.texts.source-github, root.texts.source-cnb];
+                            selected(v) => { root.changed("update-source:" + v); }
+                        }
+                    }
+
+                    Row {
+                        title: root.texts.setting-auto-check;
+                        hint: "";
+                        CheckBox {
+                            text: "";
+                            checked: root.data.auto-check-update;
+                            toggled => { root.changed("auto-check:" + (self.checked ? "1" : "0")); }
+                        }
+                    }
+
+                    Row {
+                        title: root.texts.setting-auto-download;
+                        hint: "";
+                        CheckBox {
+                            text: "";
+                            checked: root.data.auto-download-update;
+                            toggled => { root.changed("auto-download:" + (self.checked ? "1" : "0")); }
+                        }
+                    }
+
+                    Row {
+                        last: true;
+                        title: root.texts.setting-language;
+                        hint: "";
+                        ComboBox {
+                            width: 160px;
+                            current-index: root.data.language-index;
+                            model: [root.texts.lang-auto, "简体中文", "English"];
+                            selected(v) => { root.changed("language:" + v); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

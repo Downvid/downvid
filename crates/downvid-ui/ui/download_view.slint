@@ -390,13 +390,16 @@ export component DownloadView inherits Rectangle {
                 // 垂直居中靠上下两个 spacer：VerticalLayout 的 alignment 控制交叉轴
                 Rectangle { vertical-stretch: 1; }
 
+                // alignment: center 是**主轴**（水平）居中。之前漏了它，
+                // 默认 stretch 会把固定宽度的 Image 排在行首——就是「logo 贴在左边」。
                 HorizontalLayout {
+                    alignment: center;
                     cross-axis-alignment: center;
                     horizontal-stretch: 1;
 
                     Image {
-                        width: 64px;
-                        height: 64px;
+                        width: 56px;
+                        height: 56px;
                         source: @image-url("../../../app/build/appicon.png");
                         image-fit: contain;
                     }

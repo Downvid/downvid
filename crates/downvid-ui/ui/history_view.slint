@@ -1,0 +1,229 @@
+// 下载历史。
+//
+// 一条记录对应**一个本地文件**（不是一次点击）：同一视频的不同清晰度、
+// 不同输出目录都是独立记录。所以左侧显示清晰度而不是标题的重复项——用户靠它区分。
+//
+// 文件已删除的记录仍然列出，但标注出来：用户常常是来查「我下过什么」，
+// 而不是「我硬盘上还剩什么」。
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Texts } from "texts.slint";
+import { IconFolder, IconClose, IconHistory } from "icons.slint";
+
+/// 一 条历史记录。
+export struct HistoryItem {
+    id: string,
+    title: string,
+    /// 「1080P · mp4 · 312 MB」
+    meta: string,
+    /// 「2026-12-08 14:32」
+    when: string,
+    /// 本地文件是否还在
+    exists: bool,
+}
+
+export component HistoryView inherits Rectangle {
+    in property <Texts> texts;
+    in-out property <[HistoryItem]> items: [];
+    callback reveal(int);
+    callback remove(int);
+    callback clear();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: Theme.s4;
+
+        // 标题行：数量 + 清空
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            spacing: Theme.s2;
+
+            Text {
+                text: root.texts.history-title;
+                color: Theme.ink;
+                font-size: Theme.fs-title;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.items.length;
+                color: Theme.ink-muted;
+                font-size: Theme.fs-small;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            if root.items.length > 0 : Rectangle {
+                width: 76px;
+                height: 28px;
+                border-radius: Theme.r-sm;
+                background: clear-hit.has-hover ? Theme.sunken : transparent;
+                animate background { duration: 110ms; }
+
+                Text {
+                    text: root.texts.action-clear;
+                    color: Theme.ink-muted;
+                    font-size: Theme.fs-small;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                clear-hit := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.clear(); }
+                }
+            }
+        }
+
+        Rectangle {
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            border-radius: Theme.r-lg;
+            vertical-stretch: 1;
+
+            if root.items.length == 0 : VerticalLayout {
+                // 空态：垂直居中靠上下 spacer（主轴方向没有 alignment）
+                Rectangle { vertical-stretch: 1; }
+
+                HorizontalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    IconHistory {
+                        icon-size: 28px;
+                        tint: Theme.ink-faint;
+                    }
+                }
+
+                Rectangle { height: Theme.s3; }
+
+                Text {
+                    text: root.texts.history-empty;
+                    color: Theme.ink-muted;
+                    font-size: Theme.fs-body;
+                    horizontal-alignment: center;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+            }
+
+            if root.items.length > 0 : ScrollView {
+                VerticalLayout {
+                    spacing: 0;
+
+                    for item[index] in root.items : Rectangle {
+                        height: 66px;
+
+                        HorizontalLayout {
+                            cross-axis-alignment: center;
+                            padding-left: Theme.s4;
+                            padding-right: Theme.s3;
+                            spacing: Theme.s3;
+
+                            // 缩略图位：历史里存的是 URL，加载要联网；
+                            // 用「文件是否还在」的状态点代替，信息量更大
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: item.exists ? Theme.ok : Theme.ink-faint;
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+
+                                Text {
+                                    text: item.title;
+                                    color: item.exists ? Theme.ink : Theme.ink-muted;
+                                    font-size: Theme.fs-body;
+                                    overflow: elide;
+                                }
+
+                                HorizontalLayout {
+                                    // 默认 stretch 会把两个 Text 拉开，
+                                    // 「文件已删除」跑到中间去了
+                                    alignment: start;
+                                    spacing: Theme.s2;
+
+                                    Text {
+                                        text: item.meta;
+                                        color: Theme.ink-muted;
+                                        font-size: Theme.fs-small;
+                                        overflow: elide;
+                                    }
+                                    if !item.exists : Text {
+                                        text: root.texts.history-missing;
+                                        color: Theme.warn;
+                                        font-size: Theme.fs-small;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: item.when;
+                                color: Theme.ink-faint;
+                                font-size: Theme.fs-small;
+                                vertical-alignment: center;
+                            }
+
+                            // 打开所在文件夹
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: Theme.r-sm;
+                                background: ta.has-hover ? Theme.sunken : transparent;
+
+                                IconFolder {
+                                    icon-size: 14px;
+                                    tint: Theme.ink-muted;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    // 文件已删除时不该给出「打开」的假希望
+                                    clicked => {
+                                        if (item.exists) {
+                                            root.reveal(index);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 从历史里移除
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: Theme.r-sm;
+                                background: ta2.has-hover ? Theme.sunken : transparent;
+
+                                IconClose {
+                                    icon-size: 13px;
+                                    tint: Theme.ink-faint;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                ta2 := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.remove(index); }
+                                }
+                            }
+                        }
+
+                        if index < root.items.length - 1 : Rectangle {
+                            y: parent.height - 1px;
+                            height: 1px;
+                            width: parent.width - Theme.s4;
+                            x: Theme.s4;
+                            background: Theme.hairline;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

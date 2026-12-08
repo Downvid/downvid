@@ -1,0 +1,122 @@
+// 关于页。
+//
+// 只放三类东西：产品身份（图标、版本）、入口（官网、仓库、交流群）、版权。
+// **不写隐私政策/服务条款**：这个应用没有账号、没有服务器、没有遥测，
+// 写一份听起来很正式的政策反而会让人以为它收集了什么。
+
+import { Theme } from "theme.slint";
+import { Texts } from "texts.slint";
+
+/// 一个外部链接。
+export struct AboutLink {
+    title: string,
+    url: string,
+}
+
+export component AboutView inherits Rectangle {
+    in property <Texts> texts;
+    in property <string> version;
+    in property <string> build-date;
+    in property <[AboutLink]> links: [];
+    callback open-url(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        // 主轴（垂直）居中 + 交叉轴（水平）居中：只写 alignment 时
+        // 子元素按首选宽度贴在左边
+        alignment: center;
+        cross-axis-alignment: center;
+        spacing: Theme.s4;
+
+        // 产品身份
+        Image {
+            width: 72px;
+            height: 72px;
+            source: @image-url("../../../app/build/appicon.png");
+            image-fit: contain;
+        }
+
+        Text {
+            text: "DownVid";
+            color: Theme.ink;
+            font-size: Theme.fs-display;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: root.texts.about-intro;
+            color: Theme.ink-muted;
+            font-size: Theme.fs-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            max-width: 480px;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.s2;
+
+            Text {
+                text: "v" + root.version;
+                color: Theme.ink-soft;
+                font-size: Theme.fs-small;
+            }
+            if root.build-date != "" : Text {
+                text: "·";
+                color: Theme.ink-faint;
+                font-size: Theme.fs-small;
+            }
+            if root.build-date != "" : Text {
+                text: root.build-date;
+                color: Theme.ink-faint;
+                font-size: Theme.fs-small;
+            }
+        }
+
+        Rectangle { height: Theme.s3; }
+
+        // 链接：一行胶囊，点击交给系统浏览器
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.s2;
+
+            for link in root.links : Rectangle {
+                height: 32px;
+                min-width: 88px;
+                border-radius: Theme.r-sm;
+                border-width: 1px;
+                border-color: ta.has-hover ? Theme.outline : Theme.hairline;
+                background: ta.has-hover ? Theme.sunken : transparent;
+                animate border-color { duration: 110ms; }
+
+                HorizontalLayout {
+                    alignment: center;
+                    padding-left: Theme.s3;
+                    padding-right: Theme.s3;
+
+                    Text {
+                        text: link.title;
+                        color: Theme.ink-soft;
+                        font-size: Theme.fs-small;
+                        vertical-alignment: center;
+                    }
+                }
+                ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.open-url(link.url); }
+                }
+            }
+        }
+
+        Rectangle { height: Theme.s4; }
+
+        Text {
+            text: root.texts.about-license;
+            color: Theme.ink-faint;
+            font-size: Theme.fs-small;
+            horizontal-alignment: center;
+        }
+    }
+}

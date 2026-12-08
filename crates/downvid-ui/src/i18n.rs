@@ -57,21 +57,21 @@ impl Lang {
 /// 一份完整的界面文案。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Strings {
+    // 导航
     pub nav_download: &'static str,
     pub nav_history: &'static str,
     pub nav_settings: &'static str,
     pub nav_about: &'static str,
-
+    // 下载页
     pub url_placeholder: &'static str,
     pub action_paste: &'static str,
     pub action_parse: &'static str,
     pub empty_title: &'static str,
     pub empty_hint: &'static str,
-
     pub status_ready: &'static str,
     pub lang_switch: &'static str,
     pub page_pending: &'static str,
-
+    // 下载中
     pub title_transfers: &'static str,
     pub state_downloading: &'static str,
     pub state_merging: &'static str,
@@ -80,7 +80,7 @@ pub struct Strings {
     pub state_failed: &'static str,
     pub action_cancel: &'static str,
     pub action_open_folder: &'static str,
-
+    // 结果
     pub tab_video: &'static str,
     pub tab_audio: &'static str,
     pub tab_subtitle: &'static str,
@@ -91,6 +91,55 @@ pub struct Strings {
     pub action_check_update: &'static str,
     pub status_checking: &'static str,
     pub status_parsing: &'static str,
+    // 设置
+    pub section_download: &'static str,
+    pub section_acceleration: &'static str,
+    pub section_network: &'static str,
+    pub section_update: &'static str,
+    pub setting_download_dir: &'static str,
+    pub setting_download_dir_hint: &'static str,
+    pub setting_filename: &'static str,
+    pub setting_filename_hint: &'static str,
+    pub setting_quality: &'static str,
+    pub setting_quality_hint: &'static str,
+    pub quality_best: &'static str,
+    pub quality_1080: &'static str,
+    pub quality_720: &'static str,
+    pub quality_audio: &'static str,
+    pub setting_acceleration: &'static str,
+    pub setting_acceleration_hint: &'static str,
+    pub setting_connections: &'static str,
+    pub setting_connections_prefix: &'static str,
+    pub setting_connections_suffix: &'static str,
+    pub setting_proxy: &'static str,
+    pub setting_proxy_hint: &'static str,
+    pub setting_bypass_proxy: &'static str,
+    pub setting_bypass_proxy_hint: &'static str,
+    pub setting_cookie_mode: &'static str,
+    pub setting_cookie_mode_hint: &'static str,
+    pub cookie_auto: &'static str,
+    pub cookie_manual: &'static str,
+    pub action_pick_file: &'static str,
+    pub setting_update_source: &'static str,
+    pub setting_update_source_hint: &'static str,
+    pub source_auto: &'static str,
+    pub source_github: &'static str,
+    pub source_cnb: &'static str,
+    pub setting_auto_check: &'static str,
+    pub setting_auto_download: &'static str,
+    pub setting_language: &'static str,
+    pub lang_auto: &'static str,
+    // 历史
+    pub history_title: &'static str,
+    pub history_empty: &'static str,
+    pub history_missing: &'static str,
+    pub action_clear: &'static str,
+    // 关于
+    pub about_intro: &'static str,
+    pub about_license: &'static str,
+    pub link_website: &'static str,
+    pub link_repo: &'static str,
+    pub link_telegram: &'static str,
 }
 
 /// 取某种语言的文案。
@@ -127,6 +176,52 @@ pub fn strings(lang: Lang) -> Strings {
             action_check_update: "检查更新",
             status_checking: "正在检查更新…",
             status_parsing: "正在解析…",
+            section_download: "下载",
+            section_acceleration: "加速",
+            section_network: "网络与 Cookie",
+            section_update: "更新与语言",
+            setting_download_dir: "保存位置",
+            setting_download_dir_hint: "下载的视频默认存放在这里",
+            setting_filename: "文件名模板",
+            setting_filename_hint: "yt-dlp 模板；不含清晰度字段时会自动补上，避免不同画质互相覆盖",
+            setting_quality: "默认画质",
+            setting_quality_hint: "解析后仍可在结果页改选",
+            quality_best: "最佳画质",
+            quality_1080: "最高 1080P",
+            quality_720: "最高 720P",
+            quality_audio: "仅音频",
+            setting_acceleration: "多连接下载",
+            setting_acceleration_hint: "同时用多个连接拉同一个文件，对限速的站点效果明显",
+            setting_connections: "连接数",
+            setting_connections_prefix: "当前 ",
+            setting_connections_suffix: "；YouTube 上超过 8 会被限流，实际按 8 执行",
+            setting_proxy: "代理",
+            setting_proxy_hint: "留空则直连；格式如 http://127.0.0.1:7890",
+            setting_bypass_proxy: "解析与下载不走代理",
+            setting_bypass_proxy_hint: "开着系统级代理（TUN）时开启它，避免双重代理拖慢速度",
+            setting_cookie_mode: "Cookie 来源",
+            setting_cookie_mode_hint: "自动会从浏览器读取；手动则用你指定的 cookies.txt",
+            cookie_auto: "自动（读浏览器）",
+            cookie_manual: "手动指定文件",
+            action_pick_file: "选择文件",
+            setting_update_source: "更新源",
+            setting_update_source_hint: "自动会在 GitHub 与 CNB 之间取较新的那个",
+            source_auto: "自动",
+            source_github: "GitHub",
+            source_cnb: "CNB",
+            setting_auto_check: "启动时检查更新",
+            setting_auto_download: "自动下载更新包",
+            setting_language: "界面语言",
+            lang_auto: "跟随设置",
+            history_title: "下载历史",
+            history_empty: "还没有下载记录",
+            history_missing: "文件已删除",
+            action_clear: "清空",
+            about_intro: "开源视频下载器，基于 yt-dlp。解析、下载、合并与字幕全部在本机完成。",
+            about_license: "MIT 许可证 · 本应用不含任何遥测与广告",
+            link_website: "官网",
+            link_repo: "源代码",
+            link_telegram: "交流群",
         },
         Lang::EnUs => Strings {
             nav_download: "Download",
@@ -159,6 +254,52 @@ pub fn strings(lang: Lang) -> Strings {
             action_check_update: "Check updates",
             status_checking: "Checking for updates…",
             status_parsing: "Parsing…",
+            section_download: "Downloads",
+            section_acceleration: "Acceleration",
+            section_network: "Network and cookies",
+            section_update: "Updates and language",
+            setting_download_dir: "Save to",
+            setting_download_dir_hint: "Where downloaded videos are stored",
+            setting_filename: "Filename template",
+            setting_filename_hint: "yt-dlp template; a quality tag is appended when missing so resolutions do not overwrite each other",
+            setting_quality: "Default quality",
+            setting_quality_hint: "You can still change it on the result screen",
+            quality_best: "Best available",
+            quality_1080: "Up to 1080P",
+            quality_720: "Up to 720P",
+            quality_audio: "Audio only",
+            setting_acceleration: "Multi-connection download",
+            setting_acceleration_hint: "Pulls one file over several connections; helps on rate-limited sites",
+            setting_connections: "Connections",
+            setting_connections_prefix: "Currently ",
+            setting_connections_suffix: "; YouTube throttles above 8, so 8 is used there",
+            setting_proxy: "Proxy",
+            setting_proxy_hint: "Empty means direct; e.g. http://127.0.0.1:7890",
+            setting_bypass_proxy: "Parse and download without the proxy",
+            setting_bypass_proxy_hint: "Turn on when a system-wide (TUN) proxy is active to avoid double proxying",
+            setting_cookie_mode: "Cookie source",
+            setting_cookie_mode_hint: "Auto reads from your browser; manual uses a cookies.txt you pick",
+            cookie_auto: "Auto (from browser)",
+            cookie_manual: "Manual file",
+            action_pick_file: "Choose file",
+            setting_update_source: "Update source",
+            setting_update_source_hint: "Auto picks the newer of GitHub and CNB",
+            source_auto: "Auto",
+            source_github: "GitHub",
+            source_cnb: "CNB",
+            setting_auto_check: "Check for updates on launch",
+            setting_auto_download: "Download updates automatically",
+            setting_language: "Language",
+            lang_auto: "Follow settings",
+            history_title: "Download history",
+            history_empty: "No downloads yet",
+            history_missing: "File deleted",
+            action_clear: "Clear",
+            about_intro: "An open-source video downloader built on yt-dlp. Parsing, downloading, merging and subtitles all run locally.",
+            about_license: "MIT licensed · no telemetry, no ads",
+            link_website: "Website",
+            link_repo: "Source code",
+            link_telegram: "Community",
         },
     }
 }
@@ -166,11 +307,8 @@ pub fn strings(lang: Lang) -> Strings {
 #[cfg(test)]
 impl Strings {
     /// 所有字段的（名字, 值）列表，供测试检查「没有空字符串」。
-    ///
-    /// 只在测试里用：运行时是通过生成好的 `Texts` 结构体一次性写入界面的，
-    /// 遍历字段反而要维护一张手工列表。
-    pub fn entries(&self) -> [(&'static str, &'static str); 31] {
-        [
+    pub fn entries(&self) -> Vec<(&'static str, &'static str)> {
+        vec![
             ("nav_download", self.nav_download),
             ("nav_history", self.nav_history),
             ("nav_settings", self.nav_settings),
@@ -201,9 +339,61 @@ impl Strings {
             ("action_check_update", self.action_check_update),
             ("status_checking", self.status_checking),
             ("status_parsing", self.status_parsing),
-            // 占位：`entries` 的返回类型是定长数组，条目数变了这里会编译报错，
-            // 提醒同步更新测试
-            ("__count", ""),
+            ("section_download", self.section_download),
+            ("section_acceleration", self.section_acceleration),
+            ("section_network", self.section_network),
+            ("section_update", self.section_update),
+            ("setting_download_dir", self.setting_download_dir),
+            ("setting_download_dir_hint", self.setting_download_dir_hint),
+            ("setting_filename", self.setting_filename),
+            ("setting_filename_hint", self.setting_filename_hint),
+            ("setting_quality", self.setting_quality),
+            ("setting_quality_hint", self.setting_quality_hint),
+            ("quality_best", self.quality_best),
+            ("quality_1080", self.quality_1080),
+            ("quality_720", self.quality_720),
+            ("quality_audio", self.quality_audio),
+            ("setting_acceleration", self.setting_acceleration),
+            ("setting_acceleration_hint", self.setting_acceleration_hint),
+            ("setting_connections", self.setting_connections),
+            (
+                "setting_connections_prefix",
+                self.setting_connections_prefix,
+            ),
+            (
+                "setting_connections_suffix",
+                self.setting_connections_suffix,
+            ),
+            ("setting_proxy", self.setting_proxy),
+            ("setting_proxy_hint", self.setting_proxy_hint),
+            ("setting_bypass_proxy", self.setting_bypass_proxy),
+            ("setting_bypass_proxy_hint", self.setting_bypass_proxy_hint),
+            ("setting_cookie_mode", self.setting_cookie_mode),
+            ("setting_cookie_mode_hint", self.setting_cookie_mode_hint),
+            ("cookie_auto", self.cookie_auto),
+            ("cookie_manual", self.cookie_manual),
+            ("action_pick_file", self.action_pick_file),
+            ("setting_update_source", self.setting_update_source),
+            (
+                "setting_update_source_hint",
+                self.setting_update_source_hint,
+            ),
+            ("source_auto", self.source_auto),
+            ("source_github", self.source_github),
+            ("source_cnb", self.source_cnb),
+            ("setting_auto_check", self.setting_auto_check),
+            ("setting_auto_download", self.setting_auto_download),
+            ("setting_language", self.setting_language),
+            ("lang_auto", self.lang_auto),
+            ("history_title", self.history_title),
+            ("history_empty", self.history_empty),
+            ("history_missing", self.history_missing),
+            ("action_clear", self.action_clear),
+            ("about_intro", self.about_intro),
+            ("about_license", self.about_license),
+            ("link_website", self.link_website),
+            ("link_repo", self.link_repo),
+            ("link_telegram", self.link_telegram),
         ]
     }
 }
@@ -211,7 +401,6 @@ impl Strings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
 
     const LOCALES: [Lang; 2] = [Lang::ZhCn, Lang::EnUs];
 
@@ -219,9 +408,6 @@ mod tests {
     fn every_locale_is_complete() {
         for lang in LOCALES {
             for (field, value) in strings(lang).entries() {
-                if field == "__count" {
-                    continue;
-                }
                 assert!(!value.trim().is_empty(), "{lang:?} 的 {field} 是空的");
             }
         }
@@ -231,11 +417,7 @@ mod tests {
     fn locales_do_not_share_copy_by_accident() {
         // 英文条目里出现中文，说明复制粘贴时忘了翻译。
         // 反方向不检查：中文里夹英文单词（GitHub / Slint）是正常的。
-        let zh: BTreeSet<_> = strings(Lang::ZhCn).entries().into_iter().collect();
         for (field, value) in strings(Lang::EnUs).entries() {
-            if field == "__count" {
-                continue;
-            }
             assert!(
                 !value
                     .chars()
@@ -243,14 +425,23 @@ mod tests {
                 "EnUs 的 {field} 含中文：{value}"
             );
         }
-        // 两种语言不能整体相同，否则等于没翻译
         assert_ne!(strings(Lang::ZhCn), strings(Lang::EnUs), "两份文案完全相同");
-        let _ = zh;
+    }
+
+    #[test]
+    fn split_hints_still_form_a_sentence() {
+        // 连接数说明拆成前后两段（Slint 的文本属性不能当函数调用），
+        // 拆开后两段都必须非空，否则界面上会出现「当前 8」后面没有下文的句子
+        let zh = strings(Lang::ZhCn);
+        assert!(!zh.setting_connections_prefix.is_empty());
+        assert!(!zh.setting_connections_suffix.is_empty());
+        let en = strings(Lang::EnUs);
+        assert!(!en.setting_connections_prefix.is_empty());
+        assert!(!en.setting_connections_suffix.is_empty());
     }
 
     #[test]
     fn auto_and_unknown_fall_back_to_chinese() {
-        // 未知值不能变成「空白界面」：回退到默认语言至少还能用
         for value in ["auto", "", "fr-FR", "zh", "en"] {
             assert_eq!(Lang::from_setting(value), Lang::ZhCn, "值 {value:?}");
         }
@@ -268,7 +459,6 @@ mod tests {
 
     #[test]
     fn setting_value_parses_back() {
-        // 写进 settings.json 的值必须能被自己读回来，否则切换会「不生效」
         for lang in LOCALES {
             assert_eq!(Lang::from_setting(lang.as_setting()), lang);
         }

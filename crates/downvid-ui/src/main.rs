@@ -11,6 +11,7 @@
 //! 没反应的假界面。
 
 mod i18n;
+mod pages;
 mod tasks;
 
 use slint::ComponentHandle;
@@ -34,6 +35,7 @@ fn cjk_font(os: Os) -> &'static str {
 /// 把一份文案填进界面的 `texts` 属性。
 fn apply_lang(ui: &AppWindow, lang: Lang) {
     let s = i18n::strings(lang);
+    // Slint 把属性名的连字符换成下划线，所以字段名就是 snake_case
     ui.set_texts(Texts {
         nav_download: s.nav_download.into(),
         nav_history: s.nav_history.into(),
@@ -61,13 +63,63 @@ fn apply_lang(ui: &AppWindow, lang: Lang) {
         action_download: s.action_download.into(),
         save_to: s.save_to.into(),
         result_back: s.result_back.into(),
-        recommended: s.recommended.into(),
+        r#recommended: s.recommended.into(),
         action_check_update: s.action_check_update.into(),
         status_checking: s.status_checking.into(),
         status_parsing: s.status_parsing.into(),
+        section_download: s.section_download.into(),
+        section_acceleration: s.section_acceleration.into(),
+        section_network: s.section_network.into(),
+        section_update: s.section_update.into(),
+        setting_download_dir: s.setting_download_dir.into(),
+        setting_download_dir_hint: s.setting_download_dir_hint.into(),
+        setting_filename: s.setting_filename.into(),
+        setting_filename_hint: s.setting_filename_hint.into(),
+        setting_quality: s.setting_quality.into(),
+        setting_quality_hint: s.setting_quality_hint.into(),
+        quality_best: s.quality_best.into(),
+        quality_1080: s.quality_1080.into(),
+        quality_720: s.quality_720.into(),
+        quality_audio: s.quality_audio.into(),
+        setting_acceleration: s.setting_acceleration.into(),
+        setting_acceleration_hint: s.setting_acceleration_hint.into(),
+        setting_connections: s.setting_connections.into(),
+        setting_connections_prefix: s.setting_connections_prefix.into(),
+        setting_connections_suffix: s.setting_connections_suffix.into(),
+        setting_proxy: s.setting_proxy.into(),
+        setting_proxy_hint: s.setting_proxy_hint.into(),
+        setting_bypass_proxy: s.setting_bypass_proxy.into(),
+        setting_bypass_proxy_hint: s.setting_bypass_proxy_hint.into(),
+        setting_cookie_mode: s.setting_cookie_mode.into(),
+        setting_cookie_mode_hint: s.setting_cookie_mode_hint.into(),
+        cookie_auto: s.cookie_auto.into(),
+        cookie_manual: s.cookie_manual.into(),
+        action_pick_file: s.action_pick_file.into(),
+        setting_update_source: s.setting_update_source.into(),
+        setting_update_source_hint: s.setting_update_source_hint.into(),
+        source_auto: s.source_auto.into(),
+        source_github: s.source_github.into(),
+        source_cnb: s.source_cnb.into(),
+        setting_auto_check: s.setting_auto_check.into(),
+        setting_auto_download: s.setting_auto_download.into(),
+        setting_language: s.setting_language.into(),
+        lang_auto: s.lang_auto.into(),
+        history_title: s.history_title.into(),
+        history_empty: s.history_empty.into(),
+        history_missing: s.history_missing.into(),
+        action_clear: s.action_clear.into(),
+        about_intro: s.about_intro.into(),
+        about_license: s.about_license.into(),
+        link_website: s.link_website.into(),
+        link_repo: s.link_repo.into(),
+        link_telegram: s.link_telegram.into(),
     });
     ui.set_language(lang.as_setting().into());
     ui.set_status(s.status_ready.into());
+    // 关于页的链接标题是文案的一部分，语言变了要一起换
+    ui.set_about_links(slint::ModelRc::new(slint::VecModel::from(
+        pages::about_links(&s),
+    )));
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -180,6 +232,133 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_download_view_state(ViewState::Transfers);
     }
 
+    // ===== 页面数据 =====
+    //
+    // 三个页面都不持有状态：读的时候从磁盘取，改的时候立刻落盘。
+    // 两份状态（界面一份、磁盘一份）迟早会不一致，而用户看到的永远是界面那份。
+    let history_path = env.history_path(Some(&user_data));
+    let store_for_pages = Store::new(&settings_path);
+    let refresh_pages = {
+        let weak = ui.as_weak();
+        let settings_path = settings_path.clone();
+        let history_path = history_path.clone();
+        // 每次新建 Store 而不是捕获一个：Store 不是 Clone，而刷新会被多处调用。
+        // 它本身只是「路径 + 缓存」，新建的代价可以忽略。
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let settings = Store::new(&settings_path).load().unwrap_or_default();
+            ui.set_settings(pages::settings_data(&settings));
+            match pages::history_items(&history_path, downvid_core::history::default_file_checker) {
+                Ok(items) => {
+                    ui.set_history_items(slint::ModelRc::new(slint::VecModel::from(items)))
+                }
+                Err(err) => ui.set_status(format!("读取历史失败：{err}").into()),
+            }
+        }
+    };
+    let about_links = {
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                let strings = i18n::strings(Lang::from_setting(&ui.get_language()));
+                ui.set_about_links(slint::ModelRc::new(slint::VecModel::from(
+                    pages::about_links(&strings),
+                )));
+            }
+        }
+    };
+    about_links();
+    refresh_pages();
+
+    {
+        let refresh = refresh_pages.clone();
+        let weak = ui.as_weak();
+        ui.on_setting_changed(move |change| {
+            let change = change.to_string();
+            match pages::apply_change(&store_for_pages, &change) {
+                Ok(settings) => {
+                    refresh();
+                    if let Some(ui) = weak.upgrade() {
+                        // 语言改动要立即换文案，否则用户改完看不到变化
+                        apply_lang(&ui, Lang::from_settings(&settings));
+                    }
+                }
+                Err(err) => {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.set_status(err.into());
+                    }
+                }
+            }
+        });
+
+        let history_for_reveal = history_path.clone();
+        let weak = ui.as_weak();
+        ui.on_history_reveal(move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            match pages::history_path_at(&history_for_reveal, index as usize) {
+                Some(path) => {
+                    // 打开所在文件夹交给系统文件管理器，不自己实现
+                    if let Some(dir) = path.parent() {
+                        if let Err(err) = open_in_file_manager(dir) {
+                            ui.set_status(format!("打开文件夹失败：{err}").into());
+                        }
+                    }
+                }
+                None => ui.set_status("该记录已不存在".into()),
+            }
+        });
+
+        let history_for_remove = history_path.clone();
+        let refresh = refresh_pages.clone();
+        ui.on_history_remove(move |index| {
+            if let Err(err) = pages::remove_history(&history_for_remove, index as usize) {
+                eprintln!("[history] 删除失败：{err}");
+            }
+            refresh();
+        });
+
+        let history_for_clear = history_path.clone();
+        let refresh = refresh_pages.clone();
+        ui.on_history_clear(move || {
+            if let Err(err) = pages::clear_history(&history_for_clear) {
+                eprintln!("[history] 清空失败：{err}");
+            }
+            refresh();
+        });
+    }
+
+    let weak = ui.as_weak();
+    ui.on_open_url(move |url| {
+        let Some(ui) = weak.upgrade() else { return };
+        if let Err(err) = open_url(&url) {
+            ui.set_status(format!("无法打开链接：{err}").into());
+        }
+    });
+
+    // 原生文件选择器还没接：明确提示，不假装成功。
+    // 假成功比不做更糟——用户会以为自己选好了，下载却还存到旧目录。
+    let weak = ui.as_weak();
+    ui.on_pick_download_dir(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_status("选择目录：原生文件对话框尚未接入，可直接编辑设置文件".into());
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_pick_cookies_file(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_status("选择文件：原生文件对话框尚未接入，可直接编辑设置文件".into());
+        }
+    });
+
+    // 切到历史/设置页时刷新：别的窗口或下一次下载都可能改过磁盘上的数据
+    let refresh = refresh_pages.clone();
+    let weak = ui.as_weak();
+    ui.on_navigate(move |_page| {
+        if weak.upgrade().is_some() {
+            refresh();
+        }
+    });
+
     // ===== 检查更新 =====
     //
     // 真网络、真清单：这一步验证的是 core 里的 update 模块（发现 + 选产物 +
@@ -238,6 +417,16 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // 开发/验证用：启动就检查一次，不用手点
+    // 演示/截图用：直接落到某一页
+    if let Ok(page) = std::env::var("DOWNVID_UI_PAGE") {
+        match page.as_str() {
+            "history" => ui.set_page(Page::History),
+            "settings" => ui.set_page(Page::Settings),
+            "about" => ui.set_page(Page::About),
+            _ => ui.set_page(Page::Download),
+        }
+    }
+
     if std::env::var("DOWNVID_UI_CHECK_UPDATE").as_deref() == Ok("1") {
         ui.invoke_check_update();
     }
@@ -743,6 +932,50 @@ fn ui_result_from(
         } else {
             settings.download_dir.clone().into()
         },
+    }
+}
+
+/// 用系统默认程序打开一个文件夹。
+///
+/// 三端各一条命令：macOS 用 `open`，Windows 用 `explorer`，Linux 用 `xdg-open`。
+/// 不引 `opener` 之类的 crate：只是「交给系统」，多一个依赖就多一份跨平台风险。
+fn open_in_file_manager(path: &std::path::Path) -> std::io::Result<()> {
+    let status = if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(path).status()
+    } else if cfg!(target_os = "windows") {
+        std::process::Command::new("explorer").arg(path).status()
+    } else {
+        std::process::Command::new("xdg-open").arg(path).status()
+    }?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!("退出码 {:?}", status.code())))
+    }
+}
+
+/// 用系统浏览器打开一个链接。
+///
+/// **只接受 http(s)**：设置文件是用户可编辑的 json，别的协议（`file:`、`javascript:`）
+/// 交给系统打开等于给了它一个任意命令入口。
+fn open_url(url: &str) -> std::io::Result<()> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err(std::io::Error::other("只支持 http(s) 链接"));
+    }
+    let status = if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(trimmed).status()
+    } else if cfg!(target_os = "windows") {
+        std::process::Command::new("cmd")
+            .args(["/c", "start", "", trimmed])
+            .status()
+    } else {
+        std::process::Command::new("xdg-open").arg(trimmed).status()
+    }?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!("退出码 {:?}", status.code())))
     }
 }
 
