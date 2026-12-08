@@ -1,0 +1,135 @@
+// 下载页。
+//
+// 结构：地址输入条 → 内容卡（解析结果 / 空态）。
+// 解析结果列表还没迁（parse / fetch 模块未完成），所以这里只有空态；
+// 迁完之后往 `result-slot` 里填即可，不用改页面骨架。
+
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Texts } from "texts.slint";
+
+export component DownloadView inherits Rectangle {
+    in property <Texts> texts;
+    in-out property <string> url-text;
+    in-out property <bool> busy: false;
+    callback paste();
+    callback parse();
+
+    // 空态与「正在解析」共用一块区域：两者的差别只有文案
+    in property <string> empty-title: root.texts.empty-title;
+    in property <string> empty-hint: root.texts.empty-hint;
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: Theme.space-lg;
+
+        // ===== 地址输入条 =====
+        Rectangle {
+            height: 62px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: root.busy ? Theme.accent : Theme.border;
+            border-radius: Theme.radius-lg;
+
+            HorizontalLayout {
+                padding: Theme.space-md;
+                spacing: Theme.space-sm;
+
+                Rectangle {
+                    background: Theme.sunken;
+                    border-radius: Theme.radius-md;
+                    horizontal-stretch: 1;
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-md;
+                        padding-right: Theme.space-md;
+                        spacing: Theme.space-sm;
+
+                        Text {
+                            text: "🔗";
+                            font-size: 13px;
+                        }
+
+                        LineEdit {
+                            text <=> root.url-text;
+                            placeholder-text: root.texts.url-placeholder;
+                            font-size: 14px;
+                            vertical-stretch: 1;
+                        }
+                    }
+                }
+
+                // 粘贴：次要操作，描边按钮
+                Rectangle {
+                    width: 64px;
+                    border-radius: Theme.radius-md;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+
+                    Text {
+                        text: root.texts.action-paste;
+                        color: Theme.text;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.paste(); }
+                    }
+                }
+
+                // 解析：主操作，实心强调色。空地址时禁用——
+                // 让用户先看到「不可点」比点了没反应好
+                Rectangle {
+                    width: 88px;
+                    border-radius: Theme.radius-md;
+                    background: root.url-text == "" || root.busy ? Theme.accent-soft : Theme.accent;
+
+                    Text {
+                        text: root.texts.action-parse;
+                        color: root.url-text == "" || root.busy ? Theme.text-muted : Theme.on-accent;
+                        font-size: 13px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: root.url-text == "" || root.busy ? default : pointer;
+                        clicked => {
+                            if (root.url-text != "" && !root.busy) {
+                                root.parse();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== 内容卡 =====
+        Rectangle {
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            border-radius: Theme.radius-lg;
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-sm;
+
+                Text {
+                    text: root.empty-title;
+                    color: Theme.text;
+                    font-size: 15px;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.empty-hint;
+                    color: Theme.text-muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

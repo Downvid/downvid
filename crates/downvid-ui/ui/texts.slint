@@ -1,0 +1,24 @@
+// 界面文案。
+//
+// 全部由 Rust 侧填入（`src/i18n.rs`），.slint 里**不写任何中文字面量**：
+// 一是切语言时不用在十几个位置找字符串；二是文案写错只会在运行时显示成空，
+// 而集中在一处可以用单元测试覆盖（见 `i18n.rs` 的 `every_locale_is_complete`）。
+
+export struct Texts {
+    // 导航
+    nav-download: string,
+    nav-history: string,
+    nav-settings: string,
+    nav-about: string,
+
+    // 下载页
+    url-placeholder: string,
+    action-paste: string,
+    action-parse: string,
+    empty-title: string,
+    empty-hint: string,
+
+    // 状态栏
+    status-ready: string,
+    lang-switch: string,
+}

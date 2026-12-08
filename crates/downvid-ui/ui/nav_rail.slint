@@ -1,0 +1,146 @@
+// 左侧竖向导航栏。
+//
+// 为什么是左边而不是顶部：四个页面都是「整块内容」，顶部导航会和下载页的
+// 地址输入抢视觉重心；竖向导航把操作区完整让给内容，也符合桌面应用的惯例。
+
+import { Theme } from "theme.slint";
+import { Texts } from "texts.slint";
+
+// 页面 id 与 Rust 侧 `Page` 枚举一一对应。
+export enum Page {
+    download,
+    history,
+    settings,
+    about,
+}
+
+// 导航项：图标位用一个汉字/符号占位，后续换成真正的图标资源。
+component RailItem inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 38px;
+    border-radius: Theme.radius-sm;
+    background: active ? Theme.accent-soft : transparent;
+
+    HorizontalLayout {
+        padding-left: Theme.space-md;
+        padding-right: Theme.space-sm;
+        spacing: Theme.space-sm;
+
+        // active 时左侧加一条竖条：只靠底色区分在浅色主题下对比太弱
+        Rectangle {
+            width: 3px;
+            height: 16px;
+            border-radius: 2px;
+            background: active ? Theme.accent : transparent;
+        }
+
+        Text {
+            text: root.glyph;
+            color: active ? Theme.text : Theme.text-faint;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.label;
+            color: active ? Theme.text : Theme.text-muted;
+            font-size: 13px;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component NavRail inherits Rectangle {
+    in property <Page> current;
+    in property <Texts> texts;
+    in-out property <string> app-version;
+    callback navigate(Page);
+
+    width: Theme.rail-width;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: Theme.space-md;
+        spacing: Theme.space-xs;
+
+        // 品牌区
+        HorizontalLayout {
+            height: 44px;
+            spacing: Theme.space-sm;
+            padding-left: Theme.space-xs;
+
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 8px;
+                background: Theme.accent;
+
+                Text {
+                    text: "D";
+                    color: Theme.on-accent;
+                    font-size: 14px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                text: "DownVid";
+                color: Theme.text;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle { height: Theme.space-sm; }
+
+        RailItem {
+            label: root.texts.nav-download;
+            glyph: "↓";
+            active: root.current == Page.download;
+            clicked => { root.navigate(Page.download); }
+        }
+        RailItem {
+            label: root.texts.nav-history;
+            glyph: "≡";
+            active: root.current == Page.history;
+            clicked => { root.navigate(Page.history); }
+        }
+        RailItem {
+            label: root.texts.nav-settings;
+            glyph: "⚙";
+            active: root.current == Page.settings;
+            clicked => { root.navigate(Page.settings); }
+        }
+        RailItem {
+            label: root.texts.nav-about;
+            glyph: "i";
+            active: root.current == Page.about;
+            clicked => { root.navigate(Page.about); }
+        }
+
+        // 版本号贴底：和现有界面一样，排障时第一眼看得到
+        Rectangle { vertical-stretch: 1; }
+
+        Text {
+            text: root.app-version;
+            color: Theme.text-faint;
+            font-size: 11px;
+        }
+    }
+}

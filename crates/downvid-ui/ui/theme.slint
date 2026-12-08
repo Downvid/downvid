@@ -1,0 +1,46 @@
+// 设计 token。
+//
+// 只放**颜色、间距、圆角**这类原子值——组件里不写颜色字面量。
+// Slint 对属性名和颜色值都宽容：写错颜色不会报错，只会安静地渲染成另一个色，
+// 靠人眼才能发现。集中在一处才能一眼看出整体是否协调。
+//
+// 取值与现有前端 `app/frontend/src/app.css` 的 @theme 对齐（暖白底 + 琥珀强调），
+// 迁移期两套界面并排看时才不会觉得是两个产品。
+
+export global Theme {
+    // 背景层次：canvas（最底） → surface（卡片） → sunken（输入框内嵌）
+    out property <color> canvas: #faf7f2;
+    out property <color> surface: #ffffff;
+    out property <color> sunken: #f5f1ea;
+
+    out property <color> border: #e9e4db;
+    out property <color> border-strong: #d8d1c4;
+
+    out property <color> text: #1c1917;
+    out property <color> text-muted: #78716c;
+    out property <color> text-faint: #a8a29e;
+
+    out property <color> accent: #f59e0b;
+    out property <color> accent-soft: #fef3c7;
+    out property <color> on-accent: #ffffff;
+
+    // 状态用色：成功 / 警告 / 危险
+    out property <color> ok: #16a34a;
+    out property <color> warn: #d97706;
+    out property <color> danger: #dc2626;
+
+    // 间距阶梯。不要随手写 7px / 13px 这种值：不对齐比不好看更难忍。
+    out property <length> space-xs: 4px;
+    out property <length> space-sm: 8px;
+    out property <length> space-md: 12px;
+    out property <length> space-lg: 18px;
+    out property <length> space-xl: 26px;
+
+    out property <length> radius-sm: 8px;
+    out property <length> radius-md: 12px;
+    out property <length> radius-lg: 16px;
+
+    out property <length> rail-width: 196px;
+    out property <length> topbar-height: 54px;
+    out property <length> statusbar-height: 30px;
+}
