@@ -54,15 +54,25 @@ const (
 	wmlCNBManifestURL   = "https://cnb.cool/yxxbc/downvid/-/releases/download/update/manifest.cnb.json"
 )
 
-// wmlGitHubManifestURLs 是 GitHub 清单的两条地址，按顺序尝试。
+// wmlGitHubManifestURLs 是 GitHub 清单的三条地址，按顺序尝试。
 //
-// 第一条是自有域名（Cloudflare Pages，国内外都能直读）；第二条是仓库 raw，
-// 作为兜底。两条都指向同一份文件——自有域名还没解析、或 Pages 部署失败的
-// 窗口里，客户端仍然能检查更新。只留一条的话，那个窗口就是全量用户
-// 「无法确认」。
+//  1. 自有域名（Cloudflare Pages，国内外都能直读）
+//  2. 当前仓库 raw（Downvid/downvid）
+//  3. **预留**：个人账号下的同名仓库 raw（yxxbc/downvid）
+//
+// 三条都指向同一份文件。只留一条的话，那条不可达的窗口就是全量用户
+// 「无法确认」——域名未解析、Pages 部署失败、仓库迁移都算。
+//
+// 第三条是为「仓库迁回个人账号」预留的：GitHub 对改名/转移后的仓库做 301，
+// 所以 raw 通常还能读到；但重定向不属于 API 契约，也可能被新仓库顶掉。
+// 两个名字都列进客户端，迁移当天不需要跟着发版。
+//
+// 顺序上保留原仓库在前：迁移完成前它才是权威地址；迁移后二者等价，
+// 靠后的那条只是多一次 404 的成本。
 var wmlGitHubManifestURLs = []string{
 	"https://downvid.yxxbc.bid/updates/manifest.github.json",
 	"https://raw.githubusercontent.com/Downvid/downvid/main/website/updates/manifest.github.json",
+	"https://raw.githubusercontent.com/yxxbc/downvid/main/website/updates/manifest.github.json",
 }
 
 // WMLProgress 是一次下载进度。

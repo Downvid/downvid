@@ -87,8 +87,8 @@ func TestWMLSourceMapping(t *testing.T) {
 
 // TestWMLManifestOrder 钉住三个完整镜像的清单地址。
 func TestWMLManifestOrder(t *testing.T) {
-	if len(wmlGitHubManifestURLs) < 2 {
-		t.Fatalf("GitHub 清单应同时有自有域名与 raw 两条地址，got %v", wmlGitHubManifestURLs)
+	if len(wmlGitHubManifestURLs) < 3 {
+		t.Fatalf("GitHub 清单应有自有域名 + 两个仓库 raw，got %v", wmlGitHubManifestURLs)
 	}
 	if !strings.Contains(wmlGitHubManifestURLs[0], "downvid.yxxbc.bid/updates/") ||
 		!strings.Contains(wmlGitHubManifestURLs[0], "manifest.github.json") {
@@ -96,6 +96,18 @@ func TestWMLManifestOrder(t *testing.T) {
 	}
 	if !strings.Contains(wmlGitHubManifestURLs[1], "raw.githubusercontent.com/Downvid/downvid/") {
 		t.Errorf("github manifest[1] = %q", wmlGitHubManifestURLs[1])
+	}
+	// 第三条是迁移到个人账号后要用的地址，现在就必须在客户端里——
+	// 事发当天才加等于当天收不到更新。
+	if !strings.Contains(wmlGitHubManifestURLs[2], "raw.githubusercontent.com/yxxbc/downvid/") {
+		t.Errorf("github manifest[2] = %q", wmlGitHubManifestURLs[2])
+	}
+	// 三条必须是同一个文件名，否则拿到的不是同一份清单
+	for _, u := range wmlGitHubManifestURLs {
+		if !strings.HasSuffix(u, "/website/updates/manifest.github.json") &&
+			!strings.HasSuffix(u, "/updates/manifest.github.json") {
+			t.Errorf("清单地址指向了别处：%q", u)
+		}
 	}
 	if !strings.Contains(wmlGiteeManifestURL, "/Xynrin/downvid/") ||
 		!strings.Contains(wmlGiteeManifestURL, "manifest.gitee.json") {
