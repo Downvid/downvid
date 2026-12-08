@@ -32,6 +32,19 @@ pub struct ParseOptions {
     pub timeout: Duration,
     /// 是否放开 YouTube 的 m3u8 manifest（仅在流格式回退时用）。
     pub allow_manifests: bool,
+    /// YouTube 需要的 JS 运行时；`None` 表示没找到。
+    ///
+    /// 只在解析 YouTube 时才探测：`node --version` 要真起进程，别的站点用不到。
+    pub js_runtime: Option<JsRuntime>,
+}
+
+/// yt-dlp `--js-runtimes` 需要的两项。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsRuntime {
+    /// `node` 或 `deno`。**必须是显式 kind**：Electron 的路径里没有 "node"，
+    /// 靠字符串猜会把 Electron 当成 deno 拉起来。
+    pub kind: String,
+    pub path: String,
 }
 
 impl ParseOptions {
@@ -48,6 +61,7 @@ impl ParseOptions {
             cache_dir: cache_dir.into(),
             timeout: Duration::from_secs(90),
             allow_manifests: false,
+            js_runtime: None,
         }
     }
 }
@@ -107,6 +121,15 @@ pub fn build_parse_args(options: &ParseOptions) -> Vec<String> {
     if !options.proxy.is_empty() {
         args.push("--proxy".into());
         args.push(options.proxy.clone());
+    }
+    // 只在 YouTube 上带：别的站点不需要，多一次参数解析没意义
+    if let Some(runtime) = options
+        .js_runtime
+        .as_ref()
+        .filter(|_| crate::parse_errors::is_youtube(&options.url))
+    {
+        args.push("--js-runtimes".into());
+        args.push(format!("{}:{}", runtime.kind, runtime.path));
     }
     if options.allow_manifests {
         // 只在回退时放开：正常路径上 m3u8 比直链慢
@@ -389,6 +412,36 @@ mod tests {
         // 关键开关都在
         assert!(args.contains(&"--dump-single-json".to_string()));
         assert!(args.contains(&"--no-playlist".to_string()));
+    }
+
+    #[test]
+    fn js_runtime_only_added_for_youtube() {
+        let runtime = JsRuntime {
+            kind: "node".into(),
+            path: "/Applications/DownVid.app/Contents/MacOS/DownVid".into(),
+        };
+
+        let mut options = ParseOptions::new("yt-dlp", "https://youtu.be/x", "/tmp");
+        options.js_runtime = Some(runtime.clone());
+        let args = build_parse_args(&options);
+        let index = args
+            .iter()
+            .position(|a| a == "--js-runtimes")
+            .expect("YouTube 应带 --js-runtimes");
+        // kind 前缀必须在：靠路径猜会把 Electron 当成 deno
+        assert_eq!(
+            args[index + 1],
+            "node:/Applications/DownVid.app/Contents/MacOS/DownVid"
+        );
+
+        // 非 YouTube 不传
+        let mut other = ParseOptions::new("yt-dlp", "https://example.com/v", "/tmp");
+        other.js_runtime = Some(runtime);
+        assert!(
+            !build_parse_args(&other)
+                .iter()
+                .any(|a| a == "--js-runtimes")
+        );
     }
 
     #[test]

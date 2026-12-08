@@ -20,6 +20,18 @@ fn main() {
     let mut options = ParseOptions::new(ytdlp, &url, &cache_dir);
     options.timeout = Duration::from_secs(90);
 
+    // 与界面同一条路径：YouTube 才探测并带上 JS 运行时
+    let runtime = downvid_core::jsruntime::check(&downvid_core::jsruntime::Env::from_process());
+    if runtime.available {
+        println!("JS 运行时：{} {}", runtime.name, runtime.version);
+        options.js_runtime = Some(downvid_core::parse_run::JsRuntime {
+            kind: runtime.kind.clone(),
+            path: runtime.path.clone(),
+        });
+    } else {
+        println!("JS 运行时：未找到");
+    }
+
     match parse(&options) {
         Ok(outcome) => {
             let info = outcome.info;

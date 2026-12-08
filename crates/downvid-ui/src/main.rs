@@ -462,6 +462,16 @@ fn main() -> Result<(), slint::PlatformError> {
                     downvid_core::parse_run::ParseOptions::new(&ytdlp, url.clone(), cache_dir);
                 options.proxy = settings.proxy.clone();
                 options.timeout = std::time::Duration::from_secs(90);
+                // YouTube 需要 JS 运行时：没找到时不传参数，让 yt-dlp 自己报
+                // 「需要 JS 运行时」，错误分类会把它翻成可行动的提示
+                let runtime =
+                    downvid_core::jsruntime::check(&downvid_core::jsruntime::Env::from_process());
+                if runtime.available {
+                    options.js_runtime = Some(downvid_core::parse_run::JsRuntime {
+                        kind: runtime.kind.clone(),
+                        path: runtime.path.clone(),
+                    });
+                }
 
                 let result = downvid_core::parse_run::parse(&options);
 

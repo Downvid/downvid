@@ -13,6 +13,7 @@
 //! | [`manifest`] | `scripts/lib/update-manifest.mjs` 的 `buildManifest` 的校验部分 |
 //! | [`download_args`] | `app/internal/download/ytdlp_args.go`（参数逐字契约） |
 //! | [`history`] | `app/internal/history`（判重、原子落盘、损坏备份） |
+//! | [`jsruntime`] | `app/internal/jsruntime`（Node/Deno 候选表与探测） |
 //! | [`parse_errors`] | `app/internal/parse/errors.go`（错误分类与脱敏诊断） |
 //! | [`parse_formats`] | `app/internal/parse/formats.go`（格式列表与去重） |
 //! | [`parse_info`] | `app/internal/parse/parse.go` 的 `buildInfo`（音轨/字幕/歌曲） |
@@ -34,6 +35,7 @@ pub mod appdir;
 pub mod asset;
 pub mod download_args;
 pub mod history;
+pub mod jsruntime;
 pub mod manifest;
 pub mod parse_errors;
 pub mod parse_formats;

@@ -71,3 +71,4 @@ jobs:
           node scripts/crosscheck-download-args.mjs
           node scripts/crosscheck-parse-formats.mjs
           node scripts/crosscheck-parse-errors.mjs
+          node scripts/crosscheck-jsruntime.mjs

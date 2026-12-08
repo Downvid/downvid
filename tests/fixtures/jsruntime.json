@@ -1,0 +1,347 @@
+{
+  "说明": [
+    "Go 与 Rust 的 JS 运行时候选表 / 版本判定 / Electron 排除对拍输入。",
+    "重点是路径拼接与目录列举：判错了不会报错，只会让某个平台上「装好了的 Node」又一次找不到。"
+  ],
+  "cases": [
+    {
+      "kind": "candidates",
+      "name": "linux PATH only",
+      "goos": "linux",
+      "vars": {
+        "PATH": "/usr/bin:/usr/local/bin"
+      },
+      "home": "/home/u",
+      "dirs": {},
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "linux nvm versions",
+      "goos": "linux",
+      "vars": {
+        "PATH": "/usr/bin"
+      },
+      "home": "/home/u",
+      "dirs": {
+        "/home/u/.nvm/versions/node": [
+          {
+            "Name": "v20.11.0",
+            "IsDir": true
+          },
+          {
+            "Name": "v22.11.0",
+            "IsDir": true
+          },
+          {
+            "Name": "v22.2.0",
+            "IsDir": true
+          },
+          {
+            "Name": "lts",
+            "IsDir": false
+          },
+          {
+            "Name": ".DS_Store",
+            "IsDir": false
+          }
+        ]
+      },
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "linux homebrew keg only",
+      "goos": "linux",
+      "vars": {
+        "PATH": "/usr/bin"
+      },
+      "home": "/home/u",
+      "dirs": {
+        "/opt/homebrew/opt": [
+          {
+            "Name": "node@22",
+            "IsDir": false
+          },
+          {
+            "Name": "node@20",
+            "IsDir": false
+          },
+          {
+            "Name": "node",
+            "IsDir": false
+          }
+        ]
+      },
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "linux mise and asdf",
+      "goos": "linux",
+      "vars": {
+        "PATH": "/usr/bin",
+        "XDG_DATA_HOME": "/home/u/.local/share"
+      },
+      "home": "/home/u",
+      "dirs": {
+        "/home/u/.local/share/mise/installs/node": [
+          {
+            "Name": "22.11.0",
+            "IsDir": true
+          },
+          {
+            "Name": "20.1.0",
+            "IsDir": true
+          }
+        ],
+        "/home/u/.asdf/installs/deno": [
+          {
+            "Name": "2.3.1",
+            "IsDir": true
+          },
+          {
+            "Name": "1.46.0",
+            "IsDir": true
+          }
+        ]
+      },
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "linux xdg nvm dir",
+      "goos": "linux",
+      "vars": {
+        "PATH": "/usr/bin",
+        "XDG_CONFIG_HOME": "/home/u/.xdg"
+      },
+      "home": "/home/u",
+      "dirs": {
+        "/home/u/.xdg/nvm/versions/node": [
+          {
+            "Name": "v22.11.0",
+            "IsDir": true
+          }
+        ]
+      },
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "linux volta",
+      "goos": "linux",
+      "vars": {
+        "PATH": "/usr/bin"
+      },
+      "home": "/home/u",
+      "dirs": {
+        "/home/u/.volta/tools/image/node": [
+          {
+            "Name": "22.11.0",
+            "IsDir": true
+          }
+        ]
+      },
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "darwin brew and fnm",
+      "goos": "darwin",
+      "vars": {
+        "PATH": "/usr/bin:/bin"
+      },
+      "home": "/Users/u",
+      "dirs": {
+        "/Users/u/Library/Application Support/fnm/node-versions": [
+          {
+            "Name": "v22.11.0",
+            "IsDir": true
+          }
+        ]
+      },
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "darwin macports",
+      "goos": "darwin",
+      "vars": {
+        "PATH": "/usr/bin"
+      },
+      "home": "/Users/u",
+      "dirs": {},
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "windows path",
+      "goos": "windows",
+      "vars": {
+        "PATH": "C:\\Windows\\system32;C:\\tools"
+      },
+      "home": "C:\\Users\\u",
+      "dirs": {},
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "windows localappdata",
+      "goos": "windows",
+      "vars": {
+        "PATH": "C:\\Windows",
+        "LOCALAPPDATA": "C:\\Users\\u\\AppData\\Local"
+      },
+      "home": "C:\\Users\\u",
+      "dirs": {
+        "C:\\Users\\u\\AppData\\Local\\Microsoft\\WinGet\\Packages": [
+          {
+            "Name": "DenoLand.Deno_2.3.1",
+            "IsDir": true
+          },
+          {
+            "Name": "Other.App",
+            "IsDir": true
+          }
+        ]
+      },
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "windows nvm localappdata",
+      "goos": "windows",
+      "vars": {
+        "PATH": "C:\\Windows",
+        "LOCALAPPDATA": "C:\\Users\\u\\AppData\\Local"
+      },
+      "home": "C:\\Users\\u",
+      "dirs": {
+        "C:\\Users\\u\\AppData\\Local\\nvm": [
+          {
+            "Name": "v22.11.0",
+            "IsDir": true
+          }
+        ]
+      },
+      "note": ""
+    },
+    {
+      "kind": "candidates",
+      "name": "windows scoop",
+      "goos": "windows",
+      "vars": {
+        "PATH": "C:\\Windows",
+        "USERPROFILE": "C:\\Users\\u"
+      },
+      "home": "C:\\Users\\u",
+      "dirs": {},
+      "note": ""
+    },
+    {
+      "kind": "version",
+      "runtime": "node",
+      "output": "v22.11.0",
+      "name": "node 'v22.11.0'"
+    },
+    {
+      "kind": "version",
+      "runtime": "node",
+      "output": "v22.11.0\n",
+      "name": "node 'v22.11.0\\n'"
+    },
+    {
+      "kind": "version",
+      "runtime": "node",
+      "output": "v20.11.0",
+      "name": "node 'v20.11.0'"
+    },
+    {
+      "kind": "version",
+      "runtime": "node",
+      "output": "v21.9.9",
+      "name": "node 'v21.9.9'"
+    },
+    {
+      "kind": "version",
+      "runtime": "node",
+      "output": "22.11.0",
+      "name": "node '22.11.0'"
+    },
+    {
+      "kind": "version",
+      "runtime": "node",
+      "output": "v22.11",
+      "name": "node 'v22.11'"
+    },
+    {
+      "kind": "version",
+      "runtime": "node",
+      "output": "v22.11.0.1",
+      "name": "node 'v22.11.0.1'"
+    },
+    {
+      "kind": "version",
+      "runtime": "node",
+      "output": "",
+      "name": "node ''"
+    },
+    {
+      "kind": "version",
+      "runtime": "deno",
+      "output": "deno 2.9.8 (stable, release, aarch64-apple-darwin)",
+      "name": "deno 'deno 2.9.8 (stable, release, aarch64-apple-darwin)'"
+    },
+    {
+      "kind": "version",
+      "runtime": "deno",
+      "output": "deno 2.3.0\n",
+      "name": "deno 'deno 2.3.0\\n'"
+    },
+    {
+      "kind": "version",
+      "runtime": "deno",
+      "output": "deno 2.2.9",
+      "name": "deno 'deno 2.2.9'"
+    },
+    {
+      "kind": "version",
+      "runtime": "deno",
+      "output": "deno 1.46.0",
+      "name": "deno 'deno 1.46.0'"
+    },
+    {
+      "kind": "version",
+      "runtime": "deno",
+      "output": "2.9.8",
+      "name": "deno '2.9.8'"
+    },
+    {
+      "kind": "version",
+      "runtime": "deno",
+      "output": "deno x.y.z",
+      "name": "deno 'deno x.y.z'"
+    },
+    {
+      "kind": "looks-like-node",
+      "path": "/Applications/DownVid.app/Contents/MacOS/DownVid",
+      "name": "/Applications/DownVid.app/Contents/MacOS/DownVid"
+    },
+    {
+      "kind": "looks-like-node",
+      "path": "C:\\Users\\u\\AppData\\Local\\electron\\downvid.exe",
+      "name": "C:\\Users\\u\\AppData\\Local\\electron\\downvid.exe"
+    },
+    {
+      "kind": "looks-like-node",
+      "path": "/usr/local/bin/node",
+      "name": "/usr/local/bin/node"
+    },
+    {
+      "kind": "looks-like-node",
+      "path": "C:\\Program Files\\nodejs\\node.exe",
+      "name": "C:\\Program Files\\nodejs\\node.exe"
+    }
+  ]
+}
