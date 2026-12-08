@@ -3,7 +3,7 @@
  * 产品官网（website/）静态校验。
  *
  * 官网是**无构建的多文件静态站**（website/index.html + styles.css + app.js），
- * 改完直接推 main 就会由 Vercel 的 Git 集成发布——中间没有任何构建或校验步骤，
+ * 改完直接推 main 就会由 deploy-website 工作流发布——中间没有任何构建或校验步骤，
  * 写错只会静默地出现在线上。这个脚本把这些「静默失败」变成 CI 里的一次红叉：
  *
  *   1. 无构建约定：只允许本地 styles.css / app.js，不出现第三方脚本 / 样式表
@@ -69,7 +69,7 @@ if (!owner || !repo) problems.push('shared/app.ts 未能解析出 owner/repo')
 // ===== 1. 无构建 / 多文件约定 =====
 // `updates/` 是唯一的目录例外：wmlUpdate 的 static manifest 必须和官网
 // 一起发布（客户端从 gitee raw 读 Gitee 清单，从 GitHub raw 读 GitHub 清单）。
-// 它不参与页面构建，但必须被 Vercel 原样托管，所以不能挪出 website/。
+// 它不参与页面构建，但必须被 Pages 原样托管，所以不能挪出 website/。
 const ALLOWED_FILES = ['index.html', 'styles.css', 'app.js', 'README.md']
 const ALLOWED_DIRS = ['updates']
 for (const entry of fs.readdirSync(SITE_DIR, { withFileTypes: true })) {

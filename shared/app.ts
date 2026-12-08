@@ -29,7 +29,7 @@ export const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`
 export const ISSUES_URL = `${REPO_URL}/issues`
 
 /**
- * 产品官网（`website/`，由 Vercel 从 main 直接发布）。
+ * 产品官网（`website/`，由 Cloudflare Pages 从 main 直接发布）。
  *
  * 域名写在这里而不是各处硬编码：关于页、README 与文档都指同一个站点，
  * 换域名时漏改一处不会报错，只会让人点进一个 404。

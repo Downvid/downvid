@@ -14,7 +14,7 @@
 | `shared/` | 前端与脚本共用的契约：仓库坐标、更新源、加速配置、解析错误分类 | — |
 | `scripts/` | 校验 / 生成 / 发布脚本（零依赖，只用 Node 标准库） | — |
 | `tests/` | 根目录纯逻辑单测（shared/ 与脚本） | — |
-| `website/` | 产品落地页（无构建，Vercel 发布） | — |
+| `website/` | 产品落地页（无构建，Cloudflare Pages 发布） | — |
 | `docs/` | 安装、构建、发布、维护文档 | — |
 
 `app/internal/*` 的 17 个包：

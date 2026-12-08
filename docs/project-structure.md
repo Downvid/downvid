@@ -22,7 +22,7 @@ downvid/
 │   ├── update-sources.ts    # 更新源 ID / 标签（实际链路见 app/internal/update/wml.go）
 │   ├── acceleration.ts      # 并发档位、依赖种类、下载源 ID
 │   └── parse-error.ts       # 解析错误分类与 Issue 草稿
-├── website/                 # 产品落地页（无构建，由 Vercel 的 Git 集成发布）
+├── website/                 # 产品落地页（无构建，由 Cloudflare Pages 发布）
 ├── tests/                   # 根目录纯逻辑单测（shared/ 与发布脚本）
 ├── scripts/                 # 校验 / 生成 / 发布脚本（零依赖）
 ├── docs/                    # 文档
@@ -94,5 +94,5 @@ downvid/
 4. **改产物名**：五处同步（`release.yml`、`app/internal/update/migration.go`、
    `app/internal/update/wml.go` 的 `wmlAssetRules`、`website/app.js`、
    `scripts/gen-release-notes.mjs`）
-5. **改官网**：`website/index.html` + `styles.css` + `app.js`，由 Vercel 直接发布，
+5. **改官网**：`website/index.html` + `styles.css` + `app.js`，由 Cloudflare Pages 直接发布，
    改完跑 `pnpm lint:website`

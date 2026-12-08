@@ -93,12 +93,12 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 > 其中「官网版本号」这一项**不需要人核对**：`release.yml` 在 Release 创建成功、
 > 且通过 `verify-release.mjs` 自检之后，会自动跑 `pnpm website:version` 把
 > `website/index.html` 的版本号刷成本次版本并提交回 `main`，随后**显式触发一次
-> Vercel 部署并回读线上页面**，确认真的生效。详见下文「官网版本号为什么需要自动刷新」
+> Cloudflare Pages 部署并回读线上页面**，确认真的生效。详见下文「官网版本号为什么需要自动刷新」
 > 与「为什么还要显式触发一次部署」。
 
 ## 官网版本号为什么需要自动刷新
 
-官网（`website/index.html` + `styles.css` + `app.js`）由 Vercel 从 `main` 直接发布，
+官网（`website/index.html` + `styles.css` + `app.js`）由 Cloudflare Pages 从 `main` 直接发布，
 **没有构建步骤**；版本号占位在 `index.html` 中，因此只能是硬编码的：
 
 - 页面脚本加载后会请求 `releases/latest`，把版本号覆盖成真实 tag
@@ -113,7 +113,7 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 | 标记 | `website/index.html` 的版本号元素带 `data-version`（刷新脚本的定位标记） |
 | 刷新 | `pnpm website:version` → `scripts/sync-website-version.mjs`，只替换那个元素的文本 |
 | 时机 | `release.yml` 的 `release` job **最后**三步：自检通过之后、预发布则跳过 |
-| 部署 | 推 `main` 后显式调一次 Vercel Deploy Hook，再轮询线上页面的 `data-version` |
+| 部署 | 推 `main` 后显式跑一次 `wrangler pages deploy`，再轮询线上页面的 `data-version` |
 | 校验 | `pnpm lint:website` 要求 `data-version` 占位存在且是 `v<数字>` 形态 |
 
 **时机为什么放在最后**：发布被取消或失败时，官网不该先跳到一个不存在的版本。

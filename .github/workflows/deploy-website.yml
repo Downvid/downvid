@@ -1,6 +1,6 @@
 name: Deploy website
 
-# 官网从 Vercel 迁到 Cloudflare Pages（downvid.yxxbc.bid）。
+# 官网托管在 Cloudflare Pages（downvid.yxxbc.bid）。
 #
 # 为什么单独一个工作流：release.yml 推 main 用的是 GITHUB_TOKEN，GitHub 不会为
 # 它触发新的 workflow，所以发布流程里必须**显式**部署一次（见 release.yml 的
