@@ -1,0 +1,126 @@
+// 品牌图标。
+//
+// 和 icons.slint 里的通用图标分开放，理由有两条：
+//
+// 1. **形状是品牌资产，不能随主题改。** 通用图标可以为了统一风格改半径、改线宽，
+//    品牌图标不行——GitHub 的猫头、Telegram 的纸飞机一旦被「简化成线条」就不再是
+//    官方标识。所以这里每个图标的 `commands` 是常量，可配置的只有 `tint`（颜色）
+//    和 `icon-size`（尺寸）。想换配色就换 `tint`，别去动路径。
+//
+// 2. **填充方式不同。** 通用图标是线性描边（Glyph 里 stroke 1.7px + fill
+//    transparent），品牌图标是实心填充。混在一个文件里会让「Glyph 到底该不该有
+//    stroke」变得含糊。
+//
+// 但**结构和 Glyph 必须保持一致**：外层 Rectangle 固定方框，里面 Path 用
+// `min(parent.width, parent.height)` 取正方形、居中、统一 viewbox 24×24。
+// 这不是为了好看，而是唯一能让图标和文字基线对齐的写法：Path 的 `x/y` 默认是 0，
+// 直接扔进布局不会自动居中，表现就是「图标比文字高一截」。
+
+import { Theme } from "theme.slint";
+
+// GitHub 猫头。
+//
+// 用实心填充而不是描边：猫头是靠轮廓上的「耳朵—脸—尾巴」这几个缺口被认出来的，
+// 线性简化后这些缺口会糊成一团，在 16px 下基本认不出是 GitHub。
+// 路径取自 Simple Icons 的官方 GitHub 标志（viewbox 24×24），未改动坐标。
+export component IconGitHub inherits Rectangle {
+    in property <length> icon-size: 16px;
+    in property <color> tint: Theme.ink-muted;
+
+    width: icon-size;
+    height: icon-size;
+
+    Path {
+        // 用 min(宽,高) 并居中：图标被放进会拉伸的布局里时，直接填满 parent 会把
+        // 方框拉成长方形、图变形。
+        width: min(parent.width, parent.height);
+        height: min(parent.width, parent.height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-width: 24;
+        viewbox-height: 24;
+
+        commands: "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12";
+        // 描边显式设成 transparent：Path 的 stroke 有默认值，不写死会多出一圈
+        // 和填充不同色的轮廓。
+        fill: root.tint;
+        stroke: transparent;
+    }
+}
+
+// Telegram 纸飞机。
+//
+// 用两条 Path 叠出来而不是一条：官方标志是「实心圆底 + 反白飞机」，反白的部分
+// 不是颜色，是**镂空**。Slint 的 Path 不做 evenodd 挖洞，两条路径分别填充才是
+// 最稳的写法——先画圆底（tint），再把飞机盖上去（用 surface 色）。
+// 这样换 tint 时圆底跟着主题变色，飞机始终是「底色的反色」，不会糊掉。
+//
+// 圆底用标准 12 半径圆；飞机路径是按 Material Design "send"（viewbox 24×24）
+// 的坐标等比缩到 0.62 倍、再平移到圆心的，保证它落在圆内而不是顶到边缘。
+// 缩放系数试过 0.55：16px 下飞机只剩一个小三角，认不出是 Telegram。
+export component IconTelegram inherits Rectangle {
+    in property <length> icon-size: 16px;
+    in property <color> tint: Theme.ink-muted;
+
+    width: icon-size;
+    height: icon-size;
+
+    // 圆底：两段弧闭合，实心。
+    Path {
+        width: min(parent.width, parent.height);
+        height: min(parent.width, parent.height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-width: 24;
+        viewbox-height: 24;
+
+        commands: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z";
+        fill: root.tint;
+        stroke: transparent;
+    }
+
+    // 纸飞机：盖在圆底上，用 surface（近白）当「反白」，不写白色字面量。
+    // 坐标已经手工缩放过，所以和圆底共用同一套 viewbox，不需要额外变换。
+    Path {
+        width: min(parent.width, parent.height);
+        height: min(parent.width, parent.height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-width: 24;
+        viewbox-height: 24;
+
+        commands: "M5.5 17.58 18.51 12 5.5 6.42 5.49 10.76 14.79 12 5.49 13.24z";
+        fill: Theme.surface;
+        stroke: transparent;
+    }
+}
+
+// 地球 / 网站。
+//
+// 这个反而要线性：地球的辨识度来自「外圆 + 经线 + 纬线」这套网格，做成实心就
+// 只剩一个黑球。经线用两条对称的弧，纬线用一条横线加上下两条弧，视觉上和
+// icons.slint 里其他描边图标同一套语言。
+// 路径取自 Feather Icons 的 globe，坐标未改动。
+export component IconGlobe inherits Rectangle {
+    in property <length> icon-size: 16px;
+    in property <color> tint: Theme.ink-muted;
+
+    width: icon-size;
+    height: icon-size;
+
+    Path {
+        width: min(parent.width, parent.height);
+        height: min(parent.width, parent.height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-width: 24;
+        viewbox-height: 24;
+
+        commands: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z";
+        // 和 Glyph 一样的描边参数，保证和通用图标放一起时线宽一致。
+        fill: transparent;
+        stroke: root.tint;
+        stroke-width: 1.7px;
+        stroke-line-cap: round;
+    }
+}

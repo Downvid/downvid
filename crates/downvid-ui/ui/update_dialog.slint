@@ -1,0 +1,253 @@
+// 更新弹窗。
+//
+// 为什么单独一个文件而不是内联在 app.slint：它有自己的状态机（检查中 / 有新版 /
+// 下载中 / 已下载 / 失败），内联会让主窗口文件变成第二个状态机。
+//
+// 结构：遮罩层（点它关闭）→ 居中卡片（版本、更新说明、主按钮）。
+// 遮罩必须吃掉点击，否则用户在弹窗上点一下会直接操作到后面的界面。
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Texts } from "texts.slint";
+import { IconClose, IconDownload } from "icons.slint";
+import { PrimaryButton, GhostButton } from "components.slint";
+
+/// 弹窗状态。与 Rust 侧一一对应。
+export enum UpdateState {
+    checking,
+    available,
+    downloading,
+    downloaded,
+    uptodate,
+    /// 部分源失败、没找到新版：不能报「已是最新」
+    unknown,
+    failed,
+}
+
+export component UpdateDialog inherits Rectangle {
+    in property <Texts> texts;
+    in-out property <UpdateState> state: UpdateState.checking;
+    in-out property <string> version: "";
+    in-out property <string> notes: "";
+    in-out property <string> message: "";
+    /// 0..1
+    in-out property <float> progress: 0.0;
+    /// 是否有可自动安装的产物：没有时只能给「打开下载页」
+    in-out property <bool> installable: true;
+    in-out property <bool> visible: false;
+
+    callback close();
+    callback install();
+    callback open-download-page();
+
+    visible: root.visible;
+    background: visible ? Theme.scrim : transparent;
+    animate background { duration: 160ms; }
+
+    // 遮罩吃掉所有点击：否则点弹窗外面会穿透到后面的界面
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    // 居中卡片。外层 TouchArea 是为了吞掉卡片区域的点击（不传给遮罩）
+    Rectangle {
+        width: min(parent.width - Theme.s7 * 2, 460px);
+        height: card-content.preferred-height + Theme.s5 * 2;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.r-xl;
+        background: Theme.overlay;
+        border-width: 1px;
+        border-color: Theme.edge;
+        drop-shadow-blur: Theme.lift-3;
+        drop-shadow-color: Theme.shadow-3;
+        drop-shadow-offset-y: Theme.offset-3;
+
+        TouchArea {}
+
+        card-content := VerticalLayout {
+            padding: Theme.s5;
+            spacing: Theme.s3;
+
+            // 标题行
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                spacing: Theme.s2;
+
+                Text {
+                    text: root.texts.update-title;
+                    color: Theme.ink;
+                    font-size: Theme.fs-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: Theme.r-sm;
+                    background: close-hit.has-hover ? Theme.sunken : transparent;
+
+                    IconClose {
+                        icon-size: 13px;
+                        tint: Theme.ink-muted;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    close-hit := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            // 状态主体
+            if root.state == UpdateState.checking : Text {
+                text: root.texts.update-checking;
+                color: Theme.ink-muted;
+                font-size: Theme.fs-body;
+            }
+
+            if root.state == UpdateState.uptodate : Text {
+                text: root.texts.update-latest;
+                color: Theme.ink;
+                font-size: Theme.fs-body;
+            }
+
+            if root.state == UpdateState.unknown : Text {
+                // 「无法确认」与「已是最新」必须分开：前者可能有新版
+                text: root.message;
+                color: Theme.warn;
+                font-size: Theme.fs-body;
+                wrap: word-wrap;
+            }
+
+            if root.state == UpdateState.failed : Text {
+                text: root.message;
+                color: Theme.danger;
+                font-size: Theme.fs-body;
+                wrap: word-wrap;
+            }
+
+            if root.state == UpdateState.available
+                || root.state == UpdateState.downloading
+                || root.state == UpdateState.downloaded : VerticalLayout {
+                spacing: Theme.s2;
+
+                HorizontalLayout {
+                    spacing: Theme.s2;
+
+                    Text {
+                        text: "v" + root.version;
+                        color: Theme.ink;
+                        font-size: Theme.fs-display;
+                        font-weight: 700;
+                        letter-spacing: -0.3px;
+                    }
+                    // 只能手动下载时提前说清楚，别等用户点了主按钮才知道
+                    if !root.installable : Rectangle {
+                        height: 20px;
+                        min-width: 56px;
+                        border-radius: Theme.r-sm - 2px;
+                        background: Theme.warn-wash;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            padding-left: 6px;
+                            padding-right: 6px;
+
+                            Text {
+                                text: root.texts.update-manual-only;
+                                color: Theme.warn;
+                                font-size: 10px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                // 更新说明：限高 + 滚动。有些版本的说明很长，
+                // 不限高会把弹窗撑出屏幕
+                if root.notes != "" : Rectangle {
+                    height: min(notes-text.preferred-height + Theme.s3 * 2, 200px);
+                    background: Theme.sunken;
+                    border-radius: Theme.r-md;
+                    border-width: 1px;
+                    border-color: Theme.edge;
+
+                    ScrollView {
+                        VerticalLayout {
+                            padding: Theme.s3;
+
+                            notes-text := Text {
+                                text: root.notes;
+                                color: Theme.ink-soft;
+                                font-size: Theme.fs-small;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                if root.state == UpdateState.downloading : Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.sunken;
+
+                    Rectangle {
+                        width: max(6px, parent.width * root.progress);
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: @linear-gradient(90deg, #f0a03a 0%, #dd7c05 100%);
+                        animate width { duration: 200ms; }
+                    }
+                }
+
+                if root.state == UpdateState.downloaded : Text {
+                    text: root.texts.update-ready;
+                    color: Theme.ok;
+                    font-size: Theme.fs-body;
+                }
+            }
+
+            // 底部操作
+            HorizontalLayout {
+                spacing: Theme.s2;
+                alignment: end;
+
+                if root.state == UpdateState.available || root.state == UpdateState.downloaded {
+                    GhostButton {
+                        label: root.texts.update-later;
+                        clicked => { root.close(); }
+                    }
+
+                    PrimaryButton {
+                        label: root.installable
+                            ? (root.state == UpdateState.downloaded
+                                ? root.texts.update-restart
+                                : root.texts.update-download)
+                            : root.texts.update-download-page;
+                        enabled: !root.installable || root.state == UpdateState.available
+                            || root.state == UpdateState.downloaded;
+                        clicked => {
+                            if root.installable {
+                                root.install();
+                            } else {
+                                root.open-download-page();
+                            }
+                        }
+                    }
+                }
+
+                if root.state == UpdateState.uptodate
+                    || root.state == UpdateState.unknown
+                    || root.state == UpdateState.failed : PrimaryButton {
+                    label: root.texts.action-ok;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

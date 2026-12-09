@@ -189,7 +189,7 @@ component Tab inherits Rectangle {
     border-radius: Theme.r-sm;
     background: active ? Theme.surface : transparent;
     drop-shadow-blur: active ? 4px : 0px;
-    drop-shadow-color: Theme.shadow-soft;
+    drop-shadow-color: Theme.shadow-1;
 
     HorizontalLayout {
         cross-axis-alignment: center;
@@ -431,7 +431,7 @@ export component ResultView inherits Rectangle {
                             background: enabled ? @linear-gradient(180deg, #f0900f 0%, #dd7c05 100%)
                                 : Theme.sunken;
                             drop-shadow-blur: enabled ? 8px : 0px;
-                            drop-shadow-color: Theme.shadow-lift;
+                            drop-shadow-color: Theme.shadow-2;
                             drop-shadow-offset-y: enabled ? 2px : 0px;
 
                             property <bool> enabled: root.info.selected-id != "";

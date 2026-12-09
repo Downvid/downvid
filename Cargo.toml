@@ -4,7 +4,7 @@
 # 是后续所有模块的前提，先在新语言里把它们的测试跑通，迁移才有可比对的地基。
 [workspace]
 resolver = "3"
-members = ["crates/downvid-core", "crates/downvid-ui"]
+members = ["crates/downvid-core", "crates/downvid-ui", "crates/downvid-shell"]
 
 [workspace.package]
 edition = "2024"

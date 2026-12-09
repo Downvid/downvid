@@ -90,10 +90,11 @@ export component NavRail inherits Rectangle {
     callback navigate(Page);
 
     width: Theme.rail;
-    background: Theme.surface;
-    // 与内容区之间只留一条极淡的线：整块背景已经分开了，粗边框会显得笨
+    // 侧栏比窗口底亮一档、比卡片暗一档：三级层次里它居中，
+    // 这样卡片「浮」在内容区上、侧栏「嵌」在窗口里，不会糊成一片
+    background: Theme.rail-bg;
     border-width: 1px;
-    border-color: Theme.hairline;
+    border-color: Theme.divider;
 
     VerticalLayout {
         padding-top: Theme.s5;
@@ -131,12 +132,42 @@ export component NavRail inherits Rectangle {
 
         Rectangle { height: Theme.s4; }
 
+        // 分组标签：把「功能」和「信息」分开。没有它时四个入口平铺，
+        // 用户分不清主次
+        HorizontalLayout {
+            padding-left: Theme.s4;
+            padding-top: Theme.s1;
+            padding-bottom: Theme.s1;
+
+            Text {
+                text: root.texts.rail-main;
+                color: Theme.ink-faint;
+                font-size: 10px;
+                font-weight: 600;
+                letter-spacing: 0.6px;
+            }
+        }
+
         RailItem {
             label: root.texts.nav-download;
             glyph-kind: 0;
             active: root.current == Page.download;
             clicked => { root.navigate(Page.download); }
         }
+        HorizontalLayout {
+            padding-left: Theme.s4;
+            padding-top: Theme.s3;
+            padding-bottom: Theme.s1;
+
+            Text {
+                text: root.texts.rail-more;
+                color: Theme.ink-faint;
+                font-size: 10px;
+                font-weight: 600;
+                letter-spacing: 0.6px;
+            }
+        }
+
         RailItem {
             label: root.texts.nav-history;
             glyph-kind: 1;

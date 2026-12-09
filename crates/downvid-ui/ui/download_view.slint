@@ -15,6 +15,7 @@ import {
     IconLink, IconClipboard, IconBolt, IconPause, IconPlay, IconClose, IconFolder,
 } from "icons.slint";
 import { ResultView, ResultInfo } from "result_view.slint";
+import { Card, Stat, StatDivider, PrimaryButton, GhostButton } from "components.slint";
 
 // 内容卡的状态。与 Rust 侧 `DownloadState` 一一对应。
 export enum ViewState {
@@ -44,82 +45,16 @@ export struct Task {
     accent-ok: bool,
 }
 
-component PrimaryButton inherits Rectangle {
-    in property <string> label;
-    in property <bool> enabled: true;
-    callback clicked();
-
-    width: 92px;
-    height: 40px;
-    border-radius: Theme.r-md;
-    background: enabled
-        ? @linear-gradient(180deg, #f0900f 0%, #dd7c05 100%)
-        : Theme.sunken;
-    drop-shadow-blur: enabled ? 8px : 0px;
-    drop-shadow-color: Theme.shadow-lift;
-    drop-shadow-offset-y: enabled ? 2px : 0px;
-    animate background { duration: 120ms; }
-
-    HorizontalLayout {
-        cross-axis-alignment: center;
-        spacing: Theme.s2;
-
-        IconBolt {
-            icon-size: 15px;
-            tint: enabled ? Theme.on-accent : Theme.ink-faint;
-        }
-        Text {
-            text: root.label;
-            color: enabled ? Theme.on-accent : Theme.ink-faint;
-            font-size: Theme.fs-body;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-    }
-
-    ta := TouchArea {
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => {
-            if (root.enabled) {
-                root.clicked();
-            }
-        }
-    }
-}
-
-component GhostButton inherits Rectangle {
-    in property <string> label;
-    callback clicked();
-
-    width: 84px;
-    height: 40px;
-    border-radius: Theme.r-md;
-    border-width: 1px;
-    border-color: ta.has-hover ? Theme.outline : Theme.divider;
-    background: ta.has-hover ? Theme.sunken : transparent;
-    animate border-color { duration: 120ms; }
-    animate background { duration: 120ms; }
-
-    HorizontalLayout {
-        cross-axis-alignment: center;
-        spacing: Theme.s2;
-
-        IconClipboard {
-            icon-size: 14px;
-            tint: Theme.ink-muted;
-        }
-        Text {
-            text: root.label;
-            color: Theme.ink-soft;
-            font-size: Theme.fs-body;
-            vertical-alignment: center;
-        }
-    }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
+// 统计区：空态时用真实下载历史填满空白。
+//
+// 没有它时，空态就是一张大白卡 + 一行字，整屏显得很薄。
+// 数字来自 download-history.json，不是装饰。
+export struct DownloadStats {
+    total: int,
+    active-days: int,
+    streak: int,
+    /// 最近若干天的下载次数，从旧到新
+    activity: [int],
 }
 
 // 行内小图标按钮（暂停 / 取消 / 打开文件夹）。
@@ -287,6 +222,7 @@ export component DownloadView inherits Rectangle {
     in-out property <ViewState> state: ViewState.empty;
     in-out property <[Task]> tasks: [];
     in-out property <ResultInfo> result;
+    in property <DownloadStats> stats;
     callback paste();
     callback parse();
     callback pause-toggled(int);
@@ -309,9 +245,9 @@ export component DownloadView inherits Rectangle {
             border-width: 1px;
             border-color: root.busy ? Theme.accent : Theme.hairline;
             border-radius: Theme.r-lg;
-            drop-shadow-blur: 14px;
-            drop-shadow-color: Theme.shadow-soft;
-            drop-shadow-offset-y: 2px;
+            drop-shadow-blur: Theme.lift-2;
+            drop-shadow-color: Theme.shadow-1;
+            drop-shadow-offset-y: Theme.offset-2;
             animate border-color { duration: 140ms; }
 
             HorizontalLayout {
@@ -377,13 +313,13 @@ export component DownloadView inherits Rectangle {
 
         // ===== 内容卡 =====
         Rectangle {
-            background: Theme.surface;
+            background: Theme.overlay;
             border-width: 1px;
-            border-color: Theme.hairline;
+            border-color: Theme.edge;
             border-radius: Theme.r-lg;
-            drop-shadow-blur: 18px;
-            drop-shadow-color: Theme.shadow-lift;
-            drop-shadow-offset-y: 3px;
+            drop-shadow-blur: Theme.lift-2;
+            drop-shadow-color: Theme.shadow-2;
+            drop-shadow-offset-y: Theme.offset-2;
             vertical-stretch: 1;
 
             if root.state == ViewState.empty : VerticalLayout {

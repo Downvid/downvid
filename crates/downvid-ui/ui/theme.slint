@@ -3,42 +3,72 @@
 // 为什么集中在一处：Slint 对颜色值宽容到「写错也不报错」，只会在运行时安静地
 // 渲染成另一个色。散落在十几个组件里的字面量没人能看出整体是否协调。
 //
-// 风格取向：暖白纸感 + 琥珀强调。不用纯白/纯黑（#fff / #000 在长看时的对比
-// 太硬），也不用大色块——工具类应用的主色应该只在**真正的主操作**上出现。
+// ## 关于「薄」
+//
+// 纯色平面 + 1px 浅描边会让人觉得很薄，像一张纸。真实界面靠三样东西建立厚度：
+//
+//  1. **层次**：背景 / 卡片 / 浮层三级色差要明显，但不能刺眼；
+//  2. **阴影**：阴影要有方向（光源在上）、有扩散、颜色偏暖，不能是灰色雾；
+//  3. **边界**：卡片边缘需要一条几乎看不见的暗边，否则它与背景「黏」在一起。
+//
+// 下面 elevation-* 就是这三样东西的组合值。改层次时**只改这里**，
+// 各组件的 `drop-shadow-*` 都引用它。
 
 export global Theme {
     // ── 层次 ──────────────────────────────────────────
-    // canvas 是窗口底，surface 是卡片，sunken 是输入框（比卡片更"凹"）
-    out property <color> canvas: #f9f7f4;
+    // 三级：窗口底 → 侧栏 → 卡片。侧栏比窗口底亮一点，
+    // 卡片的白色是整块界面里最亮的，视线自然落在内容上。
+    out property <color> canvas: #f2efe9;
+    out property <color> rail-bg: #faf8f4;
     out property <color> surface: #ffffff;
     out property <color> sunken: #f4f1ec;
+    // 浮层（弹窗遮罩下的卡片）用比普通卡片还亮一档的纯白
+    out property <color> overlay: #ffffff;
+    out property <color> scrim: #241f1a66;
 
     // ── 线 ───────────────────────────────────────────
-    out property <color> hairline: #eeeae2;      // 卡片描边
-    out property <color> divider: #e4dfd6;       // 区块分隔
-    out property <color> outline: #d6d0c4;       // 按钮描边
+    // hairline 太亮时卡片会「浮不起来」，太暗又像老式表格。
+    out property <color> hairline: #e8e2d8;
+    out property <color> divider: #e0d9cd;
+    out property <color> outline: #d2cabc;
+    // 卡片内沿的一条极淡暗边：模拟「卡片比背景高一点」时侧面的接触阴影
+    out property <color> edge: #2b241c0f;
 
     // ── 文字 ─────────────────────────────────────────
-    out property <color> ink: #1a1714;           // 主文字（不是纯黑）
-    out property <color> ink-soft: #57534e;      // 正文
-    out property <color> ink-muted: #8a8279;     // 辅助
-    out property <color> ink-faint: #b3aba0;     // 占位、禁用
+    out property <color> ink: #1a1714;
+    out property <color> ink-soft: #4f4a43;
+    out property <color> ink-muted: #857d72;
+    out property <color> ink-faint: #b0a89d;
 
     // ── 强调 ─────────────────────────────────────────
-    out property <color> accent: #e8890c;        // 主操作
-    out property <color> accent-hover: #d97d08;
-    out property <color> accent-wash: #fdf2df;   // 选中底色
-    out property <color> on-accent: #fffaf2;
+    out property <color> accent: #e8850a;
+    out property <color> accent-hover: #d67a06;
+    out property <color> accent-deep: #b86404;
+    out property <color> accent-wash: #fdf3e1;
+    out property <color> on-accent: #fffdf8;
 
     // ── 语义 ─────────────────────────────────────────
     out property <color> ok: #2f9e5f;
+    out property <color> ok-wash: #e8f6ee;
     out property <color> warn: #c47908;
-    out property <color> danger: #d1483c;
+    out property <color> warn-wash: #fdf4e3;
+    out property <color> danger: #cf4a3d;
+    out property <color> danger-wash: #fceeec;
 
     // ── 阴影 ─────────────────────────────────────────
-    // 用带 alpha 的深色而不是灰色：灰色阴影在暖色底上会显脏
-    out property <color> shadow-soft: #2b241c10;
-    out property <color> shadow-lift: #2b241c1c;
+    // 颜色带 alpha 的暖色深棕，不是灰色：灰阴影在暖白底上会显脏。
+    // elevation-1 用在贴着背景的小元素（输入框、行），
+    // elevation-2 给卡片，elevation-3 只在浮层上用。
+    out property <color> shadow-1: #2b241c14;
+    out property <color> shadow-2: #2b241c24;
+    out property <color> shadow-3: #2b241c38;
+
+    out property <length> lift-1: 3px;
+    out property <length> lift-2: 10px;
+    out property <length> lift-3: 28px;
+    out property <length> offset-1: 1px;
+    out property <length> offset-2: 2px;
+    out property <length> offset-3: 8px;
 
     // ── 间距（8 的倍数，避免 7px/13px 这种对不齐的值）──
     out property <length> s1: 4px;
@@ -56,9 +86,9 @@ export global Theme {
     out property <length> r-xl: 20px;
 
     // ── 结构尺寸 ──────────────────────────────────────
-    out property <length> rail: 208px;
+    out property <length> rail: 212px;
     out property <length> topbar: 52px;
-    out property <length> statusbar: 28px;
+    out property <length> statusbar: 30px;
 
     // ── 字级 ─────────────────────────────────────────
     out property <length> fs-display: 22px;

@@ -1,0 +1,25 @@
+[package]
+name = "downvid-shell"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "DownVid 的 Tauri 外壳（2.x 迁移中）"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+downvid-core = { path = "../downvid-core" }
+
+# 与 downvid-ui 同样的理由：Tauri 生成代码带 unsafe，
+# workspace 的 forbid 会让它直接编译失败
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

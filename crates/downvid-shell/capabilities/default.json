@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "DownVid 主窗口的最小权限：只需要核心能力，不需要文件系统与 shell 的通用权限（那些由 Rust 侧直接做）。",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

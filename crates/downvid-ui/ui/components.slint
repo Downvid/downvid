@@ -1,0 +1,146 @@
+// 可复用的容器。
+//
+// 只放「多个页面都要用、且改一处就要全局生效」的东西。页面自己的排版留在
+// 各自文件里——否则这个文件会变成第二个大杂烩。
+
+import { Theme } from "theme.slint";
+
+/// 卡片。三件事一起做才有厚度：底色最亮、内沿一条暗边、下方一层扩散阴影。
+///
+/// 只给描边或只给阴影都不够：只有描边像表格，只有阴影在浅色底上看不见。
+export component Card inherits Rectangle {
+    in property <length> radius: Theme.r-lg;
+    in property <bool> interactive: false;
+
+    background: Theme.overlay;
+    border-radius: radius;
+    border-width: 1px;
+    border-color: Theme.edge;
+    drop-shadow-blur: Theme.lift-2;
+    drop-shadow-color: Theme.shadow-2;
+    drop-shadow-offset-y: Theme.offset-2;
+    clip: false;
+
+    @children
+}
+
+/// 统计块：一个数字 + 一句说明。
+///
+/// 数字用大字号和强调色，说明用极小字——两者的对比本身就在建立层次，
+/// 比给每行都加边框有效。
+export component Stat inherits Rectangle {
+    in property <string> value: "";
+    in property <string> label: "";
+    in property <color> tone: Theme.ink;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: root.value;
+            color: root.tone;
+            font-size: Theme.fs-display;
+            font-weight: 700;
+            horizontal-alignment: center;
+            letter-spacing: -0.4px;
+        }
+        Text {
+            text: root.label;
+            color: Theme.ink-muted;
+            font-size: Theme.fs-small;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// 竖分隔线（统计块之间用）。
+export component StatDivider inherits Rectangle {
+    width: 1px;
+    height: 26px;
+    background: Theme.divider;
+}
+
+/// 主操作按钮。
+///
+/// 实心渐变 + 阴影 + 内高光：只有一个平涂色块的按钮看起来像贴纸，
+/// 加一条从上到下的渐变就能让它「立」起来。
+export component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <length> box-width: 92px;
+    callback clicked();
+
+    height: 38px;
+    min-width: box-width;
+    border-radius: Theme.r-md;
+    background: enabled
+        ? @linear-gradient(180deg, #f59b1a 0%, #e1810a 55%, #cf7305 100%)
+        : Theme.sunken;
+    border-width: 1px;
+    border-color: enabled ? Theme.accent-deep : Theme.divider;
+    drop-shadow-blur: enabled ? 8px : 0px;
+    drop-shadow-color: Theme.shadow-2;
+    drop-shadow-offset-y: enabled ? 2px : 0px;
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: Theme.s3;
+        padding-right: Theme.s3;
+
+        Text {
+            text: root.label;
+            color: root.enabled ? Theme.on-accent : Theme.ink-faint;
+            font-size: Theme.fs-body;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+/// 次级按钮：描边 + 悬停浮起。
+export component GhostButton inherits Rectangle {
+    in property <string> label;
+    in property <length> box-width: 84px;
+    callback clicked();
+
+    height: 38px;
+    min-width: box-width;
+    border-radius: Theme.r-md;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.outline : Theme.divider;
+    background: ta.has-hover ? Theme.sunken : Theme.surface;
+    drop-shadow-blur: ta.has-hover ? 4px : 1px;
+    drop-shadow-color: Theme.shadow-1;
+    drop-shadow-offset-y: 1px;
+    animate border-color { duration: 120ms; }
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: Theme.s3;
+        padding-right: Theme.s3;
+
+        Text {
+            text: root.label;
+            color: Theme.ink-soft;
+            font-size: Theme.fs-body;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
