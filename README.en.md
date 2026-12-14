@@ -1,12 +1,6 @@
-<a href="https://github.com/dhjfgks/zzz" target="_blank" rel="noopener noreferrer">
-<div style="display:flex;align-items:center;gap:18px;padding:22px 26px;margin:0 8px 8px 0;background:#ffe81a;border:2px solid #111;border-radius:4px;box-shadow:6px 6px 0 #111;font-family:-apple-system,'PingFang SC','Hiragino Sans GB',sans-serif;">
-  <span style="font-size:26px;line-height:1">🔥</span>
-  <div>
-    <div style="font-size:22px;font-weight:800;color:#111;letter-spacing:.01em">如果你想要创建这么火的项目</div>
-    <div style="margin-top:6px;font-size:15px;font-weight:600;color:#111">可以 <span style="background:#111;color:#ffe81a;padding:1px 8px;border-radius:2px;font-family:ui-monospace,Menlo,monospace">github.com/dhjfgks/zzz</span></div>
-  </div>
-</div>
-</a>
+<p align="center">
+  <a href="https://github.com/dhjfgks/zzz" target="_blank" rel="noopener noreferrer"><img src="docs/asses/zzz-banner.svg" alt="🔥 如果你想要创建这么火的项目，可以访问 github.com/dhjfgks/zzz" /></a>
+</p>
 
 <div align="center">
 
