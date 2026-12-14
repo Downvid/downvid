@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="124" viewBox="0 0 1280 124" role="img" aria-label="如果你想要创建这么火的项目，可以访问 github.com/dhjfgks/zzz">
-  <title>如果你想要创建这么火的项目 — github.com/dhjfgks/zzz</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="124" viewBox="0 0 1280 124" role="img" aria-label="如果你想要创建这么火的项目，可以使用 github.com/dhjfgks/zzz">
+  <title>如果你想要创建这么火的项目 — 可以使用 github.com/dhjfgks/zzz</title>
   <!-- 硬阴影，与原模板 box-shadow:6px 6px 0 #111 对应 -->
   <rect x="12" y="12" width="1256" height="100" rx="6" fill="#111111"/>
   <rect x="4" y="4" width="1256" height="100" rx="6" fill="#ffe81a" stroke="#111111" stroke-width="3"/>
@@ -10,7 +10,7 @@
 
   <text x="104" y="56" font-family="-apple-system,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="37" font-weight="800" letter-spacing="0.37" fill="#111111" dominant-baseline="central">如果你想要创建这么火的项目</text>
 
-  <text x="838" y="56" font-family="-apple-system,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="26" font-weight="600" fill="#111111" dominant-baseline="central">可以</text>
+  <text x="790" y="56" font-family="-apple-system,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="26" font-weight="600" fill="#111111" dominant-baseline="central">可以使用</text>
 
   <rect x="902" y="26" width="326" height="56" rx="4" fill="#111111"/>
   <text x="1065" y="55" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#ffe81a" dominant-baseline="central">github.com/dhjfgks/zzz</text>
