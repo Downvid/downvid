@@ -24,16 +24,18 @@
 
 ### 选择正确的文件
 
-产物是单文件（约 18 MB，原生 Webview 渲染，启动快，待机内存低），依赖边车已内嵌：
+产物内嵌原生 Webview 界面与依赖边车（不含 yt-dlp / ffmpeg），Linux 包还把
+GTK / WebKitGTK 与剪贴板工具一起带上，装完不需要再补系统运行库：
 
-| 你的系统 | 下载 |
-|----------|------|
-| macOS（Apple 芯片 / Intel 通用） | `DownVid-Wails-mac-universal-<版本>.zip` |
-| Windows x64 | `DownVid-Wails-windows-x64-<版本>.zip` |
-| Linux x64 | `DownVid-Wails-linux-x64-<版本>.tar.gz` |
+| 你的系统 | 安装包 | 便携版 / 其他格式 |
+|----------|--------|-------------------|
+| macOS（Apple 芯片 / Intel 通用） | `DownVid-Wails-mac-universal-<版本>.dmg` | `DownVid-Wails-mac-universal-<版本>.zip` |
+| Windows x64 | `DownVid-Wails-windows-x64-<版本>-installer.exe` | `DownVid-Wails-windows-x64-<版本>.zip` |
+| Linux x64 / arm64 | `DownVid-Wails-linux-<arch>-<版本>.AppImage`（推荐，免安装）<br />`DownVid-Wails-linux-<arch>-<版本>.deb` · `.rpm` | `DownVid-Wails-linux-<arch>-<版本>.tar.gz` |
 
-> 💡 **提示**：macOS 包解压即得 `DownVid.app`，直接拖入「应用程序」即可运行；
-> Windows / Linux 包解压后直接运行目录里的可执行文件，无需安装。
+> 💡 **提示**：macOS 的 `.dmg` 拖入「应用程序」即可；Windows 的安装器会创建快捷方式并支持应用内更新，`.zip` 解压即用；
+> Linux 的 AppImage 加执行权限就能运行，`.deb` / `.rpm` 交给包管理器安装，`.tar.gz` 解压后运行 `./AppRun`。
+> Linux 提供 `x64` 与 `arm64` 两种架构，按机器选择（`uname -m`）。
 
 > ⚠️ **怎么知道自己是 Apple Silicon 还是 Intel？**
 > 点击左上角苹果图标 → "关于本机" → 查看"芯片"一栏。如果显示 Apple M1/M2/M3/M4 就是 Apple Silicon，如果显示 Intel 就是 x64。
@@ -42,8 +44,8 @@
 
 ## macOS 安装
 
-1. 解压下载的 `DownVid-Wails-mac-universal-<版本>.zip`
-2. 把解压出的 `DownVid.app` 拖到「应用程序」文件夹
+1. 下载并打开 `DownVid-Wails-mac-universal-<版本>.dmg`
+2. 把 `DownVid.app` 拖到「应用程序」文件夹（也可以解压 `.zip` 便携包手动拖入）
 3. 首次打开时，macOS 可能会阻止你运行（见下）
 
 ### 解决 macOS "无法打开" 警告
@@ -105,11 +107,11 @@ DownVid **不需要**任何特殊权限：
 
 ## Windows 安装
 
-产物是绿色版 `DownVid-Wails-windows-x64-<版本>.zip`：
+产物是安装器 `DownVid-Wails-windows-x64-<版本>-installer.exe` 与绿色版
+`DownVid-Wails-windows-x64-<版本>.zip`：
 
-1. 解压到任意目录
-2. 双击目录里的 `downvid.exe` 运行
-3. 不写注册表、不创建快捷方式；要常驻可以自己建一个快捷方式
+1. 安装器：双击运行，按提示安装；支持应用内静默更新
+2. 绿色版：解压到任意目录，双击 `downvid.exe` 运行；不写注册表，更新需手动替换
 
 ### Windows Defender / 杀毒软件警告
 
@@ -131,52 +133,43 @@ DownVid **不需要**任何特殊权限：
 
 ## Linux 安装
 
-产物是便携包 `DownVid-Wails-linux-x64-<版本>.tar.gz`（x64）。
+提供 `x64` 与 `arm64` 两种架构，按 `uname -m` 选择（`x86_64` → `x64`，`aarch64` → `arm64`）。
+每个架构都有四种格式，**运行库已打包进产物，不需要手动安装 GTK / WebKitGTK**：
 
-```bash
-# 解压
-tar -xzf DownVid-Wails-linux-x64-*.tar.gz
+| 格式 | 适合场景 | 安装 / 运行 |
+|------|----------|-------------|
+| `.AppImage` | 推荐，免安装，支持应用内更新 | `chmod +x DownVid-Wails-linux-<arch>-*.AppImage && ./DownVid-Wails-linux-<arch>-*.AppImage` |
+| `.deb` | Debian / Ubuntu | `sudo apt install ./DownVid-Wails-linux-<arch>-*.deb` |
+| `.rpm` | Fedora / RHEL / openSUSE | `sudo dnf install ./DownVid-Wails-linux-<arch>-*.rpm` 或 `sudo rpm -i ...` |
+| `.tar.gz` | 任意发行版，便携 | `tar -xzf ... && cd 解压目录 && ./AppRun` |
 
-# 运行
-chmod +x downvid
-./downvid
-```
+- **免依赖**：包内自带 GTK3 / WebKitGTK 与剪贴板工具（`wl-paste` / `wl-copy` / `xclip` / `xsel` / `xdg-open`），
+  目标机器无需预装这些运行库；`.deb` / `.rpm` 安装到 `/opt/downvid`，不通过 apt/dnf 拉取额外依赖。
+- **应用内更新**：只有 AppImage 支持自替换升级（通过 `APPIMAGE` 环境变量定位原文件）；
+  `.deb` / `.rpm` 请用系统包管理器升级，`.tar.gz` 需手动替换。
+- **没有 FUSE**：AppImage 无法挂载时可用 `./DownVid-*.AppImage --appimage-extract-and-run`，
+  或直接使用 `.tar.gz`。
 
 ### 集成到桌面环境（可选）
+
+AppImage / `.deb` / `.rpm` 已自带 `.desktop` 与图标；手动解压 `.tar.gz` 或想固定 AppImage 时可自行创建：
 
 ```bash
 mkdir -p ~/.local/share/applications
 cat > ~/.local/share/applications/downvid.desktop << 'EOF'
 [Desktop Entry]
 Name=DownVid
-Exec=/path/to/downvid
+Exec=/path/to/DownVid.AppImage
 Icon=downvid
 Type=Application
-Categories=Utility;
+Categories=AudioVideo;Network;Utility;
 EOF
 ```
 
-### 运行期依赖
+### Wayland / X11
 
-Linux 上没有 GTK / WebKit 运行库时应用起不来：
-
-```bash
-# Ubuntu / Debian
-sudo apt install libgtk-3-0 libwebkit2gtk-4.0-37
-
-# Arch Linux
-sudo pacman -S gtk3 webkit2gtk-4.1
-```
-
-### ARM64 用户
-
-当前只发布 x64 产物。ARM64 设备（树莓派、ARM 服务器）需要自行从源码构建：
-
-```bash
-bash app/scripts/build.sh -platform linux/arm64
-```
-
----
+打包后的 AppRun 默认用 X11（XWayland）后端以避开 Wayland 下的崩溃；如遇到显示问题可显式用
+`GDK_BACKEND=x11 ./DownVid-*.AppImage` 启动。
 
 ## 从源码构建
 

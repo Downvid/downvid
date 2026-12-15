@@ -24,7 +24,6 @@ const ARTIFACTS = [
 
 const BASE = {
   github: 'https://github.com/Downvid/downvid/releases/download/v1.9.0',
-  cnb: 'https://cnb.cool/yxxbc/downvid/-/releases/download/v1.9.0',
 }
 
 function render(artifacts: string[], ...args: string[]) {
@@ -74,25 +73,10 @@ describe('gen-release-notes 模板', () => {
     }
   })
 
-  it('GitHub 正文只链接 GitHub（镜像入口在应用内）', () => {
+  it('正文只链接 GitHub', () => {
     const body = render(ARTIFACTS)
     expect(body).toContain(BASE.github)
-    expect(body).not.toContain(BASE.cnb)
-  })
-
-  it('镜像页正文优先链接自己的镜像，但每个产物只出现一次链接', () => {
-    const body = render(ARTIFACTS, '--sources=cnb,github')
-    expect(body).toContain(BASE.cnb)
-    // 同一产物不会同时给 CNB 与 GitHub 两个链接（那样表格会变噪音）
-    const row = body.split('\n').find((line) => line.includes(ARTIFACTS[0])) ?? ''
-    expect(row).toContain(BASE.cnb)
-    expect(row).not.toContain(BASE.github)
-  })
-
-  it('镜像没有同步的格式回落到 GitHub，不制造 404', () => {
-    const file = 'DownVid-Wails-linux-x64-1.9.0.rpm'
-    const body = render([file], '--sources=cnb,github')
-    expect(body).toContain(`${BASE.github}/${file}`)
+    expect(body).not.toContain('cnb.cool')
   })
 
   it('缺产物时表格只列实际存在的包，不捏造下载项', () => {

@@ -64,8 +64,7 @@ downvid/
 |------|------|----------|
 | `gen-deps-manifest.mjs` | 抓取上游 tag 与 SHA-256 生成 `assets.gen.go` | `pnpm deps:manifest` / `deps:manifest:check` |
 | `gen-release-notes.mjs` | 生成 Release 正文（镜像 / 平台下载徽章） | 发布流程内自动 |
-| `gen-update-manifest.mjs` | 生成 wmlUpdate 的 static manifest（GitHub / CNB 各自的清单） | 发布流程内自动 |
-| `sync-cnb-release.mjs` | 上传 Release 资产到 CNB，并维护固定 `update` Release 的清单 | 发布流程内自动（需 `CNB_TOKEN`） |
+| `gen-update-manifest.mjs` | 生成 wmlUpdate 的 static manifest（GitHub 清单） | 发布流程内自动 |
 | `gen-contributors.mjs` | 从 git 历史核对关于页贡献者名单 | `pnpm gen:contributors` |
 | `gen-icon-names.mjs` | 生成图标名清单供 `lint-icons.mjs` 比对 | `pnpm icons:update` |
 | `lint-icons.mjs` | 校验图标名有效（写错会静默渲染成文字） | `pnpm lint:icons`，CI 必跑 |
@@ -76,7 +75,7 @@ downvid/
 | `lint-boundaries.mjs` | 校验 `app/internal` 包之间零依赖 | `pnpm lint:boundaries`，CI 必跑 |
 | `lint-attribution.mjs` | 上游版权声明与剩余上游代码匹配 | `pnpm lint:attribution`，CI 必跑 |
 | `audit-provenance.mjs` | 代码来源审计（逐字存活率 + 登记表） | `pnpm audit:provenance`，CI 必跑 |
-| `verify-release.mjs` | 核对 tag 是否真有 Release 且三平台包齐全 | `pnpm verify:release` / `release-audit.yml` |
+| `verify-release.mjs` | 核对 tag 是否真有 Release 且全部平台与格式包齐全 | `pnpm verify:release` / `release-audit.yml` |
 | `sync-*.mjs` | 仓库坐标 / 工具链版本 / CHANGELOG 副本 / 官网版本号 | 见 [仓库规范](./standards.md) |
 | `test-e2e-real.mjs` | 真实 yt-dlp / ffmpeg 端到端 | `pnpm test:e2e:real` |
 | `triage-*.mjs` | Issue 自动分类与巡检 | `triage.yml` 工作流内 |

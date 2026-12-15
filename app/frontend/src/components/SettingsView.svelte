@@ -40,12 +40,6 @@
   ] as const
 
 
-  const sourceOptions = [
-    { value: 'auto', key: 'settings.sourceAuto' },
-    { value: 'github', key: 'settings.sourceGithub' },
-    { value: 'cnb', key: 'settings.sourceCnb' },
-  ] as const
-
   // 语言名用各自语言书写（中文叫「中文」、英文叫「English」），不翻译
   const languageOptions = [
     { value: 'auto', key: 'settings.languageAuto' },
@@ -77,10 +71,6 @@
 
   function onQualityChange(event: Event): void {
     app.updateSetting('quality', (event.currentTarget as HTMLSelectElement).value as DemoSettings['quality'])
-  }
-
-  function onUpdateSourceChange(event: Event): void {
-    app.updateSetting('updateSource', (event.currentTarget as HTMLSelectElement).value as DemoSettings['updateSource'])
   }
 
   function onLanguageChange(event: Event): void {
@@ -468,25 +458,6 @@
       {:else if app.settingsSection === 'plugins'}
         <PluginsView />
       {:else if app.settingsSection === 'update'}
-        <div class="row">
-          <div class="row-label">
-            <span class="row-title">{t('settings.updateSource')}</span>
-            <span class="row-hint">{t('settings.updateSourceHint')}</span>
-          </div>
-          <div class="row-control">
-            <select
-              class="field"
-              value={app.settings.updateSource}
-              onchange={onUpdateSourceChange}
-              aria-label={t('settings.updateSource')}
-            >
-              {#each sourceOptions as option (option.value)}
-                <option value={option.value}>{t(option.key)}</option>
-              {/each}
-            </select>
-          </div>
-        </div>
-
         <div class="row">
           <div class="row-label">
             <span class="row-title">{t('settings.autoCheck')}</span>

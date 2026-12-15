@@ -273,6 +273,15 @@ func (a *App) buildArgs(opts DownloadRequest) []string {
 // 与 yt-dlp 路径共用的部分：进度事件名、`activeDownloads` 里的暂停句柄、
 // 历史记录的落盘时机。差异只在「谁来拉字节」。
 func (a *App) startDirectDownload(opts DownloadRequest) StartDownloadResult {
+	// 直链也受同一并发上限约束：直链不走 download.Runner，必须在这里补上。
+	a.mu.Lock()
+	if len(a.directCancels)+a.runner.RunningCount() >= download.DefaultMaxConcurrent {
+		limit := download.DefaultMaxConcurrent
+		a.mu.Unlock()
+		return StartDownloadResult{OK: false, Error: "已达并发上限（" + strconv.Itoa(limit) + "），请排队"}
+	}
+	a.mu.Unlock()
+
 	client, err := netx.Client(a.currentProxy(), 0)
 	if err != nil {
 		// socks5 这类：如实告诉用户哪些功能用它、哪些不用。

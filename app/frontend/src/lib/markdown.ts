@@ -1,9 +1,13 @@
 /**
  * 把 CHANGELOG 里的**内联 Markdown** 转成可安全渲染的片段。
  *
- * ## 为什么不用 markdown 库
+ * ## 为什么早期自己解析、现在改用 marked
  *
- * CHANGELOG 里实际只用到三种语法（对 1.0.0 ~ 1.4.0 全量统计）：
+ * 界面渲染已统一到 `components/Markdown.svelte`（marked 解析 token + Svelte
+ * 模板输出，不用 {@html}）。本文件保留的 parseInline 只服务于需要行内片段列表
+ * 的纯逻辑/测试；完整 Markdown（嵌套强调、列表、续行等）由 marked 处理。
+ *
+ * 当初统计的 CHANGELOG 语法只有三种：
  *
  * | 语法 | 出现次数 |
  * | --- | --- |
@@ -201,12 +205,18 @@ export function extractChangelogFromReleaseNotes(text: string): string[] {
   const lines = content.split('\n')
   const items: string[] = []
   let inCodeBlock = false
+  // 当前仍在续写的列表项下标；空行 / 标题 / 新列表项会断开续写
+  let currentItem = -1
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim()
-    if (!trimmed) continue
+    if (!trimmed) {
+      currentItem = -1
+      continue
+    }
     if (trimmed.startsWith('```')) {
       inCodeBlock = !inCodeBlock
+      currentItem = -1
       continue
     }
     if (inCodeBlock) continue
@@ -235,9 +245,17 @@ export function extractChangelogFromReleaseNotes(text: string): string[] {
     // 提取列表项
     if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       items.push(trimmed.slice(2).trim())
+      currentItem = items.length - 1
     } else if (/^\d+\.\s+/.test(trimmed)) {
       items.push(trimmed.replace(/^\d+\.\s+/, '').trim())
-    } else if (!trimmed.startsWith('#')) {
+      currentItem = items.length - 1
+    } else if (trimmed.startsWith('#')) {
+      currentItem = -1
+    } else if (currentItem >= 0) {
+      // Release notes 的列表项按 80 列硬换行，续行要并回同一条，
+      // 否则一句话会被拆成两条列表项、中文中间还多出空格。
+      items[currentItem] = reflowMarkdown(items[currentItem] + '\n' + trimmed)
+    } else {
       items.push(trimmed)
     }
   }

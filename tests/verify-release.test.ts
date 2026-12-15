@@ -8,7 +8,7 @@ import path from 'node:path'
  * 发布完整性校验的 `--allow-missing` 语义。
  *
  * 这条链路上最容易写错的是：Release 已经创建、只是某个平台 runner 挂了，
- * 校验却判红 → 后面的 CNB 同步步骤被跳过，镜像永远停在上一版。
+ * 校验却判红 → 后面的清单更新步骤被跳过，用户就看不到这次发布。
  * v1.11.0 就是这样：macOS runner 失败，release job 在 verify 处退出 1，
  * 两个同步步骤全是 skipped。
  */
@@ -23,8 +23,17 @@ const BASE = {
 
 const fullAssets = [
   'DownVid-Wails-mac-universal-1.9.0.zip',
+  'DownVid-Wails-mac-universal-1.9.0.dmg',
   'DownVid-Wails-windows-x64-1.9.0.zip',
+  'DownVid-Wails-windows-x64-1.9.0-installer.exe',
+  'DownVid-Wails-linux-x64-1.9.0.AppImage',
   'DownVid-Wails-linux-x64-1.9.0.tar.gz',
+  'DownVid-Wails-linux-x64-1.9.0.deb',
+  'DownVid-Wails-linux-x64-1.9.0.rpm',
+  'DownVid-Wails-linux-arm64-1.9.0.AppImage',
+  'DownVid-Wails-linux-arm64-1.9.0.tar.gz',
+  'DownVid-Wails-linux-arm64-1.9.0.deb',
+  'DownVid-Wails-linux-arm64-1.9.0.rpm',
 ].map((name) => ({ name }))
 
 let server: http.Server
@@ -77,11 +86,31 @@ function run(args: string[] = []): Promise<{ status: number; stdout: string; std
 }
 
 describe('verify-release', () => {
-  it('三个平台齐全时通过', async () => {
+  it('全部平台与格式齐全时通过', async () => {
     payload = { ...BASE, assets: fullAssets }
     const res = await run()
     expect(res.status).toBe(0)
-    expect(res.stdout).toContain('三个平台齐全')
+    expect(res.stdout).toContain('全部平台与格式齐全')
+  })
+
+  it('缺少 Linux arm64 时视为不完整', async () => {
+    payload = {
+      ...BASE,
+      assets: fullAssets.filter((a) => !a.name.includes('linux-arm64')),
+    }
+    const res = await run()
+    expect(res.status).toBe(1)
+    expect(res.stderr).toContain('arm64')
+  })
+
+  it('缺少 rpm 时视为不完整', async () => {
+    payload = {
+      ...BASE,
+      assets: fullAssets.filter((a) => !a.name.endsWith('.rpm')),
+    }
+    const res = await run()
+    expect(res.status).toBe(1)
+    expect(res.stderr).toContain('rpm')
   })
 
   it('缺少平台时 --allow-missing 只警告、不阻断后续同步', async () => {

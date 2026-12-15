@@ -140,19 +140,6 @@ fn options(current: &str, urls: Vec<String>) -> CheckOptions {
     }
 }
 
-/// 每个源给一组地址（两个源各不相同）。
-fn options_multi(current: &str, github: Vec<String>, cnb: Vec<String>) -> CheckOptions {
-    let mut map = HashMap::new();
-    map.insert(Source::GitHub, github);
-    map.insert(Source::Cnb, cnb);
-    CheckOptions {
-        current_version: current.into(),
-        sources: vec![Source::GitHub, Source::Cnb],
-        timeout: Duration::from_secs(10),
-        manifest_urls: Some(map),
-    }
-}
-
 #[test]
 fn check_then_download_verifies_checksum() {
     let version = "2.0.0";
@@ -291,103 +278,11 @@ fn falls_back_to_the_second_manifest_url() {
 #[test]
 fn all_sources_down_is_an_error_not_up_to_date() {
     let server = spawn_server(|_| Routes::new());
-    let opts = options_multi(
-        "1.15.0",
-        server.urls(&["/nope.json"]),
-        server.urls(&["/nope.json"]),
-    );
+    let opts = options("1.15.0", server.urls(&["/nope.json"]));
 
     let err = update::check(&opts).expect_err("全部 404 时必须是错误");
     assert!(matches!(err, UpdateError::NoSource(_)));
     assert_eq!(update::error_code(&err), "source");
-}
-
-#[test]
-fn same_version_with_a_failed_source_is_incomplete() {
-    let version = "1.15.0";
-    let name = installable_name(version);
-    let payload = b"x".to_vec();
-
-    let server = spawn_server(|base| {
-        let mut routes = Routes::new();
-        routes.insert(
-            "/ok.json".into(),
-            (
-                200,
-                manifest(
-                    version,
-                    &name,
-                    &format!("{base}/{name}"),
-                    &sha256(&payload),
-                    payload.len(),
-                ),
-            ),
-        );
-        routes
-    });
-
-    // GitHub 完全不可用，CNB 返回「同版本」：
-    // 不能说「已是最新」，因为失败的源可能才是最新的
-    let opts = options_multi(
-        version,
-        server.urls(&["/missing.json"]),
-        server.urls(&["/ok.json"]),
-    );
-    let result = update::check(&opts).unwrap();
-
-    assert!(!result.available);
-    assert!(result.incomplete, "有失败源且无新版时必须标记不完整");
-    assert_eq!(result.failed_sources.len(), 1, "应记录失败的源");
-}
-
-#[test]
-fn picks_the_newest_of_several_sources() {
-    let payload = b"x".to_vec();
-    let old = "2.0.0";
-    let new = "2.1.0";
-    let old_name = installable_name(old);
-    let new_name = installable_name(new);
-
-    let server = spawn_server(|base| {
-        let mut routes = Routes::new();
-        routes.insert(
-            "/old.json".into(),
-            (
-                200,
-                manifest(
-                    old,
-                    &old_name,
-                    &format!("{base}/{old_name}"),
-                    &sha256(&payload),
-                    1,
-                ),
-            ),
-        );
-        routes.insert(
-            "/new.json".into(),
-            (
-                200,
-                manifest(
-                    new,
-                    &new_name,
-                    &format!("{base}/{new_name}"),
-                    &sha256(&payload),
-                    1,
-                ),
-            ),
-        );
-        routes
-    });
-
-    // 两个源各给不同版本：必须取最高的那个，而不是「先响应的那个」。
-    // 早先的实现按首个成功响应判定，旧镜像会挡住新版。
-    let result = update::check(&options_multi(
-        "1.15.0",
-        server.urls(&["/old.json"]),
-        server.urls(&["/new.json"]),
-    ))
-    .unwrap();
-    assert_eq!(result.latest_version, new, "应取较高版本");
 }
 
 #[test]

@@ -50,7 +50,7 @@
 
 发布后必须核对「tag ↔ Release」对得上：
 
-- `pnpm verify:release`：核对某个 tag 是否真有 Release、三个平台的包是否齐全。
+- `pnpm verify:release`：核对某个 tag 是否真有 Release、全部平台与格式的包是否齐全。
 - `.github/workflows/release-audit.yml`：**独立于发布流程**的每日审计，不一致就开一条带
   `release-audit` 标签的 Issue。
 - 本地开发时版本号与已发布版本一致是正常的；**不要为了让 `verify:release` 通过而提前升版本**。

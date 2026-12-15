@@ -39,11 +39,11 @@ Wails 的系统依赖（Linux 需要 GTK / WebKit 开发包）：
 ```bash
 # Ubuntu / Debian
 sudo apt install build-essential pkg-config libgtk-3-dev \
-  libwebkit2gtk-4.0-dev libayatana-appindicator3-dev
+  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
 ```
 
-> Wails v2.16 默认找 `webkit2gtk-4.0`。只装 4.1 会以
-> 「Package webkit2gtk-4.0 was not found」失败——那不是缺 4.1，而是缺 4.0。
+> `app/scripts/build.sh` 已固定加 `-tags webkit2_41`，所以统一安装 4.1 开发包即可。
+> 如果系统只有旧版 `webkit2gtk-4.0`，请先升级开发包或自行去掉该 tag。
 
 ---
 
@@ -146,8 +146,8 @@ bash app/scripts/build.sh -platform linux/amd64
 
 ### 问题：`Package webkit2gtk-4.0 was not found`
 
-Linux 上装的是 4.1 开发包。Wails v2.16 的默认 cgo 指令找 4.0；
-要么装 `libwebkit2gtk-4.0-dev`，要么给 Wails 加 `-tags webkit2_41`。
+构建脚本使用的是 WebKitGTK 4.1（`-tags webkit2_41`），请确认安装的是
+`libwebkit2gtk-4.1-dev` 而不是旧版 4.0 开发包。
 
 ### 问题：`gofmt -l` 列出了一堆文件
 

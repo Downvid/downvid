@@ -419,7 +419,7 @@ func (a *App) ShouldOfferIssue(kind string) bool {
 
 // ===== 更新检查（真实网络）=====
 
-// updateSourceID 解析用户选的更新源；空值读设置，非法值回退 auto。
+// updateSourceID 解析用户选的更新源；空值读设置，非法值回退 github。
 func (a *App) updateSourceID(source string) update.SourceID {
 	if source == "" {
 		source = a.GetSettings().UpdateSource

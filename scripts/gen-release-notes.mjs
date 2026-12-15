@@ -2,11 +2,10 @@
 /**
  * 生成 Release Notes 的下载引导区。
  *
- * 先按系统和架构组织安装包，同一份包的多个下载源并排。
- * 只显示本次产物和调用方确认已就绪的下载源，默认只链接 GitHub。
+ * 先按系统和架构组织安装包，下载链接全部指向 GitHub Release。
  *
  * 用法：
- *   node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>] [--sources=github,cnb]
+ *   node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>]
  *
  * 输出：完整的 Release 正文到 stdout。CI 直接写入 release body。
  */
@@ -14,18 +13,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { classifyAsset } from './lib/update-manifest.mjs'
-
 const OWNER = 'Downvid'
 const REPO = 'downvid'
-const CNB_REPO = 'yxxbc/downvid'
 
 const [artifactsDir, version, ...options] = process.argv.slice(2)
 const changelogFile = options.find((option) => !option.startsWith('--'))
-const sourceOption = options.find((option) => option.startsWith('--sources='))
-const sources = [...new Set((sourceOption?.slice('--sources='.length) ?? 'github').split(','))]
-if (!artifactsDir || !version || sources.some((source) => !['github', 'cnb'].includes(source))) {
-  console.error('用法: node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>] [--sources=github,cnb]')
+if (!artifactsDir || !version) {
+  console.error('用法: node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>]')
   process.exit(1)
 }
 
@@ -43,19 +37,11 @@ function listFiles(root) {
 // 文件名排序后再扫描：同一类产物出现多个时，徽章选择是确定的
 const all = [...new Set(listFiles(artifactsDir).map((f) => path.basename(f)))].sort()
 
-/** 某个镜像上的资产直链（资产名相同，Release 由发布流程同步）。 */
-function downloadUrl(mirror, filename) {
+/** GitHub Release 上的资产直链。 */
+function downloadUrl(filename) {
   const name = encodeURIComponent(filename)
-  const base = {
-    github: `https://github.com/${OWNER}/${REPO}/releases/download/${tag}`,
-    cnb: `https://cnb.cool/${CNB_REPO}/-/releases/download/${tag}`,
-  }[mirror]
+  const base = `https://github.com/${OWNER}/${REPO}/releases/download/${tag}`
   return `${base}/${name}`
-}
-
-const MIRRORS = {
-  github: 'GitHub',
-  cnb: 'CNB',
 }
 
 /**
@@ -193,19 +179,6 @@ const FORMAT_BADGE = {
   tarball: 'TAR.GZ',
 }
 
-/**
- * 这一页应该用哪个源链接这个产物。
- *
- * 镜像上传脚本只同步清单能识别的产物，所以「用户选了 CNB」不等于
- * 「CNB 上有这个文件」。没同步的就回落到 GitHub，**不能**给出一个 404。
- */
-function preferredSource(file) {
-  const first = sources[0]
-  if (first === 'github') return 'github'
-  if (classifyAsset(file)) return first
-  return 'github'
-}
-
 /** 每个分组里的产物（按格式重要性排序，且只留确实存在的）。 */
 function groupItems(group) {
   return [...group.items.values()].sort((a, b) => a.rank - b.rank)
@@ -223,7 +196,7 @@ const badgeStrip = sortedGroups
         label: meta.name,
         message: FORMAT_BADGE[item.id] ?? item.label,
         color: meta.color,
-        url: downloadUrl(preferredSource(item.file), item.file),
+        url: downloadUrl(item.file),
         logo: meta.logo,
       }),
     )
@@ -255,9 +228,8 @@ const tableRows = sortedGroups
     const archCell = note ? `${arch}<br><sub>${note}</sub>` : arch
     const downloads = groupItems(group)
       .map((item) => {
-        const source = preferredSource(item.file)
         const label = FORMAT_BADGE[item.id] ?? item.label
-        return `[${label}](${downloadUrl(source, item.file)})`
+        return `[${label}](${downloadUrl(item.file)})`
       })
       .join(' · ')
     return `| ${meta.emoji} ${meta.name} | ${archCell} | ${downloads} |`

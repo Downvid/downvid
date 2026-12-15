@@ -135,11 +135,11 @@ macOS（Universal）、Windows x64、Linux x64 同一套界面与行为，更新
 |:--|:--|:--|:--|
 | 🍎 **macOS 11+** | Universal<br /><sub>Apple silicon + Intel</sub> | [`.dmg`](https://github.com/Downvid/downvid/releases/latest) | [`.zip`](https://github.com/Downvid/downvid/releases/latest) |
 | 🪟 **Windows 10/11** | x64 | [`-installer.exe`](https://github.com/Downvid/downvid/releases/latest) | [`.zip`](https://github.com/Downvid/downvid/releases/latest) |
-| 🐧 **Linux** | x64 | [`.deb`](https://github.com/Downvid/downvid/releases/latest)<br /><sub>Debian / Ubuntu</sub> | [`.tar.gz`](https://github.com/Downvid/downvid/releases/latest) |
+| 🐧 **Linux** | x64 / arm64 | [`.AppImage`](https://github.com/Downvid/downvid/releases/latest)<br /><sub>免安装，自带运行库</sub> | [`.deb` / `.rpm`](https://github.com/Downvid/downvid/releases/latest)<br />[`.tar.gz`](https://github.com/Downvid/downvid/releases/latest) |
 
 - **macOS**：应用未购买商业签名证书，首次打开若提示未受信任，请在「系统设置 → 隐私与安全性」中点「仍要打开」。
 - **Windows**：安装版会创建快捷方式并支持应用内静默更新；便携版解压即用。
-- **Linux**：`tar.gz` 解压后 `chmod +x downvid && ./downvid`。
+- **Linux**：提供 x64 与 arm64；AppImage 加执行权限即可运行并支持应用内更新，`.deb` / `.rpm` 走包管理器，`.tar.gz` 解压后运行 `./AppRun`。运行库已内置，无需手动安装 GTK / WebKit。
 
 yt-dlp 与 FFmpeg **无需预先安装**：应用会优先复用系统里已有的版本，缺失时可在「设置 → 运行依赖」中一键下载。
 更细的步骤与常见问题见[安装指南](docs/installation.md)。

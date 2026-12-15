@@ -30,6 +30,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -255,11 +256,20 @@ func installPathForOS(goos, exePath string) string {
 // Windows 是例外：替换由 NSIS 安装器完成，它会自己申请管理员权限，
 // 应用不需要对 Program Files 可写。
 func CanSelfInstall(exePath string, writable func(string) bool) (bool, string) {
-	return canSelfInstallOS(runtime.GOOS, exePath, writable)
+	return canSelfInstallOSEnv(runtime.GOOS, exePath, os.Getenv("APPIMAGE"), writable)
 }
 
 // canSelfInstallOS 是 CanSelfInstall 的纯函数版本（理由同 installPathForOS）。
 func canSelfInstallOS(goos, exePath string, writable func(string) bool) (bool, string) {
+	return canSelfInstallOSEnv(goos, exePath, "", writable)
+}
+
+// canSelfInstallOSEnv 额外接收 APPIMAGE 环境变量，避免纯逻辑测试依赖真实进程环境。
+//
+// Linux AppImage 运行时，os.Executable() 指向 /tmp/.mount_xxx 里的临时文件；
+// 真正应该替换的是挂载源文件（APPIMAGE）。deb/rpm 安装到 /opt/downvid，
+// 由包管理器维护，必须拒绝应用内替换，否则会破坏包数据库。
+func canSelfInstallOSEnv(goos, exePath, appImage string, writable func(string) bool) (bool, string) {
 	if exePath == "" {
 		return false, "拿不到可执行文件路径"
 	}
@@ -279,14 +289,41 @@ func canSelfInstallOS(goos, exePath string, writable func(string) bool) (bool, s
 	if goos == "windows" {
 		return true, ""
 	}
-	// 其余平台由我们替换文件，真正需要写权限的是目标的**父目录**：
-	//   macOS 要把整个 .app 移走再放新的 → /Applications
-	//   Linux 要在可执行文件旁写临时文件再 rename → 可执行文件所在目录
+	if goos == "linux" {
+		if appImage == "" && isPackageManagerLinuxPath(exePath) {
+			return false, "当前是系统包管理器安装的版本，请使用 apt/dnf 更新"
+		}
+		// 其余平台由我们替换文件，真正需要写权限的是目标的**父目录**：
+		//   macOS 要把整个 .app 移走再放新的 → /Applications
+		//   Linux 要替换 AppImage 文件 → APPIMAGE 所在目录
+		target := linuxTargetPath(exePath, appImage)
+		if !writable(filepath.Dir(target)) {
+			return false, "没有写入权限，请手动下载安装包"
+		}
+		return true, ""
+	}
+	// macOS 要把整个 .app 移走再放新的 → /Applications
 	target := installPathForOS(goos, exePath)
 	if !writable(filepath.Dir(target)) {
 		return false, "没有写入权限，请手动下载安装包"
 	}
 	return true, ""
+}
+
+// linuxTargetPath 返回 Linux 自更新应该替换的文件。
+//
+// AppImage 运行时使用挂载源文件（APPIMAGE）；tar.gz 等便携形式退回可执行文件本身。
+func linuxTargetPath(exePath, appImage string) string {
+	if appImage != "" {
+		return filepath.Clean(appImage)
+	}
+	return filepath.Clean(exePath)
+}
+
+// isPackageManagerLinuxPath 判断是否落在 deb/rpm 安装布局 /opt/downvid 下。
+func isPackageManagerLinuxPath(path string) bool {
+	clean := filepath.ToSlash(filepath.Clean(path))
+	return clean == "/opt/downvid" || strings.HasPrefix(clean, "/opt/downvid/")
 }
 
 // sha512Base64 计算 base64 编码的 SHA-512。
@@ -304,5 +341,10 @@ func sha512Base64(data []byte) string {
 // macOS 是 `.app` 包本身（要整个替换）；其余平台是可执行文件路径。
 // 导出它是因为 app.go 的 InstallUpdate 需要先算出目标再分平台调用。
 func InstallTarget(exePath string) string {
+	if runtime.GOOS == "linux" {
+		if appImage := os.Getenv("APPIMAGE"); appImage != "" {
+			return filepath.Clean(appImage)
+		}
+	}
 	return installPathFor(exePath)
 }

@@ -9,80 +9,35 @@ import (
 	wmlupdate "github.com/yxxbc/wmlUpdate"
 )
 
-// TestWMLSourceMapping 钉住「用户选的源 → wmlUpdate source」的映射。
-//
-// 现在只有两条：GitHub / CNB。两条都是完整镜像，清单里的
-// 资产 URL 指向各自的 Release；GitHub 也走 static 清单，不再调 API。
+// TestWMLSourceMapping 钉住「更新源只有 GitHub、始终走 static 清单」。
 func TestWMLSourceMapping(t *testing.T) {
-	t.Run("auto 比较两个源", func(t *testing.T) {
-		sc := wmlSource("auto", nil)
-		if sc.Type != wmlupdate.SourceNewest {
-			t.Fatalf("type = %q, want newest", sc.Type)
-		}
-		if len(sc.Sources) != 2 {
-			t.Fatalf("sources = %d, want 2（Gitee 已移除）", len(sc.Sources))
-		}
-		if sc.Sources[0].Type != wmlupdate.SourceStatic ||
-			!strings.Contains(sc.Sources[0].ManifestURLs[0], "downvid.yxxbc.bid") {
-			t.Fatalf("source[0] = %+v, want github static", sc.Sources[0])
-		}
-		// 自有域名之外必须留 raw 兜底：域名没解析或 Pages 部署失败时，
-		// 只留一条地址就是全量用户「无法确认」。
-		if len(sc.Sources[0].ManifestURLs) < 2 ||
-			!strings.Contains(sc.Sources[0].ManifestURLs[1], "raw.githubusercontent.com") {
-			t.Fatalf("github 清单缺少 raw 兜底：%v", sc.Sources[0].ManifestURLs)
-		}
-		if sc.Sources[1].Type != wmlupdate.SourceStatic ||
-			!strings.Contains(sc.Sources[1].ManifestURLs[0], "cnb.cool/yxxbc/downvid") {
-			t.Fatalf("source[1] = %+v, want cnb static", sc.Sources[1])
-		}
-	})
-
-	t.Run("钉死单个源", func(t *testing.T) {
-		cases := []struct {
-			source string
-			typ    string
-			host   string
-		}{
-			{"github", wmlupdate.SourceStatic, "downvid.yxxbc.bid"},
-			{"cnb", wmlupdate.SourceStatic, "cnb.cool"},
-		}
-		for _, tc := range cases {
-			t.Run(tc.source, func(t *testing.T) {
-				sc := wmlSource(tc.source, nil)
-				if sc.Type != tc.typ {
-					t.Fatalf("type = %q, want %q", sc.Type, tc.typ)
-				}
-				if tc.host != "" {
-					if len(sc.ManifestURLs) == 0 || !strings.Contains(sc.ManifestURLs[0], tc.host) {
-						t.Fatalf("manifest urls = %v, want host %s", sc.ManifestURLs, tc.host)
-					}
-				}
-			})
-		}
-	})
-
-	t.Run("manifestURLs 覆盖两源", func(t *testing.T) {
-		sc := wmlSource("auto", []string{"http://127.0.0.1:1/manifest.json"})
-		for i, src := range sc.Sources {
-			if len(src.ManifestURLs) != 1 || src.ManifestURLs[0] != "http://127.0.0.1:1/manifest.json" {
-				t.Fatalf("source[%d] = %+v, want overridden url", i, src)
+	t.Run("所有源值都落到 GitHub static", func(t *testing.T) {
+		for _, source := range []string{"github", "auto", "cnb", "gitee", ""} {
+			sc := wmlSource(source, nil)
+			if sc.Type != wmlupdate.SourceStatic {
+				t.Fatalf("%s: type = %q, want static", source, sc.Type)
+			}
+			if len(sc.ManifestURLs) < 2 ||
+				!strings.Contains(sc.ManifestURLs[0], "downvid.yxxbc.bid") {
+				t.Fatalf("%s: manifest urls = %v", source, sc.ManifestURLs)
+			}
+			// 自有域名之外必须留 raw 兜底：域名没解析或 Pages 部署失败时，
+			// 只留一条地址就是全量用户「无法确认」。
+			if !strings.Contains(sc.ManifestURLs[1], "raw.githubusercontent.com") {
+				t.Fatalf("%s: github 清单缺少 raw 兜底：%v", source, sc.ManifestURLs)
 			}
 		}
 	})
 
-	t.Run("旧源值回退 auto", func(t *testing.T) {
-		// gitee 是 1.15.0 及更早版本存下的值：必须回退 auto，而不是留着
-		// 一个已经不存在的源（界面会显示它，用户永远收不到更新）。
-		for _, old := range []string{"jsdelivr", "ghproxy", "website", "gitee", "not-a-source"} {
-			if sc := wmlSource(old, nil); sc.Type != wmlupdate.SourceNewest {
-				t.Errorf("%s: type = %q, want newest", old, sc.Type)
-			}
+	t.Run("manifestURLs 覆盖真实地址", func(t *testing.T) {
+		sc := wmlSource("github", []string{"http://127.0.0.1:1/manifest.json"})
+		if len(sc.ManifestURLs) != 1 || sc.ManifestURLs[0] != "http://127.0.0.1:1/manifest.json" {
+			t.Fatalf("source = %+v, want overridden url", sc)
 		}
 	})
 }
 
-// TestWMLManifestOrder 钉住两个完整镜像的清单地址。
+// TestWMLManifestOrder 钉住 GitHub 清单的三条地址与顺序。
 func TestWMLManifestOrder(t *testing.T) {
 	if len(wmlGitHubManifestURLs) < 3 {
 		t.Fatalf("GitHub 清单应有自有域名 + 两个仓库 raw，got %v", wmlGitHubManifestURLs)
@@ -106,10 +61,6 @@ func TestWMLManifestOrder(t *testing.T) {
 			t.Errorf("清单地址指向了别处：%q", u)
 		}
 	}
-	if !strings.Contains(wmlCNBManifestURL, "cnb.cool/yxxbc/downvid") ||
-		!strings.Contains(wmlCNBManifestURL, "/releases/download/update/manifest.cnb.json") {
-		t.Errorf("cnb manifest = %q", wmlCNBManifestURL)
-	}
 }
 
 // TestWMLAssetRulesOrder 钉住平台资产的选择顺序。
@@ -132,6 +83,11 @@ func TestWMLAssetRulesOrder(t *testing.T) {
 		{"linux", "amd64", "DownVid-linux-x64-{version}.AppImage", "raw"},
 		{"linux", "amd64", "DownVid-linux-x64-{version}.tar.gz", "tar.gz"},
 		{"linux", "amd64", "DownVid-linux-x64-{version}.deb", "raw"},
+		{"linux", "amd64", "DownVid-linux-x64-{version}.rpm", "raw"},
+		{"linux", "arm64", "DownVid-linux-arm64-{version}.AppImage", "raw"},
+		{"linux", "arm64", "DownVid-linux-arm64-{version}.tar.gz", "tar.gz"},
+		{"linux", "arm64", "DownVid-linux-arm64-{version}.deb", "raw"},
+		{"linux", "arm64", "DownVid-linux-arm64-{version}.rpm", "raw"},
 		// 旧名（v1 客户端用），排在新名之后
 		{"darwin", "", "DownVid-Wails-mac-universal-{version}.zip", "zip"},
 		{"darwin", "", "DownVid-Wails-mac-universal-{version}.dmg", "dmg"},
@@ -140,6 +96,11 @@ func TestWMLAssetRulesOrder(t *testing.T) {
 		{"linux", "amd64", "DownVid-Wails-linux-x64-{version}.AppImage", "raw"},
 		{"linux", "amd64", "DownVid-Wails-linux-x64-{version}.tar.gz", "tar.gz"},
 		{"linux", "amd64", "DownVid-Wails-linux-x64-{version}.deb", "raw"},
+		{"linux", "amd64", "DownVid-Wails-linux-x64-{version}.rpm", "raw"},
+		{"linux", "arm64", "DownVid-Wails-linux-arm64-{version}.AppImage", "raw"},
+		{"linux", "arm64", "DownVid-Wails-linux-arm64-{version}.tar.gz", "tar.gz"},
+		{"linux", "arm64", "DownVid-Wails-linux-arm64-{version}.deb", "raw"},
+		{"linux", "arm64", "DownVid-Wails-linux-arm64-{version}.rpm", "raw"},
 	}
 	if len(rules) != len(want) {
 		t.Fatalf("rules = %d, want %d", len(rules), len(want))

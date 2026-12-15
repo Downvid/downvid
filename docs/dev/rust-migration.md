@@ -29,7 +29,7 @@ Rust，界面也不再是 Svelte 运行时。Go 与 Wails 在 2.x 期间逐步�
 | 2 | 清单检查 + 下载 + SHA-256 校验 | 本地假服务器 7 个用例 + 线上真实清单 | 完成 |
 | 3 | `history` / `download_args` / `progress` / `runner` | Go/Rust 对拍 + 真进程测试 | 完成（`fetch` 待做） |
 | 4 | `parse` / `jsruntime` / `pluginhost` | 解析与 jsruntime 已迁并接入界面；插件宿主待做 | 进行中 |
-| 5 | 新界面（**Slint**）：四个页面完成 | 与现有界面逐屏对照 | 完成 |
+| 5 | 新界面：复用 Svelte 前端 + **Tauri 外壳**（`downvid-shell`） | 与现有界面逐屏对照 | 进行中（`backend.ts` 已切 Tauri 命令/事件适配；插件宿主、依赖下载、更新安装、直链下载尚未迁移） |
 | 6 | 打包与自更新（代替 Wails 产物） | 三平台真机安装 + 一次自动更新 | 待做 |
 | 7 | 删除 Go 与 Svelte | 走完「仅手动下载」过渡（见 `release.md`） | 待做 |
 
@@ -63,11 +63,12 @@ Rust 版目前**照抄**这个行为（`version.rs` 的测试钉住了它），�
 做 beta 通道时要一起改三处：`version.rs`、`sources.go`、以及 `wmlUpdate` 自己的
 比较器。改的顺序必须是「先双写、后切换」，否则 beta 用户会收到「降级」提示。
 
-### 2. Linux 目前没有自动更新
+### 2. Linux 自动更新依赖 AppImage
 
-发布流程只出 `tar.gz` / `deb`，两者都不能在运行时替换自己。所以 Linux 用户的
-更新按钮永远是「打开下载页面」。补 AppImage 打包之后才能自动更新，
-`crates/downvid-core/tests/real_manifest.rs` 里钉住了这个现状。
+发布流程现在同时产出 AppImage / tar.gz / deb / rpm；只有 AppImage 能在运行时
+替换自己（通过 `APPIMAGE` 环境变量定位原文件）。deb / rpm 走包管理器升级，
+tar.gz 需手动替换。旧版本只出 tar.gz/deb 时的「只能打开下载页」行为已过时，
+相关测试断言需要随发布形态更新。
 
 ### 3. 产物名有两套
 

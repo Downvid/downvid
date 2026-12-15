@@ -16,12 +16,12 @@ import (
 )
 
 type rustCheckCase struct {
-	Kind  string            `json:"kind"`
-	Name  string            `json:"name"`
-	Goos  string            `json:"goos"`
-	Vars  map[string]string `json:"vars"`
-	Home  string            `json:"home"`
-	Dirs  map[string][]struct {
+	Kind string            `json:"kind"`
+	Name string            `json:"name"`
+	Goos string            `json:"goos"`
+	Vars map[string]string `json:"vars"`
+	Home string            `json:"home"`
+	Dirs map[string][]struct {
 		Name  string `json:"Name"`
 		IsDir bool   `json:"IsDir"`
 	} `json:"dirs"`

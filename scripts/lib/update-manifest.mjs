@@ -2,7 +2,7 @@
  * static update manifest 的纯逻辑。
  *
  * 这份 manifest 是 wmlUpdate 的 `source.type: static` 读取的格式，也是
- * GitHub / CNB 两个镜像的同一份内容。它必须带上每个产物的
+ * GitHub 更新清单。它必须带上每个产物的
  * SHA-256：wmlUpdate 在没有 `security.allow_unverified_assets` 时拒绝下载
  * 没有哈希的包，这正是我们要的行为。
  *
@@ -19,7 +19,7 @@
 // 旧名的 discovery-only 产物（dmg / zip / deb），否则它们连版本号都看不到。
 // 新客户端只认新名，过渡期结束就能把旧名的规则整段删掉。
 const ASSET_RE =
-  /^DownVid-(?:Wails-)?(mac|windows|linux)-([a-z0-9]+)-(.+?)(-installer)?\.(zip|dmg|exe|tar\.gz|deb|AppImage)$/i
+  /^DownVid-(?:Wails-)?(mac|windows|linux)-([a-z0-9]+)-(.+?)(-installer)?\.(zip|dmg|exe|tar\.gz|deb|rpm|AppImage)$/i
 
 const SHA256_RE = /^[0-9a-f]{64}$/i
 
@@ -44,9 +44,9 @@ export function classifyAsset(name) {
   const ext = m[5].toLowerCase()
   let format = ext
   if (ext === 'tar.gz') format = 'tar.gz'
-  // wmlUpdate 的 format 枚举里没有 deb / AppImage；deb 不参与自动安装，
-  // AppImage 按 raw 处理（当前发布流程不产 AppImage）。
-  else if (ext === 'deb') format = ''
+  // wmlUpdate 的 format 枚举里没有 deb / rpm；deb、rpm 交给系统包管理器，
+  // AppImage 按 raw 处理（应用内自替换）。
+  else if (ext === 'deb' || ext === 'rpm') format = ''
   else if (ext === 'appimage') format = 'raw'
 
   return { os, arch, format }

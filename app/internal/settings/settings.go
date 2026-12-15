@@ -94,7 +94,7 @@ func Defaults() Settings {
 		AutoCheckUpdate:    true,  // 默认开：不检查更新会让用户长期停在旧版本
 		AutoDownloadUpdate: false, // 默认关：移动网络/计费流量下更友好
 		DepMirror:          "auto",
-		UpdateSource:       "auto",
+		UpdateSource:       "github",
 		Language:           "auto",
 	}
 }
@@ -131,7 +131,7 @@ func Normalize(raw Settings) Settings {
 	// acceleration：复刻 normalizeAcceleration 的规则
 	out.Acceleration = normalizeAcceleration(raw.Acceleration)
 
-	// 更新源 / 依赖源：非法值一律回退 auto
+	// 更新源 / 依赖源：非法值一律回退默认值（更新源 github，依赖源 auto）
 	//
 	// 回退成「一个源都不试」会让更新永久失灵，而用户看不出原因
 	if !knownUpdateSource(out.UpdateSource) {
@@ -188,12 +188,10 @@ func normalizeAcceleration(raw Acceleration) Acceleration {
 }
 
 // updateSources 必须与 shared/update-sources.ts 的 UPDATE_SOURCE_IDS 一致。
-//
-// 之前这里留的是旧链路的 id（jsdelivr / ghproxy / website），却漏了实际支持的
-// `cnb`：用户在设置里选 CNB，Save 时的 Normalize 会把它判成非法值静默改回
-// auto——界面显示 CNB，实际走的是自动链路。tests/settings-sources.test.ts 钉住这份集合。
+// 更新源现在只支持 GitHub；旧设置里的 auto / cnb / gitee 等会在 Normalize
+// 时回退到默认 github。tests/settings-sources.test.ts 钉住这份集合。
 var updateSources = map[string]bool{
-	"auto": true, "github": true, "cnb": true,
+	"github": true,
 }
 
 func knownUpdateSource(v string) bool { return updateSources[v] }

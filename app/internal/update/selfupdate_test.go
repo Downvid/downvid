@@ -43,6 +43,10 @@ func TestPickInstallAssetPicksCurrentPlatform(t *testing.T) {
 		"DownVid-Wails-mac-universal-1.5.0.zip",
 		"DownVid-Wails-windows-x64-1.5.0.zip",
 		"DownVid-Wails-linux-x64-1.5.0.tar.gz",
+		"DownVid-Wails-linux-x64-1.5.0.AppImage",
+		"DownVid-Wails-linux-arm64-1.5.0.AppImage",
+		"DownVid-Wails-linux-x64-1.5.0.rpm",
+		"DownVid-Wails-linux-arm64-1.5.0.rpm",
 		// Electron 干扰项
 		"DownVid-Setup-1.5.0.exe",
 		"DownVid-arm64-Mac-1.5.0.zip",
@@ -57,9 +61,15 @@ func TestPickInstallAssetPicksCurrentPlatform(t *testing.T) {
 		t.Errorf("选到了别的平台的包：%s（当前 %s）", got.Name, wantPlatform)
 	}
 
-	// Linux 上 tar.gz 不可自动安装，必须返回 nil
-	if runtime.GOOS == "linux" && got.Kind != KindAppImage {
-		t.Errorf("Linux 只能选 AppImage，实际选了 %s（%s）", got.Kind, got.Name)
+	// Linux 上 tar.gz / deb / rpm 不可自动安装，必须选 AppImage 且架构匹配
+	if runtime.GOOS == "linux" {
+		if got.Kind != KindAppImage {
+			t.Errorf("Linux 只能选 AppImage，实际选了 %s（%s）", got.Kind, got.Name)
+		}
+		wantArch := map[string]string{"amd64": "x64", "arm64": "arm64"}[runtime.GOARCH]
+		if wantArch != "" && !strings.Contains(got.Name, wantArch) {
+			t.Errorf("Linux %s 应选 %s 的包，实际 %s", runtime.GOARCH, wantArch, got.Name)
+		}
 	}
 }
 
@@ -193,7 +203,7 @@ func TestCanSelfInstallChecksParentDirectory(t *testing.T) {
 		want string
 	}{
 		{"darwin", "/Applications/DownVid.app/Contents/MacOS/downvid", "/Applications"},
-		{"linux", "/opt/downvid/downvid", "/opt/downvid"},
+		{"linux", "/home/me/Apps/downvid", "/home/me/Apps"},
 	}
 	for _, c := range cases {
 		var got string
@@ -208,6 +218,44 @@ func TestCanSelfInstallChecksParentDirectory(t *testing.T) {
 		if got != want {
 			t.Errorf("%s：应检查父目录 %q，实际 %q", c.goos, want, got)
 		}
+	}
+}
+
+// AppImage 运行时 os.Executable() 在 /tmp/.mount_xxx 下，必须检查 APPIMAGE
+// 所在目录；deb/rpm 的 /opt/downvid 布局必须拒绝自动替换。
+func TestCanSelfInstallLinuxAppImageTarget(t *testing.T) {
+	var got string
+	ok, reason := canSelfInstallOSEnv(
+		"linux",
+		"/tmp/.mount_DownVidabc/usr/bin/downvid",
+		"/home/me/Downloads/DownVid.AppImage",
+		func(dir string) bool {
+			got = dir
+			return true
+		},
+	)
+	if !ok {
+		t.Fatalf("AppImage 应允许自更新：%s", reason)
+	}
+	want := filepath.Clean(filepath.FromSlash("/home/me/Downloads"))
+	if got != want {
+		t.Errorf("应检查 APPIMAGE 所在目录 %q，实际 %q", want, got)
+	}
+
+	ok, reason = canSelfInstallOSEnv(
+		"linux",
+		"/opt/downvid/usr/bin/downvid",
+		"",
+		func(string) bool {
+			t.Fatal("包管理器安装的版本不应做可写检查")
+			return true
+		},
+	)
+	if ok {
+		t.Fatal("deb/rpm 安装的版本不应允许应用内替换")
+	}
+	if !strings.Contains(reason, "包管理器") {
+		t.Errorf("拒绝原因应提示包管理器：%q", reason)
 	}
 }
 

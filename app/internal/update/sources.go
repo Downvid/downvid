@@ -10,47 +10,29 @@ import (
 	"strings"
 )
 
-// SourceID 是用户可选的更新源。
+// SourceID 是更新源 id。
+//
+// 现在只支持 GitHub。1.15.1 移除了 Gitee，当前版本移除了 CNB；
+// 旧设置里存的 auto / cnb / gitee 等值会由 NormalizeSource 回退到 GitHub。
 type SourceID string
 
 const (
-	SourceAuto   SourceID = "auto"
 	SourceGitHub SourceID = "github"
-	SourceCNB    SourceID = "cnb"
 )
 
-// SourceIDs 是用户可选的源（`auto` 排第一，是默认值）。
+// SourceIDs 是合法更新源集合，必须与 shared/update-sources.ts 的
+// UPDATE_SOURCE_IDS 一致。
 var SourceIDs = []SourceID{
-	SourceAuto, SourceGitHub, SourceCNB,
-}
-
-// AutoChain 是 `auto` 覆盖的两条源：GitHub → CNB。
-//
-// 实际检查是**并行比较**有效版本，不是按顺序降级；两条都是完整镜像
-// （static 清单 + 资产），所以任一条都能独立完成检查与下载。
-//
-// Gitee 已于 1.15.1 移除：仓库附件配额 1GB 被旧 Release 占满，资产传不上去，
-// 清单就此停在 1.12.0。留着它只会让每次检测多一次必然失败的请求。
-// 旧设置里存着 `gitee` 的会被 NormalizeSource 回退到 `auto`。
-var AutoChain = []SourceID{
-	SourceGitHub, SourceCNB,
+	SourceGitHub,
 }
 
 // NormalizeSource 校验设置里的源 id。
 //
-// 旧版本可能存着 jsdelivr / ghproxy / website；这些值现在一律回退 `auto`，
-// 而不是原样保留——否则界面显示一个不存在的源，用户永远收不到更新。
-func NormalizeSource(value any) SourceID {
-	s, ok := value.(string)
-	if !ok {
-		return SourceAuto
-	}
-	for _, id := range SourceIDs {
-		if string(id) == s {
-			return id
-		}
-	}
-	return SourceAuto
+// 旧版本可能存着 auto / cnb / gitee / jsdelivr / ghproxy / website；
+// 这些值现在一律回退 GitHub，而不是原样保留——否则界面显示一个
+// 不存在的源，用户永远收不到更新。
+func NormalizeSource(any) SourceID {
+	return SourceGitHub
 }
 
 // Release 是迁移判定需要的最小版本信息。

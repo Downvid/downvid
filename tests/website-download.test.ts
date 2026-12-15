@@ -45,8 +45,14 @@ const api = new Function(
  * 模板少一个 `$` 锚点就会挑中旧包或更新清单。
  */
 const ASSET_NAMES: [string, number][] = [
+  ['DownVid-Wails-linux-x64-1.6.0.AppImage', 92_000_000],
   ['DownVid-Wails-linux-x64-1.6.0.deb', 19_200_000],
+  ['DownVid-Wails-linux-x64-1.6.0.rpm', 19_500_000],
   ['DownVid-Wails-linux-x64-1.6.0.tar.gz', 18_400_000],
+  ['DownVid-Wails-linux-arm64-1.6.0.AppImage', 90_000_000],
+  ['DownVid-Wails-linux-arm64-1.6.0.deb', 18_800_000],
+  ['DownVid-Wails-linux-arm64-1.6.0.rpm', 19_100_000],
+  ['DownVid-Wails-linux-arm64-1.6.0.tar.gz', 18_000_000],
   ['DownVid-Wails-mac-arm64-1.6.0.zip', 21_300_000],
   ['DownVid-Wails-mac-universal-1.6.0.dmg', 43_100_000],
   ['DownVid-Wails-mac-universal-1.6.0.zip', 42_600_000],
@@ -230,9 +236,24 @@ describe('selectDownload', () => {
     expect(otherNames(api.selectDownload(RELEASE, 'macos', 'arm64'))).toContain('DownVid-Wails-mac-universal-1.6.0.zip')
   })
 
-  it('Linux 给 deb 安装包', () => {
-    expect(primaryName(api.selectDownload(RELEASE, 'linux', 'x64'))).toBe('DownVid-Wails-linux-x64-1.6.0.deb')
-    expect(otherNames(api.selectDownload(RELEASE, 'linux', 'x64'))).toContain('DownVid-Wails-linux-x64-1.6.0.tar.gz')
+  it('Linux x64 给 x64 AppImage，同时列出四种发行格式', () => {
+    const picked = api.selectDownload(RELEASE, 'linux', 'x64')
+    expect(primaryName(picked)).toBe('DownVid-Wails-linux-x64-1.6.0.AppImage')
+    expect(otherNames(picked)).toEqual([
+      'DownVid-Wails-linux-x64-1.6.0.deb',
+      'DownVid-Wails-linux-x64-1.6.0.rpm',
+      'DownVid-Wails-linux-x64-1.6.0.tar.gz',
+      'DownVid-Wails-linux-arm64-1.6.0.AppImage',
+      'DownVid-Wails-linux-arm64-1.6.0.deb',
+      'DownVid-Wails-linux-arm64-1.6.0.rpm',
+      'DownVid-Wails-linux-arm64-1.6.0.tar.gz',
+    ])
+  })
+
+  it('Linux arm64 给 arm64 AppImage（不能给错架构）', () => {
+    expect(primaryName(api.selectDownload(RELEASE, 'linux', 'arm64'))).toBe(
+      'DownVid-Wails-linux-arm64-1.6.0.AppImage',
+    )
   })
 
   it('产物缺失时返回 null，交给调用方退回 Releases 页面（不留死链）', () => {
@@ -264,8 +285,14 @@ describe('listDownloads（展开菜单里的全量列表）', () => {
     const groups = api.listDownloads(RELEASE, 'linux')
     expect(groups.map((g) => g.os)).toEqual(['linux', 'windows', 'macos'])
     expect(groups[0].items.map((i) => i.asset.name)).toEqual([
+      'DownVid-Wails-linux-x64-1.6.0.AppImage',
       'DownVid-Wails-linux-x64-1.6.0.deb',
+      'DownVid-Wails-linux-x64-1.6.0.rpm',
       'DownVid-Wails-linux-x64-1.6.0.tar.gz',
+      'DownVid-Wails-linux-arm64-1.6.0.AppImage',
+      'DownVid-Wails-linux-arm64-1.6.0.deb',
+      'DownVid-Wails-linux-arm64-1.6.0.rpm',
+      'DownVid-Wails-linux-arm64-1.6.0.tar.gz',
     ])
   })
 
@@ -311,7 +338,7 @@ describe('buildFallbackRelease（离线/网络受阻兜底）', () => {
   it('为各平台构造产物与直链', () => {
     const fallback = api.buildFallbackRelease('v1.6.0')
     expect(fallback.tag).toBe('v1.6.0')
-    expect(fallback.assets).toHaveLength(6)
+    expect(fallback.assets).toHaveLength(12)
 
     expect(api.selectDownload(fallback, 'windows', 'x64').primary?.asset.name).toBe(
       'DownVid-Wails-windows-x64-1.6.0-installer.exe',
@@ -320,7 +347,10 @@ describe('buildFallbackRelease（离线/网络受阻兜底）', () => {
       'DownVid-Wails-mac-universal-1.6.0.dmg',
     )
     const linux = api.selectDownload(fallback, 'linux', 'x64')
-    expect(linux.primary?.asset.name).toBe('DownVid-Wails-linux-x64-1.6.0.deb')
-    expect(linux.primary?.asset.url).toContain('/download/v1.6.0/DownVid-Wails-linux-x64-1.6.0.deb')
+    expect(linux.primary?.asset.name).toBe('DownVid-Wails-linux-x64-1.6.0.AppImage')
+    expect(linux.primary?.asset.url).toContain('/download/v1.6.0/DownVid-Wails-linux-x64-1.6.0.AppImage')
+    expect(api.selectDownload(fallback, 'linux', 'arm64').primary?.asset.name).toBe(
+      'DownVid-Wails-linux-arm64-1.6.0.AppImage',
+    )
   })
 })

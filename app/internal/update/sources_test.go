@@ -8,13 +8,14 @@ func TestNormalizeSource(t *testing.T) {
 			t.Errorf("NormalizeSource(%q) = %q, want %q", id, got, id)
 		}
 	}
-	for _, old := range []string{"jsdelivr", "ghproxy", "website", "", "not-a-source"} {
-		if got := NormalizeSource(old); got != SourceAuto {
-			t.Errorf("旧值 %q 应回退 auto，实际 %q", old, got)
+	// 旧版本存下的 auto / cnb / gitee 等值统一回退 GitHub。
+	for _, old := range []string{"auto", "cnb", "gitee", "jsdelivr", "ghproxy", "website", "", "not-a-source"} {
+		if got := NormalizeSource(old); got != SourceGitHub {
+			t.Errorf("旧值 %q 应回退 github，实际 %q", old, got)
 		}
 	}
-	if got := NormalizeSource(nil); got != SourceAuto {
-		t.Errorf("nil 应回退 auto，实际 %q", got)
+	if got := NormalizeSource(nil); got != SourceGitHub {
+		t.Errorf("nil 应回退 github，实际 %q", got)
 	}
 }
 

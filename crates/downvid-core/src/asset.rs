@@ -88,7 +88,7 @@ pub struct Classified {
 /// 发布目录里同时有 `checksums.txt` 这类非产物的文件。
 pub fn classify(name: &str) -> Option<Classified> {
     // 与 scripts/lib/update-manifest.mjs 的 ASSET_RE 等价：
-    // ^DownVid-(?:Wails-)?(mac|windows|linux)-([a-z0-9]+)-(.+?)(-installer)?\.(zip|dmg|exe|tar\.gz|deb|AppImage)$
+    // ^DownVid-(?:Wails-)?(mac|windows|linux)-([a-z0-9]+)-(.+?)(-installer)?\.(zip|dmg|exe|tar\.gz|deb|rpm|AppImage)$
     let rest = name.strip_prefix("DownVid-")?;
     let (legacy, rest) = match rest.strip_prefix("Wails-") {
         Some(tail) => (true, tail),
@@ -97,9 +97,17 @@ pub fn classify(name: &str) -> Option<Classified> {
 
     // 扩展名先切出来：`tar.gz` 要整体匹配，不能按最后一个点切。
     let lower = rest.to_ascii_lowercase();
-    let (body, extension) = [".tar.gz", ".appimage", ".zip", ".dmg", ".deb", ".exe"]
-        .iter()
-        .find_map(|ext| lower.strip_suffix(ext).map(|body| (body, &ext[1..])))?;
+    let (body, extension) = [
+        ".tar.gz",
+        ".appimage",
+        ".zip",
+        ".dmg",
+        ".deb",
+        ".rpm",
+        ".exe",
+    ]
+    .iter()
+    .find_map(|ext| lower.strip_suffix(ext).map(|body| (body, &ext[1..])))?;
 
     let mut parts = body.splitn(3, '-');
     let platform = Platform::from_token(parts.next()?)?;
@@ -124,8 +132,8 @@ pub fn classify(name: &str) -> Option<Classified> {
     };
 
     let format = match extension {
-        // wmlUpdate 的 format 枚举里没有 deb / AppImage。
-        "deb" => None,
+        // wmlUpdate 的 format 枚举里没有 deb / rpm；AppImage 按 raw 处理。
+        "deb" | "rpm" => None,
         "appimage" => Some("raw".to_string()),
         other => Some(other.to_string()),
     };
@@ -255,6 +263,17 @@ mod tests {
 
         let deb = classify("DownVid-linux-x64-2.0.0.deb").unwrap();
         assert_eq!(deb.format, None);
+
+        let rpm = classify("DownVid-Wails-linux-x64-1.14.1.rpm").unwrap();
+        assert_eq!(rpm.platform, Platform::Linux);
+        assert_eq!(rpm.arch, "amd64");
+        assert!(rpm.legacy);
+        assert_eq!(rpm.format, None);
+
+        let arm = classify("DownVid-Wails-linux-arm64-1.14.1.AppImage").unwrap();
+        assert_eq!(arm.platform, Platform::Linux);
+        assert_eq!(arm.arch, "arm64");
+        assert_eq!(arm.format.as_deref(), Some("raw"));
     }
 
     #[test]

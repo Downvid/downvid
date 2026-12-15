@@ -14,6 +14,7 @@
   import { app } from '../lib/store.svelte'
   import { getLocale, t } from '../lib/i18n.svelte'
   import { loadLocalAnnouncement } from '../lib/announcement'
+  import Markdown from './Markdown.svelte'
   import { REPO_URL } from '../lib/constants'
   import { openExternal } from '../lib/backend'
 
@@ -27,22 +28,6 @@
 
 
 </script>
-
-<!--
-  渲染一段文字，把其中的 `[文字](url)` 变成可点链接。
-
-  用 snippet 而不是 {@html}：公告来自远端文件，走 innerHTML 等于把注入面
-  交给一个网络响应。这里只产出按钮与文本节点，无法注入标签。
-  snippet 必须放在模板里（不能写在 <script> 内）。
--->
-<!--
-  行内片段渲染。
-
-  **整段必须写在同一个行内流里**：以前每个片段之间留了换行缩进，
-  Svelte 会把它变成文本节点，而 .dialog-body 是 flex 容器，于是链接被
-  挤到自己那一行——表现就是截图里「[插件开发指南]」和后面的 URL 断开。
-  所以这里用 {#each} 紧贴书写，不留空白。
--->{#snippet richText(block: { text: string; spans?: { text: string; href?: string }[] })}{#each block.spans ?? [{ text: block.text }] as span}{#if span.href}<button type="button" class="inline-link" onclick={() => openExternal(span.href!)}>{span.text}</button>{:else}{span.text}{/if}{/each}{/snippet}
 
 <div
   class="overlay"
@@ -86,18 +71,7 @@
           <div class="skeleton-line"></div>
         </div>
       {:else if doc}
-        {#each doc.blocks as block, index (index)}
-          {#if block.type === 'h2'}
-            <h3>{@render richText(block)}</h3>
-          {:else if block.type === 'li'}
-            <div class="list-item">
-              <span class="bullet"></span>
-              <span>{@render richText(block)}</span>
-            </div>
-          {:else}
-            <p>{@render richText(block)}</p>
-          {/if}
-        {/each}
+        <Markdown source={doc.body} onlink={(url) => void openExternal(url)} />
       {/if}
     </div>
 
@@ -192,49 +166,6 @@
     flex-direction: column;
     gap: 11px;
   }
-  .inline-link {
-    display: inline;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--accent-deep);
-    font: inherit;
-    cursor: pointer;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .dialog-body p {
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.75;
-    color: var(--ink);
-  }
-  .dialog-body h3 {
-    margin: 5px 0 -2px;
-    font-family: var(--font-code);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-on-surface-variant);
-  }
-  .list-item {
-    display: flex;
-    gap: 9px;
-    font-size: 11.5px;
-    line-height: 1.65;
-    color: var(--color-on-surface-variant);
-  }
-  .bullet {
-    width: 4px;
-    height: 4px;
-    margin-top: 7px;
-    border-radius: 50%;
-    background: var(--accent);
-    flex: none;
-  }
-
   .skeleton-wrap {
     display: flex;
     flex-direction: column;

@@ -11,7 +11,7 @@ import {
 /**
  * wmlUpdate static manifest 的生成规则。
  *
- * 这份文件是 GitHub / CNB 两个更新源的同一份内容；产物分类写错、
+ * 这份文件是 GitHub 更新源的清单；产物分类写错、
  * SHA-256 漏填，都会让用户端「检查更新成功、下载校验失败」——所以每个平台
  * 的现有产物名各留一个断言。
  */
@@ -27,6 +27,10 @@ describe('classifyAsset', () => {
     ['DownVid-Wails-windows-x64-1.7.3.zip', { os: 'windows', arch: 'amd64', format: 'zip' }],
     ['DownVid-Wails-linux-x64-1.7.3.tar.gz', { os: 'linux', arch: 'amd64', format: 'tar.gz' }],
     ['DownVid-Wails-linux-x64-1.7.3.deb', { os: 'linux', arch: 'amd64', format: '' }],
+    ['DownVid-Wails-linux-x64-1.7.3.rpm', { os: 'linux', arch: 'amd64', format: '' }],
+    ['DownVid-Wails-linux-x64-1.7.3.AppImage', { os: 'linux', arch: 'amd64', format: 'raw' }],
+    ['DownVid-Wails-linux-arm64-1.7.3.AppImage', { os: 'linux', arch: 'arm64', format: 'raw' }],
+    ['DownVid-Wails-linux-arm64-1.7.3.rpm', { os: 'linux', arch: 'arm64', format: '' }],
   ]
 
   for (const [name, want] of cases) {
@@ -106,11 +110,11 @@ describe('buildManifest', () => {
   it('支持镜像自己的产物地址', () => {
     const m = buildManifest({
       ...base,
-      releaseBase: 'https://cnb.cool/yxxbc/downvid/-/releases/download/v1.7.3',
+      releaseBase: 'https://example.com/releases/download/v1.7.3',
     })
     const mac = m.assets.find((a: { os: string }) => a.os === 'darwin')
     expect(mac.url).toBe(
-      'https://cnb.cool/yxxbc/downvid/-/releases/download/v1.7.3/DownVid-Wails-mac-universal-1.7.3.zip',
+      'https://example.com/releases/download/v1.7.3/DownVid-Wails-mac-universal-1.7.3.zip',
     )
   })
 

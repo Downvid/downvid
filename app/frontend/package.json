@@ -32,6 +32,7 @@
     "vitest": "^5.1.0"
   },
   "dependencies": {
-    "bits-ui": "^2.20.6"
+    "bits-ui": "^2.20.6",
+    "marked": "^18.4.2"
   }
 }

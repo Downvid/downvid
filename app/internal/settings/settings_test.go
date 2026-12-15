@@ -30,7 +30,7 @@ func TestDefaultsMatchTS(t *testing.T) {
 		"autoCheckUpdate":    {d.AutoCheckUpdate, true},     // 默认开
 		"autoDownloadUpdate": {d.AutoDownloadUpdate, false}, // 默认关
 		"depMirror":          {d.DepMirror, "auto"},
-		"updateSource":       {d.UpdateSource, "auto"},
+		"updateSource":       {d.UpdateSource, "github"},
 		"language":           {d.Language, "auto"},
 	}
 	for name, c := range cases {
@@ -99,9 +99,9 @@ func TestNormalizeFallsBackOnInvalid(t *testing.T) {
 	if out.CookieMode != "auto" {
 		t.Errorf("got %q", out.CookieMode)
 	}
-	// 非法更新源回退 auto：回退成「一个源都不试」会让更新永久失灵
-	if out.UpdateSource != "auto" {
-		t.Errorf("非法更新源应回退 auto，got %q", out.UpdateSource)
+	// 非法更新源回退 github：回退成「一个源都不试」会让更新永久失灵
+	if out.UpdateSource != "github" {
+		t.Errorf("非法更新源应回退 github，got %q", out.UpdateSource)
 	}
 	if out.DepMirror != "auto" {
 		t.Errorf("非法依赖源应回退 auto，got %q", out.DepMirror)

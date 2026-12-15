@@ -124,7 +124,7 @@ impl Settings {
             // 默认关：移动网络/计费流量下更友好
             auto_download_update: false,
             dep_mirror: "auto".to_string(),
-            update_source: "auto".to_string(),
+            update_source: "github".to_string(),
             language: "auto".to_string(),
             bypass_proxy: false,
         }
@@ -203,9 +203,10 @@ fn normalize_acceleration(raw: Acceleration) -> Acceleration {
 
 /// 必须与 `shared/update-sources.ts` 的 `UPDATE_SOURCE_IDS` 一致。
 ///
-/// Gitee 已于 1.15.1 移除；旧存档里的 `gitee` 在这里回退 `auto`。
+/// 更新源现在只支持 GitHub；旧存档里的 auto / cnb / gitee 等值
+/// 在 normalize 时回退默认 `github`。
 fn known_update_source(value: &str) -> bool {
-    matches!(value, "auto" | "github" | "cnb")
+    value == "github"
 }
 
 /// 必须与 `shared/acceleration.ts` 的 `DEP_MIRROR_IDS` 一致。
@@ -424,7 +425,7 @@ mod tests {
         assert!(def.auto_check_update);
         assert!(!def.auto_download_update);
         assert_eq!(def.dep_mirror, "auto");
-        assert_eq!(def.update_source, "auto");
+        assert_eq!(def.update_source, "github");
         assert_eq!(def.language, "auto");
         assert!(!def.bypass_proxy);
     }
@@ -469,8 +470,8 @@ mod tests {
         assert_eq!(fixed.filename_template, "%(title)s.%(ext)s");
         assert_eq!(fixed.preferred_quality, "best");
         assert_eq!(fixed.cookie_mode, "auto");
-        // 尾随空格必须被判非法：否则用户选了 GitHub 却在走 auto
-        assert_eq!(fixed.update_source, "auto");
+        // 尾随空格必须被判非法：统一回退 github
+        assert_eq!(fixed.update_source, "github");
         assert_eq!(fixed.dep_mirror, "auto");
         assert_eq!(fixed.language, "auto");
     }
@@ -479,7 +480,7 @@ mod tests {
     fn normalize_keeps_legal_values() {
         let ok = Settings {
             cookie_mode: "manual".to_string(),
-            update_source: "cnb".to_string(),
+            update_source: "github".to_string(),
             dep_mirror: "ghproxy-net".to_string(),
             language: "zh-CN".to_string(),
             ..Settings::defaults()
@@ -537,7 +538,7 @@ mod tests {
         let store = Store::new(dir.join("settings.json"));
         let mut next = Settings::defaults();
         next.download_dir = "/Users/u/Videos".to_string();
-        next.update_source = "cnb".to_string();
+        next.update_source = "github".to_string();
         next.bypass_proxy = true;
         store.save(next.clone()).unwrap();
 

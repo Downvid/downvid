@@ -1,6 +1,7 @@
 package download
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -231,6 +232,41 @@ sleep 60
 	case <-time.After(10 * time.Second):
 		t.Fatal("Pause 后进程未在 10 秒内退出（进程树没被收掉）")
 	}
+}
+
+// 全局并发上限：超过上限的新任务必须立刻失败，不能悄悄再起一个进程。
+func TestRunnerEnforcesConcurrencyLimit(t *testing.T) {
+	fake := writeFakeYtdlp(t, `
+echo "[dvp]1000|2000|NA|0|NA|0|0"
+sleep 30
+`)
+	r := NewRunnerWithLimit(2)
+	done := make(chan struct{}, 2)
+	for _, id := range []string{"c1", "c2"} {
+		go func(taskID string) {
+			_, _ = r.Run(taskID, RunOptions{YtdlpPath: fake, Args: []string{}, URL: "u", OutputDir: t.TempDir()})
+			done <- struct{}{}
+		}(id)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && r.RunningCount() < 2 {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := r.RunningCount(); got != 2 {
+		t.Fatalf("应有两个任务占满槽位，got %d", got)
+	}
+	if _, err := r.Run("c3", RunOptions{YtdlpPath: fake, Args: []string{}, URL: "u", OutputDir: t.TempDir()}); !errors.Is(err, ErrTooManyTasks) {
+		t.Fatalf("超过上限应返回 ErrTooManyTasks，got %v", err)
+	}
+	// 释放槽位后应能继续接收新任务
+	if r.Pause("c1") {
+		<-done
+	}
+	if _, err := r.Run("c4", RunOptions{YtdlpPath: fake, Args: []string{}, URL: "u", OutputDir: t.TempDir(), Timeout: 200 * time.Millisecond}); err != nil {
+		t.Fatalf("释放槽位后应允许新任务，got %v", err)
+	}
+	r.Pause("c2")
+	<-done
 }
 
 // 同一 taskID 不能并发 Run。

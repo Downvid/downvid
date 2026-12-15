@@ -56,10 +56,10 @@ npx wrangler pages deploy website --project-name downvid --branch main
 | 只允许本地 `styles.css` / `app.js`，不出现第三方脚本或样式表（字体 CDN 除外） | 「无构建、无依赖」的前提被悄悄破坏 |
 | 引用的仓库资源存在（og:image / favicon / logo / demo-thumb） | 文件改名后线上裂图，本地无提示 |
 | 中英词条**双向**成对（`data-i18n` ↔ `I18N.en`，以及脚本拼装的 `t('...')` / `I18N.zh`） | 缺英文的条目切到英文仍显示中文；脚本拼的会显示成 key 本身 |
-| 配色与 `src/style.css` 的 `@theme` 一致 | 官网与应用颜色渐渐不像一家人 |
+| 配色与 `app/frontend/src/app.css` 的 `@theme` 一致 | 官网与应用颜色渐渐不像一家人 |
 | `#osIcons` 里的平台图标与 `app.js` 的 `PLATFORMS` 双向对上 | 键名写错只是**没有图标**，线上不报错 |
 | `app.js` 里的仓库坐标（`REPO`）与 `shared/app.ts` 一致 | 下载按钮指向别人的仓库 |
-| 下载产物名模板与 `electron-builder.json5` 的 `artifactName` 一致 | 产物改名后所有平台都静默挑不到，只剩「去 Releases 页面」的兜底 |
+| 下载产物名模板与 `.github/workflows/release.yml` 的构建矩阵 / 打包产物一致 | 产物改名后所有平台都静默挑不到，只剩「去 Releases 页面」的兜底 |
 | 版本号占位（`data-version`）存在且是 `v<数字>` 形态 | 刷新脚本找不到落点，版本号从此不再随发布更新 |
 | `mailto:` 下的联系邮箱与 `shared/app.ts` 的 `CONTACT_EMAIL` 一致、主题已编码 | 地址写错时页面照常渲染，只是信寄不到；主题不编码会被邮件客户端截断 |
 
@@ -70,8 +70,8 @@ npx wrangler pages deploy website --project-name downvid --branch main
 
 hero 里那块预览**不是截图**，而是新版应用主界面的**可交互复刻**（纯 Vanilla JS，无框架）：
 
-- 结构 / 文案 / 配色照 `app/frontend/demo/components/DownloadView.vue` / `ActivityPanel` /
-  `EffortSlider` 的新 UI 搬过来；解析与下载换成本地动画
+- 结构 / 文案 / 配色照 `app/frontend/src/components/DownloadView.svelte` / `ActivityPanel.svelte` /
+  `EffortSlider.svelte` 的新 UI 搬过来；解析与下载换成本地动画
 - 画布按应用窗口的 **1100px** 设计，外层用 `transform: scale()` 等比缩放到容器宽度
 - **默认是新版首页**：命令条 + 四档 effort 滑块 + 44 周下载热力图 + 最近下载；
   点「解析」进入结果页，点「下载」才出现右侧任务队列，历史 / 关于标签页可直接点
@@ -86,7 +86,8 @@ hero 的主按钮会识别访问者的系统，点击**直接下载**对应安�
 
 1. 读 `navigator.userAgentData` / `userAgent` 判断系统与芯片。Chrome / Edge 还能通过
    Client Hints 读到架构；Safari / Firefox 读不到，macOS 默认给 Apple 芯片版
-   （Intel 版固定列在「其他格式」里，用户自己点得到）
+   （Intel 版固定列在「其他格式」里，用户自己点得到）。Linux 同样按芯片在 x64 与
+   arm64 之间选择，菜单里同时列全 AppImage / deb / rpm / tar.gz
 2. 页面加载时请求一次 `api.github.com/repos/<owner>/<repo>/releases/latest`，结果放
    `sessionStorage` 缓存 30 分钟。未认证限额是 60 次/小时且**按访问者 IP** 计，
    刷新页面不该重复消耗；存储被禁用只是每次重新请求，不影响下载
@@ -100,10 +101,10 @@ hero 的主按钮会识别访问者的系统，点击**直接下载**对应安�
 值得一次带缓存的请求；hero 的下载量仍是静态数字（见下），因为那只是社会认同。
 **不要**为了它引入第三方脚本或 shields.io 徽章。
 
-产物名模板是这份逻辑唯一的脆弱点：模板与 `electron-builder.json5` 的 `artifactName`
+产物名模板是这份逻辑唯一的脆弱点：模板与 `.github/workflows/release.yml` 的打包产物
 对不上时不会报错，只是所有平台都挑不到产物。`pnpm lint:website` 会比对两者，
-`tests/website-download.test.ts` 用真实的产物列表（含 `.blockmap` / `.zip` / `latest*.yml`
-等干扰项）断言每个模板都能命中。
+`tests/website-download.test.ts` 用真实的产物列表（含 `.zip` / `.dmg` / `.exe` / `.deb` /
+`.rpm` / `.AppImage` 等）断言每个模板都能命中。
 
 ## 版本号（发布时自动刷新）
 
@@ -141,7 +142,7 @@ hero 里的下载量与星标用 **README 同款 shields.io 徽章**，数字实
 
 ## 约定
 
-- **配色取自应用本身**（`src/style.css` 的 `@theme`）：主色 `#8c5100`、强调色
+- **配色取自应用本身**（`app/frontend/src/app.css` 的 `@theme`）：主色 `#8c5100`、强调色
   `#ff9800`、背景 `#fff8f4`。改色时两边一起改（`lint:website` 会比对）。
 - **文案与 README 保持一致**：功能、平台支持、依赖说明都以 README 为准。
   落地页可以更精简，但不能出现 README 里没有的承诺。

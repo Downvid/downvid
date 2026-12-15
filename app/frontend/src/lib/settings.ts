@@ -27,6 +27,7 @@
  * 别处不要手写字段名——两处各拼一次必然漂移。
  */
 import { CONNECTION_STOPS, nearestConnectionStop } from './constants'
+import { normalizeUpdateSource } from '../../../../shared/update-sources'
 import type { UpdateSourceId } from '../../../../shared/update-sources'
 import type { DepMirrorId, DepKind } from '../../../../shared/acceleration'
 
@@ -75,7 +76,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   accelEnabled: true,
   maxConnections: 8,
   bypassProxy: false,
-  updateSource: 'auto',
+  updateSource: 'github',
   depMirror: 'auto',
   autoCheckUpdate: true,
   autoDownloadUpdate: false,
@@ -196,7 +197,7 @@ export function fromBackend(
         ? acceleration.maxConnections
         : base.maxConnections,
     ),
-    updateSource: (str(raw.updateSource, base.updateSource) as UpdateSourceId),
+    updateSource: normalizeUpdateSource(raw.updateSource),
     depMirror: (str(raw.depMirror, base.depMirror) as DepMirrorId),
     autoCheckUpdate: bool(raw.autoCheckUpdate, base.autoCheckUpdate),
     autoDownloadUpdate: bool(raw.autoDownloadUpdate, base.autoDownloadUpdate),

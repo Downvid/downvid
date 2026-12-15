@@ -142,7 +142,7 @@ jobs:
             echo "  ok ${target}"
           done
 
-  # ===== 三平台构建 =====
+  # ===== 全平台构建（macOS / Windows / Linux x64 + arm64） =====
   #
   # 产物命名 `DownVid-Wails-<平台>-<版本>.<ext>` 同时出现在三处：
   #   · 本工作流的打包步骤
@@ -166,6 +166,9 @@ jobs:
           - os: ubuntu-22.04
             platform: linux/amd64
             suffix: linux-x64
+          - os: ubuntu-22.04-arm
+            platform: linux/arm64
+            suffix: linux-arm64
     steps:
       - uses: actions/checkout@v7
 
@@ -180,30 +183,20 @@ jobs:
 
       - uses: pnpm/action-setup@v6
 
-      # Linux 构建 Wails 需要 cgo 链接 GTK / WebKit。
-      #
-      # ## 为什么是 4.0 而不是 4.1
-      #
-      # Wails v2.16 的 cgo 指令默认要 `webkit2gtk-4.0`：
-      #
-      #     #cgo !webkit2_41 pkg-config: webkit2gtk-4.0
-      #     #cgo  webkit2_41 pkg-config: webkit2gtk-4.1
-      #
-      # 只有加 `-tags webkit2_41` 才用 4.1。装了 4.1 却没加 tag 时，
-      # pkg-config 找不到 4.0 —— 而报错信息只说「Package webkit2gtk-4.0
-      # was not found」，不会告诉你是 tag 的问题。
-      #
-      # 这里选 4.0：它是 Wails 的默认路径，不需要额外 tag，少一个变量。
-      # 全部依赖（grep 出所有 pkg-config 指令后去重）：gtk+-3.0 / gio-unix-2.0 /
-      # webkit2gtk-4.0；libsoup-2.4 由 libwebkit2gtk-4.0-dev 传递引入。
+      # Linux 构建 Wails 需要 cgo 链接 GTK / WebKit（4.1），
+      # build.sh 已带 `-tags webkit2_41` 选择 4.1 的 pkg-config。
       - name: Install Linux build deps
-        if: matrix.os == 'ubuntu-22.04'
+        if: startsWith(matrix.os, 'ubuntu')
         run: |
           # Wails 在 Linux 上用 cgo 链接 GTK / WebKit：macOS / Windows 的 SDK
-          # 随 runner 提供，Linux 的开发头文件不在 ubuntu-22.04 镜像里，必须装。
-          # 但**先不要 apt-get update**：runner 自带的包索引通常够用，直接安装
-          # 能避开镜像刷新卡住的常见故障；只有装不上时才刷新索引重试。
-          DEPS=(build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.0-dev libayatana-appindicator3-dev)
+          # 随 runner 提供，Linux 的开发头文件不在 ubuntu runner 镜像里，必须装。
+          # 同时装打包与内置剪贴板工具所需的依赖（x86_64 / arm64 同名）。
+          DEPS=(
+            build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+            libayatana-appindicator3-dev libgtk-3-bin libglib2.0-bin librsvg2-bin
+            patchelf desktop-file-utils fakeroot dpkg-dev rpm
+            wl-clipboard xclip xsel xdg-utils
+          )
           if timeout 300s sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${DEPS[@]}"; then
             exit 0
           fi
@@ -214,6 +207,33 @@ jobs:
             -o Acquire::https::Timeout=30 \
             || echo "::warning::apt-get update 超时，继续尝试安装"
           timeout 300s sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${DEPS[@]}"
+
+      # linuxdeploy / appimagetool 官方只发 AppImage。GitHub runner 不能稳定
+      # 依赖 FUSE，因此解包后直接运行，并加包装脚本让 linuxdeploy-plugin-gtk
+      # 能通过 PATH 找到它们。
+      - name: Install Linux packaging tools
+        if: startsWith(matrix.os, 'ubuntu')
+        shell: bash
+        run: |
+          TOOLS="$RUNNER_TEMP/linux-tools"
+          mkdir -p "$TOOLS/bin" "$TOOLS/linuxdeploy" "$TOOLS/appimagetool"
+          ARCH="x86_64"
+          if [ "${{ matrix.platform }}" = "linux/arm64" ]; then ARCH="aarch64"; fi
+          curl -fsSL --retry 3 -o "$TOOLS/linuxdeploy.AppImage" \
+            "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${ARCH}.AppImage"
+          curl -fsSL --retry 3 -o "$TOOLS/appimagetool.AppImage" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${ARCH}.AppImage"
+          curl -fsSL --retry 3 -o "$TOOLS/bin/linuxdeploy-plugin-gtk.sh" \
+            "https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh"
+          chmod +x "$TOOLS/linuxdeploy.AppImage" "$TOOLS/appimagetool.AppImage" "$TOOLS/bin/linuxdeploy-plugin-gtk.sh"
+          (cd "$TOOLS/linuxdeploy" && "$TOOLS/linuxdeploy.AppImage" --appimage-extract >/dev/null)
+          (cd "$TOOLS/appimagetool" && "$TOOLS/appimagetool.AppImage" --appimage-extract >/dev/null)
+          printf '#!/bin/sh\nexec "%s/linuxdeploy/squashfs-root/AppRun" "$@"\n' "$TOOLS" > "$TOOLS/bin/linuxdeploy"
+          printf '#!/bin/sh\nexec "%s/appimagetool/squashfs-root/AppRun" "$@"\n' "$TOOLS" > "$TOOLS/bin/appimagetool"
+          chmod +x "$TOOLS/bin/linuxdeploy" "$TOOLS/bin/appimagetool"
+          echo "$TOOLS/bin" >> "$GITHUB_PATH"
+          "$TOOLS/bin/linuxdeploy" --version
+          "$TOOLS/bin/appimagetool" --version
 
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
@@ -386,53 +406,10 @@ jobs:
           Get-Item DownVid-Wails-* | Format-List Name, Length
 
       - name: Package Linux
-        if: matrix.os == 'ubuntu-22.04'
+        if: startsWith(matrix.os, 'ubuntu')
         run: |
           v="${{ needs.version.outputs.version }}"
-          cd app/build/bin
-          # 1. 便携 tar.gz
-          tar -czf "../../../DownVid-Wails-${{ matrix.suffix }}-${v}.tar.gz" downvid
-          
-          # 2. 制作 DEB 安装包
-          cd ../../..
-          DEB_DIR="deb-pkg/downvid_${v}_amd64"
-          mkdir -p "$DEB_DIR/usr/bin"
-          mkdir -p "$DEB_DIR/usr/share/applications"
-          mkdir -p "$DEB_DIR/usr/share/icons/hicolor/512x512/apps"
-          mkdir -p "$DEB_DIR/DEBIAN"
-          
-          cp app/build/bin/downvid "$DEB_DIR/usr/bin/downvid"
-          chmod 755 "$DEB_DIR/usr/bin/downvid"
-          cp app/build/appicon.png "$DEB_DIR/usr/share/icons/hicolor/512x512/apps/downvid.png"
-          
-          # 用 printf 而不是 heredoc：heredoc 正文不能缩进，一旦顶格写进 YAML
-          # 块标量就提前结束，整个工作流会被 GitHub 判为非法文件（每次 push 0 秒失败）
-          printf '%s\n' \
-            '[Desktop Entry]' \
-            'Name=DownVid' \
-            'Comment=Desktop Video Downloader' \
-            'Exec=/usr/bin/downvid' \
-            'Icon=downvid' \
-            'Terminal=false' \
-            'Type=Application' \
-            'Categories=AudioVideo;Network;Utility;' \
-            > "$DEB_DIR/usr/share/applications/downvid.desktop"
-          chmod 644 "$DEB_DIR/usr/share/applications/downvid.desktop"
-
-          printf '%s\n' \
-            'Package: downvid' \
-            "Version: ${v}" \
-            'Section: utils' \
-            'Priority: optional' \
-            'Architecture: amd64' \
-            'Maintainer: DownVid <xynrin@icloud.com>' \
-            'Description: DownVid open-source desktop video downloader.' \
-            > "$DEB_DIR/DEBIAN/control"
-          chmod 644 "$DEB_DIR/DEBIAN/control"
-
-          dpkg-deb --build "$DEB_DIR" "DownVid-Wails-${{ matrix.suffix }}-${v}.deb"
-          rm -rf deb-pkg
-          ls -la DownVid-Wails-*
+          bash "$GITHUB_WORKSPACE/scripts/package-linux.sh" "$v" "${{ matrix.suffix }}"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -443,14 +420,16 @@ jobs:
             DownVid-Wails-*.dmg
             DownVid-Wails-*.exe
             DownVid-Wails-*.deb
+            DownVid-Wails-*.rpm
+            DownVid-Wails-*.AppImage
           retention-days: 7
           if-no-files-found: error
 
   release:
     needs: [version, build-wails]
     runs-on: ubuntu-latest
-    # CNB 上传大包可能比 GitHub 慢几个数量级；30 分钟会让整个 release job
-    # 在同步中途被 kill，连 CNB 与官网步骤都跑不到。留出重试空间。
+    # 上传大包、生成清单与部署官网都需要时间；30 分钟容易被中途 kill，
+    # 留出重试与轮询部署结果的空间。
     timeout-minutes: 45
     # **不要因为单个平台失败就不发版**。
     #
@@ -482,7 +461,7 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      # 检查三个平台是否齐全。GitHub 侧 runner 不可用时**不要静默发一个
+      # 检查全部平台与格式是否齐全。GitHub 侧 runner 不可用时**不要静默发一个
       # 缺平台但看起来正常的版本**——把缺失写进 job 摘要与 Release 正文。
       - name: 检查产物完整性
         id: platforms
@@ -493,10 +472,24 @@ jobs:
             exit 1
           fi
           missing=()
-          for p in mac-universal windows-x64 linux-x64; do
-            if ! ls artifacts/*"$p"* >/dev/null 2>&1; then
-              missing+=("$p")
+          # 逐平台、逐发行格式检查，缺任何一个安装包都要写进 Release 正文。
+          require_asset() {
+            local label="$1" pattern="$2"
+            if ! compgen -G "artifacts/${pattern}" >/dev/null; then
+              missing+=("${label}")
             fi
+          }
+          for p in mac-universal windows-x64 linux-x64 linux-arm64; do
+            if ! compgen -G "artifacts/*${p}-*" >/dev/null; then
+              missing+=("${p}")
+            fi
+          done
+          for fmt in zip dmg; do require_asset "mac-universal/.${fmt}" "*mac-universal-*.${fmt}"; done
+          for fmt in zip installer.exe; do require_asset "windows-x64/.${fmt}" "*windows-x64-*.${fmt}"; done
+          for p in linux-x64 linux-arm64; do
+            for fmt in AppImage tar.gz deb rpm; do
+              require_asset "${p}/.${fmt}" "*${p}-*.${fmt}"
+            done
           done
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::warning::产物缺失：${missing[*]}（通常是 GitHub 侧 runner 不可用）"
@@ -511,8 +504,7 @@ jobs:
         with:
           node-version: 22
 
-      # GitHub 先发布自己的可下载产物；两份镜像正文分别优先链接自己的资产，
-      # 只在各自资产就绪后公开。
+      # Release 正文只链接 GitHub Release 上的资产。
       - name: Generate release notes
         id: changelog
         run: |
@@ -527,17 +519,13 @@ jobs:
               echo ""
             } > /tmp/missing-notice.md
           fi
-          for source in github cnb; do
-            sources="$source"
-            if [ "$source" != github ]; then sources="$sources,github"; fi
-            {
-              cat /tmp/missing-notice.md
-              node scripts/gen-release-notes.mjs artifacts "$VERSION" CHANGELOG.md --sources="$sources"
-            } > "/tmp/release-notes.$source.md"
-          done
+          {
+            cat /tmp/missing-notice.md
+            node scripts/gen-release-notes.mjs artifacts "$VERSION" CHANGELOG.md
+          } > /tmp/release-notes.md
           {
             echo "notes<<RELEASE_NOTES_EOF"
-            cat /tmp/release-notes.github.md
+            cat /tmp/release-notes.md
             echo "RELEASE_NOTES_EOF"
           } >> "$GITHUB_OUTPUT"
 
@@ -562,8 +550,10 @@ jobs:
             artifacts/DownVid-Wails-*.dmg
             artifacts/DownVid-Wails-*.exe
             artifacts/DownVid-Wails-*.deb
+            artifacts/DownVid-Wails-*.rpm
+            artifacts/DownVid-Wails-*.AppImage
 
-      # 发布**完成后**回头核对一次：Release 真的存在、且三个平台的包都齐。
+      # 发布**完成后**回头核对一次：Release 真的存在、且全部平台与格式的包都齐。
       # 为什么需要这一步：实测 `v1.3.5` 的 tag 推上去了、CHANGELOG 也写了，
       # 但这次运行在 3 分钟后**被取消**，于是 GitHub Release 里没有 v1.3.5，
       # 更新通道仍指向 v1.3.4 —— 所有存量用户永远收不到这次修复，
@@ -580,7 +570,7 @@ jobs:
         # 缺失情况已经在「检查产物完整性」步骤里记进 job 摘要，
         # 也写进了 Release 正文最上方。
         #
-        # 三个平台**全部**缺失时，前面的「检查产物完整性」已经 exit 1，
+        # 全部平台**全部**缺失时，前面的「检查产物完整性」已经 exit 1，
         # 走不到这里，所以不会出现「什么都没发却算成功」。
         run: |
           if [ -n "${{ steps.platforms.outputs.missing }}" ]; then
@@ -592,9 +582,9 @@ jobs:
 
       # ===== GitHub 更新清单：客户端不再调 api.github.com =====
       #
-      # 与 CNB 同一套 static manifest：检查更新只是一次普通的 HTTPS
-      # GET（仓库 raw），不消耗未认证 API 的 60 次/小时配额，也不会因为 403
-      # 把「有新版本」退化成「无法确认」。SHA-256 由本地产物算，不依赖 API。
+      # 检查更新只是一次普通的 HTTPS GET（官网域名 / 仓库 raw），不消耗
+      # 未认证 API 的 60 次/小时配额，也不会因为 403 把「有新版本」退化成
+      # 「无法确认」。SHA-256 由本地产物算，不依赖 API。
       #
       # 生成失败会让 job 变红；旧清单保持不变 —— 宁可晚一次检查，也不提交
       # 一份指向缺失资产的清单。
@@ -607,32 +597,9 @@ jobs:
             --version "$VERSION" \
             --tag "v$VERSION" \
             --artifacts artifacts \
-            --notes-file /tmp/release-notes.github.md \
+            --notes-file /tmp/release-notes.md \
             --release-base "https://github.com/Downvid/downvid/releases/download/v$VERSION" \
             --out /tmp/manifest.github.json
-
-      # ===== CNB 完整镜像：Release 资产 + 固定的 update 清单 =====
-      #
-      # CNB 的 raw API 需要登录，所以清单作为 update Release 的资产上传；
-      # 客户端读的是公开的 release download URL。同步失败同样不阻塞发布。
-      - name: 同步到 CNB
-        id: cnb
-        if: needs.version.outputs.prerelease != 'true'
-        continue-on-error: true
-        env:
-          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-        run: |
-          if [ -z "${CNB_TOKEN:-}" ]; then
-            echo "::warning::未配置 CNB_TOKEN，跳过 CNB 镜像"
-            exit 0
-          fi
-          node scripts/sync-cnb-release.mjs \
-            --version "$VERSION" \
-            --tag "v$VERSION" \
-            --artifacts artifacts \
-            --notes-file /tmp/release-notes.cnb.md \
-            --out /tmp/manifest.cnb.json
-          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       # ===== 官网版本号：只在确认发布成功之后才刷 =====
       #

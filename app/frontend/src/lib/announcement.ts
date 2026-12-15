@@ -48,6 +48,8 @@ export interface AnnouncementDoc {
   title: string
   date: string
   signature: string
+  /** 去掉 frontmatter 后的原始 Markdown 正文，交给通用 Markdown 组件渲染 */
+  body: string
   blocks: AnnouncementBlock[]
 }
 
@@ -135,6 +137,7 @@ export function parseAnnouncement(raw: string): AnnouncementDoc {
     title: meta.title || 'Announcement',
     date: meta.date || '',
     signature: meta.signature || '',
+    body: body.trim(),
     blocks,
   }
 }

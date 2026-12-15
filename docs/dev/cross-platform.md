@@ -15,8 +15,8 @@
 5. **Wails 的 `universal` 不是 Go 的 `GOARCH`**。`wails build -platform darwin/universal`
    由 Wails 自己 lipo 合并，但边车是我们自己编的：`app/scripts/build.sh` 必须为 arm64 与 amd64
    **各编一份**，否则用户下到 universal 包后依赖探测找不到二进制。
-6. **Linux 的 Wails 构建要 webkit2gtk-4.0**。Wails v2.16 的 cgo 指令默认找 `webkit2gtk-4.0`
-   开发包；只装 4.1 会编译失败（CI 已踩过）。
+6. **Linux 的 Wails 构建统一用 webkit2gtk-4.1**。`app/scripts/build.sh` 固定带
+   `-tags webkit2_41`，CI 与构建文档都必须安装 `libwebkit2gtk-4.1-dev`；只装 4.0 会编译失败。
 7. **Wails 前端不能用绝对资源路径**。`app/frontend/vite.config.ts` 的 `base` 保持 `'./'`；
    改成 `/` 后开发环境正常，打包进 `embed.FS` 就 404（图标变文字，构建不报错）。
 

@@ -140,9 +140,15 @@ if [[ " ${WAILS_ARGS[*]} " == *" --electron "* ]]; then
 fi
 LDFLAGS="-s -w -X main.version=${VERSION} -X main.arch=${ARCH_TAG} -X main.buildDate=${BUILD_DATE}"
 
-echo "→ wails build -tags withsidecar（version=${VERSION} arch=${ARCH_TAG}）"
+# Linux 上用 WebKitGTK 4.1（各发行版的新包名），对应 Wails 的 webkit2_41 tag
+BUILD_TAGS="withsidecar"
+if [[ "${GOOS}" == "linux" ]]; then
+  BUILD_TAGS="${BUILD_TAGS} webkit2_41"
+fi
+
+echo "→ wails build -tags ${BUILD_TAGS}（version=${VERSION} arch=${ARCH_TAG}）"
 cd "${APP_DIR}"
-wails build -tags "withsidecar" -ldflags "${LDFLAGS}" "${WAILS_ARGS[@]}"
+wails build -tags "${BUILD_TAGS}" -ldflags "${LDFLAGS}" "${WAILS_ARGS[@]}"
 
 echo
 echo "✓ 完成。验证边车已内嵌："

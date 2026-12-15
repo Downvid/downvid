@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { changelogHistory, type ChangelogEntry } from '../lib/backend'
+  import { changelogHistory, formatReleaseDate, type ChangelogEntry } from '../lib/backend'
   import Icon from './Icon.svelte'
   import { app } from '../lib/store.svelte'
   import { t } from '../lib/i18n.svelte'
-  import { parseInline, reflowMarkdown, extractChangelogFromReleaseNotes } from '../lib/markdown'
+  import { reflowMarkdown, extractChangelogFromReleaseNotes } from '../lib/markdown'
+  import Markdown from './Markdown.svelte'
 
   const percent = $derived(
     app.updateInfo.status === 'downloading' ? Math.round(app.updateInfo.progress * 100) : 0,
@@ -41,7 +42,10 @@
         }
       }
     }
-    return raw.slice(0, 10).map((line) => parseInline(reflowMarkdown(line)))
+    return raw
+      .slice(0, 10)
+      .map((line) => '- ' + reflowMarkdown(line))
+      .join('\n')
   })
 </script>
 
@@ -58,7 +62,7 @@
       <div class="dialog-heading">
         <h2 id="update-title">{t('update.title')}</h2>
         <p class="num">
-          {t('update.subtitle', { version: app.updateInfo.version ?? '', size: '', date: app.updateInfo.date ?? '' })}
+          {t('update.subtitle', { version: app.updateInfo.version ?? '', date: formatReleaseDate(app.updateInfo.date) })}
         </p>
       </div>
       <button class="icon-btn" title={t('common.close')} aria-label={t('common.close')} onclick={() => (app.dialog = 'none')}>
@@ -77,28 +81,8 @@
           早先这里固定渲染 `t('update.note1')` 三句占位话，
           用户点开更新只看到三句与真实发布无关的文案。
         -->
-        {#if notes.length > 0}
-          <ul>
-            {#each notes as tokens, index (index)}
-              <li>
-                <span class="note-bullet"></span>
-                <!-- 逐 token 渲染，不用 {@html}：Release notes 是外部输入 -->
-                <span>
-                  {#each tokens as token, tIndex (tIndex)}
-                    {#if token.kind === 'strong'}
-                      <strong>{token.text}</strong>
-                    {:else if token.kind === 'code'}
-                      <code>{token.text}</code>
-                    {:else if token.kind === 'link'}
-                      <span class="md-link">{token.text}</span>
-                    {:else}
-                      {token.text}
-                    {/if}
-                  {/each}
-                </span>
-              </li>
-            {/each}
-          </ul>
+        {#if notes}
+          <Markdown source={notes} />
         {:else}
           <p class="notes-empty">{t('update.noNotes')}</p>
         {/if}
@@ -113,7 +97,7 @@
           <div class="progress-track">
             <div class="progress-fill" style="transform:scaleX({app.updateInfo.progress})"></div>
           </div>
-          <p class="progress-hint">{t('about.update')} · 24.8 MB</p>
+          <p class="progress-hint">{t('about.update')}</p>
         </section>
       {:else if app.updateInfo.status === 'downloaded'}
         <section class="ready-block">
@@ -128,7 +112,7 @@
 
     <footer class="dialog-foot">
       {#if app.updateInfo.status === 'downloading'}
-        <span class="foot-hint">{t('update.doNotClose')} · 24.8 MB</span>
+        <span class="foot-hint">{t('update.doNotClose')}</span>
         <button class="btn btn-ghost" onclick={() => (app.dialog = 'none')}>{t('common.close')}</button>
       {:else if app.updateInfo.status === 'downloaded'}
         <button class="btn btn-ghost" onclick={() => (app.dialog = 'none')}>{t('update.later')}</button>
@@ -227,48 +211,6 @@
     text-transform: uppercase;
     color: var(--color-on-surface-variant);
   }
-  .notes ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-  }
-  .notes code {
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-    font-family: var(--font-code);
-    font-size: 0.92em;
-  }
-  .notes strong {
-    font-weight: 650;
-    color: var(--ink-strong);
-  }
-  /* 更新弹窗里的链接不做成可点：那会让用户在「还没更新」时就跳走，
-     而且 Release notes 里的相对路径在应用里点不开 */
-  .md-link {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .notes li {
-    display: flex;
-    gap: 9px;
-    font-size: 12px;
-    line-height: 1.6;
-    color: var(--ink);
-  }
-  .note-bullet {
-    width: 4px;
-    height: 4px;
-    margin-top: 7px;
-    border-radius: 50%;
-    background: var(--accent);
-    flex: none;
-  }
-
   .progress-block {
     padding: 14px;
     border: 1px solid var(--rule);

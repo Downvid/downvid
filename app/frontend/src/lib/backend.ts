@@ -34,9 +34,17 @@ import { detectPlatform, platformName, hostOf } from './url'
 import { t } from './i18n.svelte'
 import { APP_VERSION, BUILD_DATE } from './constants'
 
-/** 后端是否可用（浏览器里为 false） */
+/** 是否运行在 Tauri 外壳里（含 `@tauri-apps/api` 的内部 IPC 桥）。 */
+export function isTauri(): boolean {
+  if (typeof window === 'undefined') return false
+  const internals = (window as any).__TAURI_INTERNALS__
+  return typeof internals?.invoke === 'function'
+}
+
+/** 后端是否可用（浏览器里为 false；Wails 与 Tauri 外壳里为 true） */
 export const hasBackend = (): boolean =>
-  typeof window !== 'undefined' && typeof (window as any).go?.main?.App === 'object'
+  typeof window !== 'undefined' &&
+  (typeof (window as any).go?.main?.App === 'object' || isTauri())
 
 /**
  * 后端返回的 VideoInfo（Go 侧 `parse.VideoInfo` 的 JSON 形状）。
@@ -210,7 +218,114 @@ type Bindings = {
   GetCookieStatus(): Promise<CookieStatus>
 }
 
+type TauriInvoke = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>
+
 let cached: Bindings | null = null
+
+/**
+ * 把现有 Wails 绑定形状映射到 Tauri 命令。
+ *
+ * 外壳里的命令名是 snake_case、参数默认按 camelCase 反序列化；返回值与
+ * Wails 的 JSON 字段保持一致。没有迁完的能力**如实报错**，不假装成功。
+ */
+export function createTauriBindings(invoke: TauriInvoke): Bindings {
+  const unsupported = (what: string): never => {
+    throw new Error(`Rust 外壳尚未实现${what}`)
+  }
+  return {
+    Parse: (url, proxy) => invoke<BackendVideoInfo>('parse', { url, proxy }),
+    ParseDump: () => invoke<BackendVideoInfo>('parse_dump'),
+    StartDownload: (opts) =>
+      invoke<{ ok: boolean; error?: string; missingKind?: string }>('start_download', { request: opts }),
+    PauseDownload: (taskID) => invoke<boolean>('pause_download', { taskId: taskID }),
+    DetectDependencies: () => invoke('detect_dependencies', { manual: null }),
+    HistoryGet: () => invoke('history_get'),
+    HistoryAdd: async (record) => (await invoke<{ ok: boolean; error?: string }>('history_add', { record })).ok,
+    HistoryDelete: async (id) => (await invoke<{ ok: boolean; error?: string }>('history_delete', { id })).ok,
+    HistoryClear: async () => (await invoke<{ ok: boolean; error?: string }>('history_clear')).ok,
+    CheckUpdate: async (source) => {
+      const raw = await invoke<Record<string, unknown>>('check_update', { source })
+      const latest = typeof raw.latestVersion === 'string' ? raw.latestVersion : ''
+      return {
+        release: latest
+          ? {
+              version: latest,
+              releaseNotes: String(raw.releaseNotes ?? ''),
+              releaseDate: String(raw.releaseDate ?? ''),
+            }
+          : null,
+        version: raw.currentVersion,
+        hasUpdate: raw.hasUpdate,
+        manualOnly: raw.manualOnly,
+        attempts: raw.incomplete
+          ? [{ source: String(raw.source ?? 'github'), ok: true, failure: 'source_incomplete' }]
+          : [],
+        architecture: 'wails',
+      }
+    },
+    GetVersion: () => invoke('get_version'),
+    GetBuildDate: () => invoke('get_build_date'),
+    GetDefaultDownloadDir: () => invoke('get_default_download_dir'),
+    GetDataDir: () => invoke('get_data_dir'),
+    GetPlatform: () => invoke('get_platform'),
+    GetSettings: () => invoke('get_settings'),
+    UpdateSettings: (patchJSON) => invoke('update_settings', { patchJson: patchJSON }),
+    ResetSettings: () => invoke('reset_settings'),
+    GetDiskSpace: async (dir) => {
+      const target = dir || (await invoke<string>('get_default_download_dir'))
+      return invoke('get_disk_space', { dir: target })
+    },
+    FetchImage: (url, referer) => invoke('fetch_image', { url, referer }),
+    LoadPendingTasks: () => invoke('load_pending_tasks'),
+    SavePendingTasks: (raw) => invoke('save_pending_tasks', { raw }),
+    OpenPath: (path) => invoke('open_path', { path }),
+    ShowInFolder: (path) => invoke('show_in_folder', { path }),
+    OpenExternal: (url) => invoke('open_external', { url }),
+    ListPlugins: async () => ({
+      entries: [],
+      dir: '',
+      indexError: 'Rust 外壳的插件宿主尚未迁移',
+    }),
+    ReloadPlugins: async () => ({
+      entries: [],
+      dir: '',
+      indexError: 'Rust 外壳的插件宿主尚未迁移',
+    }),
+    InstallPlugin: () => unsupported('插件安装'),
+    UpdatePlugin: () => unsupported('插件更新'),
+    UninstallPlugin: () => unsupported('插件卸载'),
+    DepsSummary: async () => {
+      const deps = await invoke<Array<{ kind: string; found: boolean }>>('detect_dependencies', { manual: null })
+      const missing = deps.filter((dep) => !dep.found).map((dep) => dep.kind)
+      const platform = await invoke<string>('get_platform')
+      const managedDir = await invoke<string>('get_managed_dir')
+      return { missing, stale: [], managedDir, platform }
+    },
+    InstallDeps: () =>
+      Promise.resolve({
+        ok: false,
+        error: 'Rust 外壳尚未支持下载运行依赖，请先手动安装 yt-dlp / ffmpeg / Deno',
+      }),
+    CancelDepsInstall: () => Promise.resolve(false),
+    IsInstallingDeps: () => Promise.resolve(false),
+    OpenManagedDir: () => invoke('get_managed_dir'),
+    TestProxy: (proxy) => invoke('test_proxy', { proxy }),
+    ReadClipboard: () => invoke('read_clipboard'),
+    DownloadUpdate: () =>
+      Promise.resolve({ ok: false, error: 'Rust 外壳尚未实现更新下载' }),
+    InstallUpdate: () =>
+      Promise.resolve({ ok: false, error: 'Rust 外壳尚未实现更新安装' }),
+    PendingUpdateInfo: () => Promise.resolve({ pending: false }),
+    PickDirectory: (title) => invoke('pick_directory', { title }),
+    PickFile: (title, extensions) => invoke('pick_file', { title, extensions }),
+    ChangelogList: () => Promise.resolve([]),
+    ChangelogCurrent: () => Promise.resolve(null),
+    ChangelogHistory: () => Promise.resolve([]),
+    ClassifyError: (raw) => invoke('classify_error', { raw }),
+    Diagnostic: (raw, ytdlp, runtime) => invoke('diagnostic', { raw, ytdlp, runtime }),
+    GetCookieStatus: () => invoke('get_cookie_status'),
+  }
+}
 
 /**
  * 取后端绑定。浏览器里返回 null（调用方应退化为 mock）。
@@ -221,6 +336,12 @@ let cached: Bindings | null = null
 export async function backend(): Promise<Bindings | null> {
   if (cached) return cached
   if (!hasBackend()) return null
+
+  if (isTauri()) {
+    const internals = (window as any).__TAURI_INTERNALS__
+    cached = createTauriBindings(internals.invoke.bind(internals))
+    return cached
+  }
 
   try {
     const mod = await import('../../wailsjs/go/main/App')
@@ -477,16 +598,7 @@ export async function pauseDownload(taskId: string): Promise<boolean> {
 export async function onProgress(cb: (p: BackendProgress) => void): Promise<() => void> {
   const b = await backend()
   if (!b) return () => {}
-
-  try {
-    const mod = await import('../../wailsjs/runtime/runtime')
-    const off = mod.EventsOn('download:progress', (data: unknown) => {
-      cb(data as BackendProgress)
-    })
-    return typeof off === 'function' ? off : () => {}
-  } catch {
-    return () => {}
-  }
+  return subscribe('download:progress', (data) => cb(data as BackendProgress))
 }
 
 // ===== 依赖 =====
@@ -525,15 +637,9 @@ export async function historyList(): Promise<Array<Record<string, unknown>> | nu
 export async function onHistoryUpdated(cb: (rows: Array<Record<string, unknown>>) => void): Promise<() => void> {
   const b = await backend()
   if (!b) return () => {}
-  try {
-    const mod = await import('../../wailsjs/runtime/runtime')
-    const off = mod.EventsOn('history:updated', (data: unknown) => {
-      if (Array.isArray(data)) cb(data)
-    })
-    return typeof off === 'function' ? off : () => {}
-  } catch {
-    return () => {}
-  }
+  return subscribe('history:updated', (data) => {
+    if (Array.isArray(data)) cb(data)
+  })
 }
 
 /**
@@ -846,6 +952,13 @@ export interface MigrationHint {
  *     `release: null` 而不是抛错（`app/internal/update/update.go`），
  *     漏掉这个信号就会把「检查失败」显示成「已是最新」。
  */
+/** 把更新清单里的 ISO 时间压成界面显示的 YYYY-MM-DD。 */
+export function formatReleaseDate(raw?: string): string {
+  if (!raw) return ''
+  const matched = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim())
+  return matched ? matched[1] : raw.trim()
+}
+
 export function toUpdateCheckResult(raw: Record<string, unknown>): UpdateCheckResult {
   // `release` 为 null 或 undefined 都表示「没有拿到版本信息」。
   // Go 的 map 里显式写了 `"release": nil`，JSON 化后是 null。
@@ -1076,6 +1189,21 @@ export async function testProxy(
  * 否则热重载会累积监听（旧版漏过，表现为「用久了越来越卡」）。
  */
 async function subscribe(name: string, cb: (data: unknown) => void): Promise<() => void> {
+  if (isTauri()) {
+    try {
+      const internals = (window as any).__TAURI_INTERNALS__
+      const target = { kind: 'Any' }
+      const handler = internals.transformCallback((event: { payload?: unknown }) => cb(event.payload))
+      const eventId = await internals.invoke('plugin:event|listen', { event: name, target, handler })
+      return () => {
+        void internals
+          .invoke('plugin:event|unlisten', { event: name, eventId })
+          .catch(() => {})
+      }
+    } catch {
+      return () => {}
+    }
+  }
   try {
     const mod = await import('../../wailsjs/runtime/runtime')
     const off = mod.EventsOn(name, cb)

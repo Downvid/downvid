@@ -88,6 +88,13 @@ describe('parseAnnouncement', () => {
     expect(doc.date).toBe('2026-10-18')
     expect(doc.signature).toBe('签名')
     expect(doc.blocks.map((b) => b.type)).toEqual(['h2', 'p', 'li'])
+    // 渲染组件直接吃原始 Markdown，frontmatter 不能混进正文
+    expect(doc.body).toBe('## 小标题\n\n段落\n\n- 列表项')
+  })
+
+  it('正文保留粗体等 Markdown 标记，交给通用 Markdown 组件解析', () => {
+    const doc = parseAnnouncement('---\ntitle: T\n---\n\n- **重点**：内容')
+    expect(doc.body).toContain('**重点**')
   })
 
   it('没有 frontmatter 时用默认标题，正文仍能解析', () => {

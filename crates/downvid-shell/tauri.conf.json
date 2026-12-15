@@ -4,8 +4,10 @@
   "version": "0.1.0",
   "identifier": "com.downvid.downvid",
   "build": {
-    "frontendDist": "/tmp/tauri-min/out",
-    "devUrl": "http://127.0.0.1:1420"
+    "beforeDevCommand": "pnpm --dir ../../app/frontend dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "pnpm --dir ../../app/frontend build",
+    "frontendDist": "../../app/frontend/dist"
   },
   "app": {
     "windows": [

@@ -18,8 +18,6 @@
     "bilibili-downloader",
     "douyin-downloader",
     "kuaishou-downloader",
-    "electron",
-    "vue3",
     "desktop-app",
     "cross-platform",
     "ffmpeg",
@@ -30,9 +28,7 @@
   ],
   "author": "DownVid <downvid@example.com>",
   "scripts": {
-    "dev": "vite",
     "demo:ui": "pnpm --dir app/frontend demo",
-    "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e:real": "node scripts/test-e2e-real.mjs",
@@ -53,44 +49,25 @@
     "verify:release": "node scripts/verify-release.mjs",
     "website:version": "node scripts/sync-website-version.mjs",
     "gen:update-manifest": "node scripts/gen-update-manifest.mjs",
-    "cnb:release": "node scripts/sync-cnb-release.mjs",
     "lint:workflows": "node scripts/lint-workflows.mjs",
     "check:frontend": "pnpm --dir app/frontend check",
     "lint:i18n:app": "node scripts/lint-frontend-i18n.mjs",
     "sync:changelog": "node scripts/sync-changelog.mjs --check",
-    "lint:website:preview": "node scripts/check-website-preview.mjs",
     "lint:appicon": "node scripts/lint-app-icon.mjs",
     "sync:announcements": "node scripts/sync-announcements.mjs"
   },
   "dependencies": {
-    "@material-symbols/font-400": "^0.50.0",
-    "bufferutil": "^4.2.0",
-    "marked": "^18.4.0",
-    "pinia": "^4.1.0",
-    "puppeteer-core": "^26.0.0",
-    "utf-8-validate": "^6.1.0"
+    "puppeteer-core": "^26.0.0"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
-    "@types/ws": "^8.18.2",
-    "postcss": "^8.5.34",
-    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vite": "^8.4.1",
-    "vite-plugin-electron": "^1.2.0",
-    "vite-plugin-electron-renderer": "^1.0.0",
-    "vitest": "^5.1.2",
-    "ws": "^8.23.1"
+    "vitest": "^5.1.2"
   },
-  "main": "dist-electron/main.js",
   "pnpm": {
     "onlyBuiltDependencies": [
-      "bufferutil",
-      "electron",
-      "esbuild",
-      "utf-8-validate"
+      "esbuild"
     ]
   }
 }

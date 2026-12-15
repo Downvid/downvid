@@ -183,4 +183,17 @@ docker pull ghcr.io/Downvid/downvid:latest
   it('空串返回空数组', () => {
     expect(extractChangelogFromReleaseNotes('')).toEqual([])
   })
+
+  it('硬换行的列表续行并回同一条，中文之间不多空格', () => {
+    const raw = `## 📝 更新内容
+
+- **不再因为一个镜像先回复就误报已是最新版本。** 发布源不可用时会如实说无法确认并允许重试。
+- **下载更新锁定版本。** 以前按下按钮会重新查一次最新版，
+  网络抖动时可能查到一个更新的版本。
+`
+    expect(extractChangelogFromReleaseNotes(raw)).toEqual([
+      '**不再因为一个镜像先回复就误报已是最新版本。** 发布源不可用时会如实说无法确认并允许重试。',
+      '**下载更新锁定版本。** 以前按下按钮会重新查一次最新版，网络抖动时可能查到一个更新的版本。',
+    ])
+  })
 })

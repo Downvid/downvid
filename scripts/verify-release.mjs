@@ -18,7 +18,8 @@
  * ## 校验内容
  *
  *   1. 存在 tag 对应的 Release，且**不是 draft / prerelease**
- *   2. 该 Release 带着三个平台的安装包（macOS 通用 / Windows x64 / Linux x64）
+ *   2. 该 Release 带着全部平台与发行格式的安装包
+ *      （macOS 通用 / Windows x64 / Linux x64 与 arm64 的 AppImage、tar.gz、deb、rpm）
  *
  * 应用内的自更新直接读 GitHub Releases 的产物列表（`app/internal/update`），
  * 所以「产物齐不齐」就是「自动更新能不能用」。
@@ -40,9 +41,18 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 
 /** 各平台必须存在的安装包——缺一个，对应平台的用户就升级不了 */
 const REQUIRED_ASSETS = [
-  [/^DownVid-Wails-mac-universal-\d[\w.]*\.zip$/, 'macOS 通用包'],
-  [/^DownVid-Wails-windows-x64-\d[\w.]*\.zip$/, 'Windows x64 包'],
-  [/^DownVid-Wails-linux-x64-\d[\w.]*\.tar\.gz$/, 'Linux x64 包'],
+  [/^DownVid-Wails-mac-universal-\d[\w.]*\.zip$/, 'macOS 通用包 (.zip)'],
+  [/^DownVid-Wails-mac-universal-\d[\w.]*\.dmg$/, 'macOS 通用安装包 (.dmg)'],
+  [/^DownVid-Wails-windows-x64-\d[\w.]*\.zip$/, 'Windows x64 便携包 (.zip)'],
+  [/^DownVid-Wails-windows-x64-\d[\w.]*-installer\.exe$/, 'Windows x64 安装器 (.exe)'],
+  [/^DownVid-Wails-linux-x64-\d[\w.]*\.AppImage$/, 'Linux x64 AppImage 免安装包'],
+  [/^DownVid-Wails-linux-x64-\d[\w.]*\.tar\.gz$/, 'Linux x64 便携包 (.tar.gz)'],
+  [/^DownVid-Wails-linux-x64-\d[\w.]*\.deb$/, 'Linux x64 Debian/Ubuntu 安装包 (.deb)'],
+  [/^DownVid-Wails-linux-x64-\d[\w.]*\.rpm$/, 'Linux x64 Fedora/RHEL 安装包 (.rpm)'],
+  [/^DownVid-Wails-linux-arm64-\d[\w.]*\.AppImage$/, 'Linux arm64 AppImage 免安装包'],
+  [/^DownVid-Wails-linux-arm64-\d[\w.]*\.tar\.gz$/, 'Linux arm64 便携包 (.tar.gz)'],
+  [/^DownVid-Wails-linux-arm64-\d[\w.]*\.deb$/, 'Linux arm64 Debian/Ubuntu 安装包 (.deb)'],
+  [/^DownVid-Wails-linux-arm64-\d[\w.]*\.rpm$/, 'Linux arm64 Fedora/RHEL 安装包 (.rpm)'],
 ]
 
 function readArg(name) {
@@ -124,7 +134,7 @@ if (problems.length) {
 
 if (missingAssets.length) {
   // `--allow-missing` 的语义是「平台产物缺失只警告」——Release 已经创建，
-  // 把它判红会让后面的 CNB 同步步骤被跳过，反而丢掉可用的镜像。
+  // 把它判红会让后面的官网清单提交步骤被跳过，用户就看不到这次发布。
   // draft / 没有 Release 不在豁免范围内，上面已经直接失败。
   if (!hasFlag('--allow-missing')) {
     console.error(`发布不完整：${tag}`)
@@ -140,5 +150,5 @@ if (missingAssets.length) {
 console.log(
   // GitHub API 返回的是 snake_case（published_at），这里两个都兜一下
   `发布校验通过：${tag} 已发布（${(release.published_at || release.publishedAt || release.created_at || '').slice(0, 10) || '时间未知'}），` +
-    `${assetNames.length} 个产物${missingAssets.length ? `，缺少 ${missingAssets.length} 个平台包（已允许）` : '，三个平台齐全'}。`,
+    `${assetNames.length} 个产物${missingAssets.length ? `，缺少 ${missingAssets.length} 个产物（已允许）` : '，全部平台与格式齐全'}。`,
 )

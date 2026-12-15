@@ -1,28 +1,26 @@
 //! DownVid 的 Tauri 外壳。
 //!
-//! # 为什么从 Slint 换成 Tauri
-//!
-//! Slint 的布局语义与 CSS 差距太大（`alignment` 是主轴属性、`Rectangle` 没有
-//! padding、文本属性不能当函数调用），每个页面都要靠截图反复试错。而项目里
-//! **已经有一份做完的 Svelte 界面**（1.76 万行，含样式、i18n、交互）。
-//! 换 Tauri 等于把这部分直接复用，WebView 渲染，CSS 布局可预测。
-//!
-//! 代价：包体比 Slint 大（要带 WebView，不过 macOS/Windows 用的是系统自带的），
-//! 常驻内存也更高。
+//! 直接复用仓库里已经做完的 Svelte 界面（含样式、i18n、交互），
+//! 由 WebView 渲染，避免在另一套 UI 框架里重写一遍。
 //!
 //! # 命令层与核心的分工
 //!
 //! 这一层**只做翻译**：前端传 JSON，转成 core 的类型，调用，再把结果转回 JSON。
 //! 业务规则一条都不写在这里——它们已经在 `downvid-core` 里被对拍与单测覆盖过了。
 
+mod download;
+mod extras;
+mod parse;
+
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use downvid_core::appdir::Env;
+use downvid_core::parse_run::ParseCache;
+use downvid_core::runner::Runner;
 use downvid_core::settings::{Settings, Store};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 /// 全局状态。
 ///
@@ -32,8 +30,10 @@ struct AppState {
     settings: Store,
     history_path: PathBuf,
     env: Env,
-    /// 是否正在下载。前端用它显示「有任务在跑」，避免重复点。
-    downloading: Arc<AtomicBool>,
+    /// 下载执行器：并发上限、进程树终止与进度解析都在 core 里。
+    runner: Arc<Runner>,
+    /// 解析结果缓存：条数与 TTL 上限由 core 的 `ParseCache` 保证。
+    parse_cache: ParseCache,
 }
 
 /// 命令结果。前端期望「失败靠 reject」，所以这里只返回成功形状。
@@ -62,7 +62,10 @@ fn fail(message: impl Into<String>) -> OpResult {
 
 #[tauri::command]
 fn get_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+    option_env!("DOWNVID_APP_VERSION")
+        .filter(|version| !version.is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+        .to_string()
 }
 
 #[tauri::command]
@@ -176,6 +179,29 @@ fn apply_patch(settings: &mut Settings, patch: &serde_json::Map<String, serde_js
     if let Some(value) = as_bool("accelerationEnabled") {
         settings.acceleration.enabled = Some(value);
     }
+    if let Some(value) = as_string("aria2Path") {
+        settings.acceleration.aria2_path = value;
+    }
+    if let Some(acceleration) = patch.get("acceleration").and_then(|v| v.as_object()) {
+        if let Some(enabled) = acceleration.get("enabled").and_then(|v| v.as_bool()) {
+            settings.acceleration.enabled = Some(enabled);
+        }
+        if let Some(value) = acceleration.get("maxConnections").and_then(|v| v.as_i64()) {
+            settings.acceleration.max_connections = value;
+        }
+        if let Some(value) = acceleration.get("aria2Path").and_then(|v| v.as_str()) {
+            settings.acceleration.aria2_path = value.to_string();
+        }
+    }
+    if let Some(paths) = patch.get("depPaths").and_then(|v| v.as_object()) {
+        let mut map = std::collections::BTreeMap::new();
+        for (kind, value) in paths {
+            if let Some(path) = value.as_str() {
+                map.insert(kind.clone(), path.to_string());
+            }
+        }
+        settings.dep_paths = map;
+    }
 }
 
 #[tauri::command]
@@ -188,10 +214,9 @@ fn reset_settings(state: State<'_, AppState>) -> OpResult {
 
 // ===== 历史 =====
 
-#[tauri::command]
-fn history_get(state: State<'_, AppState>) -> Result<Vec<serde_json::Value>, String> {
-    let mut records = downvid_core::history::load(&state.history_path)
-        .map_err(|err| err.to_string())?;
+fn history_view(state: &AppState) -> Result<Vec<serde_json::Value>, String> {
+    let mut records =
+        downvid_core::history::load(&state.history_path).map_err(|err| err.to_string())?;
     downvid_core::history::sort_by_created_desc(&mut records);
     downvid_core::history::attach_file_state(&mut records, None);
     records
@@ -200,36 +225,69 @@ fn history_get(state: State<'_, AppState>) -> Result<Vec<serde_json::Value>, Str
         .collect()
 }
 
+fn emit_history(app: &AppHandle, state: &AppState) {
+    if let Ok(rows) = history_view(state) {
+        let _ = app.emit("history:updated", rows);
+    }
+}
+
 #[tauri::command]
-fn history_add(state: State<'_, AppState>, record: serde_json::Value) -> OpResult {
+fn history_get(state: State<'_, AppState>) -> Result<Vec<serde_json::Value>, String> {
+    history_view(&state)
+}
+
+#[tauri::command]
+fn history_add(app: AppHandle, state: State<'_, AppState>, record: serde_json::Value) -> OpResult {
     let record: downvid_core::history::Record = match serde_json::from_value(record) {
         Ok(record) => record,
         Err(err) => return fail(format!("历史记录格式不对：{err}")),
     };
     let existing = downvid_core::history::load(&state.history_path).unwrap_or_default();
-    let id = record.id.clone();
+    let id = if record.id.is_empty() {
+        format!(
+            "{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        )
+    } else {
+        record.id.clone()
+    };
     let created_at = record.created_at.clone();
     let next = downvid_core::history::upsert(existing, record, &id, &created_at, None);
     match downvid_core::history::save(&state.history_path, &next) {
-        Ok(()) => ok(),
+        Ok(()) => {
+            emit_history(&app, &state);
+            ok()
+        }
         Err(err) => fail(err.to_string()),
     }
 }
 
 #[tauri::command]
-fn history_delete(state: State<'_, AppState>, id: String) -> OpResult {
+fn history_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> OpResult {
     let records = downvid_core::history::load(&state.history_path).unwrap_or_default();
-    let remaining: Vec<_> = records.into_iter().filter(|record| record.id != id).collect();
+    let remaining: Vec<_> = records
+        .into_iter()
+        .filter(|record| record.id != id)
+        .collect();
     match downvid_core::history::save(&state.history_path, &remaining) {
-        Ok(()) => ok(),
+        Ok(()) => {
+            emit_history(&app, &state);
+            ok()
+        }
         Err(err) => fail(err.to_string()),
     }
 }
 
 #[tauri::command]
-fn history_clear(state: State<'_, AppState>) -> OpResult {
+fn history_clear(app: AppHandle, state: State<'_, AppState>) -> OpResult {
     match downvid_core::history::save(&state.history_path, &[]) {
-        Ok(()) => ok(),
+        Ok(()) => {
+            emit_history(&app, &state);
+            ok()
+        }
         Err(err) => fail(err.to_string()),
     }
 }
@@ -242,7 +300,10 @@ fn history_clear(state: State<'_, AppState>) -> OpResult {
 /// 找到路径，再起一次 `--version` 拿版本——探测逻辑本身在核心里，
 /// 这一层只负责拼成前端要的形状。
 #[tauri::command]
-fn detect_dependencies(state: State<'_, AppState>, manual: Option<serde_json::Value>) -> Vec<serde_json::Value> {
+fn detect_dependencies(
+    state: State<'_, AppState>,
+    manual: Option<serde_json::Value>,
+) -> Vec<serde_json::Value> {
     let manual_paths: std::collections::BTreeMap<String, String> = manual
         .and_then(|value| serde_json::from_value(value).ok())
         .unwrap_or_default();
@@ -279,7 +340,10 @@ fn probe_version(path: &std::path::Path) -> Option<String> {
         .ok()?;
     if !output.status.success() {
         // ffmpeg 不认 --version，用 -version 再试一次
-        let retry = std::process::Command::new(path).arg("-version").output().ok()?;
+        let retry = std::process::Command::new(path)
+            .arg("-version")
+            .output()
+            .ok()?;
         return String::from_utf8_lossy(&retry.stdout)
             .lines()
             .next()
@@ -323,7 +387,7 @@ fn show_in_folder(path: String) -> OpResult {
     }
 }
 
-fn open_path_with_system(target: &str) -> std::io::Result<()> {
+pub(crate) fn open_path_with_system(target: &str) -> std::io::Result<()> {
     let status = if cfg!(target_os = "macos") {
         std::process::Command::new("open").arg(target).status()
     } else if cfg!(target_os = "windows") {
@@ -368,13 +432,8 @@ fn get_disk_space(dir: String) -> serde_json::Value {
 // ===== 更新 =====
 
 #[tauri::command]
-fn check_update(source: String) -> Result<serde_json::Value, String> {
-    let mut options = downvid_core::update::CheckOptions::new(get_version());
-    if source == "github" {
-        options.sources = vec![downvid_core::update::Source::GitHub];
-    } else if source == "cnb" {
-        options.sources = vec![downvid_core::update::Source::Cnb];
-    }
+fn check_update(_source: String) -> Result<serde_json::Value, String> {
+    let options = downvid_core::update::CheckOptions::new(get_version());
 
     match downvid_core::update::check(&options) {
         Ok(result) => Ok(serde_json::json!({
@@ -390,14 +449,18 @@ fn check_update(source: String) -> Result<serde_json::Value, String> {
         })),
         Err(err) => {
             // 失败也说清楚属于哪一类：前端据此显示「无法确认」而不是「已是最新」
-            Err(format!("{}:{}", downvid_core::update::error_code(&err), err))
+            Err(format!(
+                "{}:{}",
+                downvid_core::update::error_code(&err),
+                err
+            ))
         }
     }
 }
 
 #[tauri::command]
 fn is_downloading(state: State<'_, AppState>) -> bool {
-    state.downloading.load(Ordering::Relaxed)
+    state.runner.running_count() > 0
 }
 
 fn main() {
@@ -410,7 +473,8 @@ fn main() {
         settings: Store::new(&settings_path),
         history_path,
         env,
-        downloading: Arc::new(AtomicBool::new(false)),
+        runner: Arc::new(Runner::default()),
+        parse_cache: ParseCache::default(),
     };
 
     tauri::Builder::default()
@@ -430,11 +494,26 @@ fn main() {
             history_delete,
             history_clear,
             detect_dependencies,
+            parse::parse,
+            parse::parse_dump,
+            parse::classify_error,
+            parse::diagnostic,
+            extras::open_path,
+            extras::load_pending_tasks,
+            extras::save_pending_tasks,
+            extras::get_cookie_status,
+            extras::fetch_image,
+            extras::read_clipboard,
+            extras::pick_directory,
+            extras::pick_file,
+            extras::test_proxy,
             open_external,
             show_in_folder,
             get_disk_space,
             check_update,
             is_downloading,
+            download::start_download,
+            download::pause_download,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Tauri 失败");

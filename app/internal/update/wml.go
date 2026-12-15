@@ -11,18 +11,14 @@ package update
 // `install.type = external` 让它把校验过的安装包路径交回来，安装仍走
 // `install_*.go`（那是三平台真机验证过的路径）。
 //
-// ## 三条更新源，全部走 static 清单
+// ## 更新源只有 GitHub
 //
-// auto 并行检查 GitHub / CNB。两条都是**完整镜像**：各自的 manifest 指向自己
-// Release 的资产，所以任一条都能独立完成检查与下载。旧的
-// jsDelivr / gh-proxy / 官网链路已经移除，减少需要同步的中间层。
+// 清单随发布提交到仓库（`website/updates/manifest.github.json`），由 Cloudflare
+// Pages 托管在自有域名下，并用两个 raw 地址兜底。检查更新不调 api.github.com，
+// 不消耗未认证 API 的 60 次/小时配额，也不会因为 403 退化成「无法确认」。
 //
-// GitHub 也不再调 api.github.com：清单随发布提交到仓库
-// （`website/updates/manifest.github.json`），由 Cloudflare Pages 托管在自有域名下。
-// 这样检查更新不消耗未认证 API 的 60 次/小时配额，也不会因为 403 退化成「无法确认」。
-//
-// CNB 的 raw API 需要登录，清单作为固定 `update` Release 的公开资产提供。
-// Gitee 已于 1.15.1 移除（附件配额 1GB 占满，资产传不上去）。
+// Gitee 已于 1.15.1 移除（附件配额 1GB 占满，资产传不上去）；CNB 已移除，
+// 不再维护需要额外 token 的镜像发布流程。
 
 import (
 	"context"
@@ -38,21 +34,6 @@ const (
 	WMLAppID = "com.downvid.downvid"
 	// WMLChannel 对应 stable 通道，排除 prerelease。
 	WMLChannel = "stable"
-)
-
-// 两个镜像的清单地址。每个镜像的 manifest 都指向**自己的**资产：
-//
-//	GitHub —— 官网域名下的 manifest.github.json（源文件提交在仓库里，
-//	          由 Cloudflare Pages 托管；国内外都能直接读，不依赖 raw 域名）
-//	CNB    —— yxxbc/downvid 的固定 update Release 资产 manifest.cnb.json
-//
-// 两者都是普通 HTTPS 直链，客户端不需要任何 token，也不经过任何 API。
-// CNB 的 raw API 需要登录，所以清单放在 Release 资产里。
-//
-// Gitee 已移除：仓库附件配额 1GB 被旧 Release 占满，新资产传不上去，
-// 清单永远停在 1.12.0，留着只是一条必然失败的请求。
-const (
-	wmlCNBManifestURL = "https://cnb.cool/yxxbc/downvid/-/releases/download/update/manifest.cnb.json"
 )
 
 // wmlGitHubManifestURLs 是 GitHub 清单的三条地址，按顺序尝试。
@@ -141,32 +122,15 @@ func WMLConfig(opts WMLOptions) *wmlupdate.Config {
 	}
 }
 
-// wmlSource 把用户选的更新源映射成 wmlUpdate 的 source。
-//
-// `auto` 比较两个源的有效版本，不以首个成功响应为准。两条都是完整镜像，
-// 清单里的资产 URL 指向各自的 Release，所以任何一条都能独立完成检查 + 下载。
-func wmlSource(source string, manifestURLs []string) wmlupdate.SourceConfig {
+// wmlSource 构造 wmlUpdate 的 static 源。参数保留是为了兼容现有调用方；
+// 所有旧源 id 现在都只走 GitHub。
+func wmlSource(_ string, manifestURLs []string) wmlupdate.SourceConfig {
 	githubURLs := wmlGitHubManifestURLs
-	cnbURL := wmlCNBManifestURL
 	if len(manifestURLs) > 0 {
-		// 测试里只给一两份 httptest 清单：两源都指向它，覆盖 auto 的比较逻辑。
-		githubURLs = manifestURLs[:1]
-		cnbURL = manifestURLs[len(manifestURLs)-1]
+		// 测试里给 httptest 清单地址，覆盖真实域名。
+		githubURLs = manifestURLs
 	}
-	switch NormalizeSource(source) {
-	case SourceGitHub:
-		return wmlStaticSource(githubURLs)
-	case SourceCNB:
-		return wmlStaticSource([]string{cnbURL})
-	default:
-		return wmlupdate.SourceConfig{
-			Type: wmlupdate.SourceNewest,
-			Sources: []wmlupdate.SourceConfig{
-				wmlStaticSource(githubURLs),
-				wmlStaticSource([]string{cnbURL}),
-			},
-		}
-	}
+	return wmlStaticSource(githubURLs)
 }
 
 // wmlStaticSource 用同一份清单的若干地址构造 static 源。
@@ -198,6 +162,11 @@ func wmlAssetRules() []wmlupdate.AssetRule {
 		{OS: "linux", Arch: "amd64", Match: "DownVid-linux-x64-{version}.AppImage", Format: "raw"},
 		{OS: "linux", Arch: "amd64", Match: "DownVid-linux-x64-{version}.tar.gz", Format: "tar.gz"},
 		{OS: "linux", Arch: "amd64", Match: "DownVid-linux-x64-{version}.deb", Format: "raw"},
+		{OS: "linux", Arch: "amd64", Match: "DownVid-linux-x64-{version}.rpm", Format: "raw"},
+		{OS: "linux", Arch: "arm64", Match: "DownVid-linux-arm64-{version}.AppImage", Format: "raw"},
+		{OS: "linux", Arch: "arm64", Match: "DownVid-linux-arm64-{version}.tar.gz", Format: "tar.gz"},
+		{OS: "linux", Arch: "arm64", Match: "DownVid-linux-arm64-{version}.deb", Format: "raw"},
+		{OS: "linux", Arch: "arm64", Match: "DownVid-linux-arm64-{version}.rpm", Format: "raw"},
 	}
 	return append(rules, wmlLegacyAssetRules()...)
 }
@@ -215,13 +184,18 @@ func wmlLegacyAssetRules() []wmlupdate.AssetRule {
 		{OS: "linux", Arch: "amd64", Match: "DownVid-Wails-linux-x64-{version}.AppImage", Format: "raw"},
 		{OS: "linux", Arch: "amd64", Match: "DownVid-Wails-linux-x64-{version}.tar.gz", Format: "tar.gz"},
 		{OS: "linux", Arch: "amd64", Match: "DownVid-Wails-linux-x64-{version}.deb", Format: "raw"},
+		{OS: "linux", Arch: "amd64", Match: "DownVid-Wails-linux-x64-{version}.rpm", Format: "raw"},
+		{OS: "linux", Arch: "arm64", Match: "DownVid-Wails-linux-arm64-{version}.AppImage", Format: "raw"},
+		{OS: "linux", Arch: "arm64", Match: "DownVid-Wails-linux-arm64-{version}.tar.gz", Format: "tar.gz"},
+		{OS: "linux", Arch: "arm64", Match: "DownVid-Wails-linux-arm64-{version}.deb", Format: "raw"},
+		{OS: "linux", Arch: "arm64", Match: "DownVid-Wails-linux-arm64-{version}.rpm", Format: "raw"},
 	}
 }
 
 // WMLInstallableKind 判断产物在当前平台能否自动安装。
 //
 // 这与 `PickInstallAsset` 的平台规则保持一致：macOS 只认 zip（内含 .app），
-// Windows 只认 NSIS installer，Linux 只认 AppImage（目前不发布）。
+// Windows 只认 NSIS installer，Linux 只认 AppImage（由 Linux 发布流程产出）。
 // 其他形态只用于发现版本，下载时必须拒绝。
 func WMLInstallableKind(name string) AssetKind {
 	kind := ClassifyAsset(name)

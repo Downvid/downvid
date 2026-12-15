@@ -82,10 +82,14 @@ type RunResult struct {
 	StartErr error
 }
 
-// Runner 管理正在运行的下载，支持按任务终止。
+// DefaultMaxConcurrent 是后端默认的并发下载上限，与前端同时最多三个任务一致。
+const DefaultMaxConcurrent = 3
+
+// Runner 管理正在运行的下载，支持按任务终止与全局并发上限。
 type Runner struct {
-	mu      sync.Mutex
-	running map[string]*runningTask
+	mu            sync.Mutex
+	running       map[string]*runningTask
+	maxConcurrent int
 }
 
 type runningTask struct {
@@ -94,13 +98,32 @@ type runningTask struct {
 	started bool
 }
 
-// NewRunner 创建下载管理器。
+// NewRunner 创建下载管理器（默认最多 3 个并发任务）。
 func NewRunner() *Runner {
-	return &Runner{running: map[string]*runningTask{}}
+	return NewRunnerWithLimit(DefaultMaxConcurrent)
 }
 
-// ErrAlreadyRunning 表示同一任务已有下载在进行。
-var ErrAlreadyRunning = errors.New("该任务已在下载中")
+// NewRunnerWithLimit 创建指定并发上限的下载管理器；n < 1 时按 1 处理。
+func NewRunnerWithLimit(n int) *Runner {
+	if n < 1 {
+		n = 1
+	}
+	return &Runner{running: map[string]*runningTask{}, maxConcurrent: n}
+}
+
+// MaxConcurrent 返回并发上限。
+func (r *Runner) MaxConcurrent() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.maxConcurrent
+}
+
+var (
+	// ErrAlreadyRunning 表示同一任务已有下载在进行。
+	ErrAlreadyRunning = errors.New("该任务已在下载中")
+	// ErrTooManyTasks 表示已达到全局并发上限。
+	ErrTooManyTasks = errors.New("已达并发上限，请排队")
+)
 
 // Run 执行一次下载（阻塞直到结束）。
 //
@@ -114,6 +137,11 @@ func (r *Runner) Run(taskID string, opts RunOptions) (RunResult, error) {
 	if _, exists := r.running[taskID]; exists {
 		r.mu.Unlock()
 		return RunResult{}, ErrAlreadyRunning
+	}
+	if len(r.running) >= r.maxConcurrent {
+		limit := r.maxConcurrent
+		r.mu.Unlock()
+		return RunResult{}, fmt.Errorf("%w（上限 %d）", ErrTooManyTasks, limit)
 	}
 	task := &runningTask{}
 	r.running[taskID] = task

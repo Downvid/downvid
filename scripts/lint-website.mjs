@@ -68,7 +68,7 @@ if (!owner || !repo) problems.push('shared/app.ts 未能解析出 owner/repo')
 
 // ===== 1. 无构建 / 多文件约定 =====
 // `updates/` 是唯一的目录例外：wmlUpdate 的 static manifest 必须和官网
-// 一起发布（客户端从自有域名读 GitHub 清单，CNB 清单另外上传）。
+// 一起发布（客户端从自有域名读 GitHub 清单）。
 // 它不参与页面构建，但必须被 Pages 原样托管，所以不能挪出 website/。
 const ALLOWED_FILES = ['index.html', 'styles.css', 'app.js', 'README.md']
 const ALLOWED_DIRS = ['updates']

@@ -76,9 +76,13 @@ xattr -cr /Applications/DownVid.app
 
 **错误信息：** `dlopen(): error loading libfuse.so.2` 或 `AppImages require FUSE to run`
 
-**原因：** AppImage 需要 FUSE 库才能运行。
+**原因：** AppImage 需要 FUSE 库才能挂载；这是系统级要求，不是应用依赖。
 
-**解决方案：**
+**解决方案（任选一种）：**
+
+- 不装 FUSE：直接使用 `.tar.gz` 便携包（解压运行 `./AppRun`），或运行
+  `./DownVid-*.AppImage --appimage-extract-and-run`（无需 FUSE 与 root）。
+- 安装 FUSE：
 
 ```bash
 # Ubuntu / Debian
@@ -102,21 +106,18 @@ sudo zypper install fuse2
 
 **可能原因和解决方案：**
 
-1. **GPU 兼容性问题**
-   - DownVid 已内置 GPU 兼容性修复，通常不会出现此问题
-   - 如果仍然出现，尝试在终端中运行：
+1. **GPU / WebView 渲染问题**
+   - macOS 与 Windows 使用系统 WebView，通常无需额外参数；先尝试重启应用或重启系统。
+   - Linux 使用 WebKitGTK，可在终端中禁用合成模式再启动：
      ```bash
-     # macOS
-     open -a DownVid --args --disable-gpu
-     
-     # Windows（在 CMD 中）
-     "C:\path\to\DownVid.exe" --disable-gpu
+     WEBKIT_DISABLE_COMPOSITING_MODE=1 ./DownVid-*.AppImage
      ```
+   - 仍无法恢复时可清空应用缓存（`userData` 缓存目录在设置页的「数据目录」下）。
 
 2. **系统版本过低**
    - macOS 需要 10.15 (Catalina) 或更高
    - Windows 需要 10 或更高
-   - Linux 需要支持 AppImage/FUSE 的发行版
+   - Linux 需要 64 位系统（x64 或 arm64）；AppImage 需 FUSE 或使用 `--appimage-extract-and-run`，也可用 `.deb` / `.rpm` / `.tar.gz`
 
 3. **内存不足**
    - 关闭其他占用内存的应用
@@ -395,9 +396,9 @@ DownVid 使用 yt-dlp 的 cookies.txt 格式（Netscape 格式）。
 **原因：** 你下载了 Intel 版本，正在通过 Rosetta 2 转译运行。
 
 **解决方案：**
-1. 下载 ARM64 版本（文件名中包含 `arm64`）
-2. 卸载 Intel 版本
-3. 安装 ARM64 版本
+1. 下载 `mac-universal` 安装包（同时包含 Apple 芯片与 Intel 版本）
+2. 卸载旧版本
+3. 覆盖安装即可，Apple 芯片会自动以原生方式运行
 
 ---
 
@@ -459,33 +460,30 @@ chmod +x DownVid-*.AppImage
 
 ---
 
-### 缺少 GUI 库
+### 缺少 GUI / WebKit 库
 
-**症状：** 提示缺少 `libgtk` 或其他 GUI 库。
+新版 Linux 安装包（AppImage / deb / rpm / tar.gz）已经把 GTK3、WebKitGTK 与剪贴板
+工具打进包内，正常使用**不需要**手动安装 `libgtk-3-0` / `libwebkit2gtk`。
 
-**解决方案：**
+只有在运行时仍提示缺少图形库，或你是从源码构建时才需要补系统开发包：
 
 ```bash
-# Ubuntu / Debian
-sudo apt install libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libuuid1 libsecret-1-0
+# Ubuntu / Debian（仅从源码构建时需要开发头文件）
+sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev
 
 # Fedora
-sudo dnf install gtk3 libnotify nss libXScrnSaver libXtst xdg-utils at-spi2-core uuid libsecret
-
-# Arch Linux
-sudo pacman -S gtk3 libnotify nss libxss libxtst xdg-utils at-spi2-core libsecret
+sudo dnf install gtk3-devel webkit2gtk4.1-devel
 ```
 
 ---
 
 ### Wayland 兼容性
 
-如果你使用 Wayland（如 GNOME 默认），DownVid 可能有显示问题。
+打包后的 AppRun 默认通过 XWayland（`GDK_BACKEND=x11`）运行，以避开 Wayland 下的崩溃。
+如果遇到显示或输入问题，可以显式再用 X11 后端启动：
 
-**解决方案：**
 ```bash
-# 强制使用 X11
-./DownVid-*.AppImage --ozone-platform-hint=auto
+GDK_BACKEND=x11 ./DownVid-*.AppImage
 ```
 
 ---

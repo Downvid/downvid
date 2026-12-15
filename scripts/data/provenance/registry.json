@@ -10,9 +10,9 @@
   },
   "totals": {
     "upstreamSignificantLines": 2707,
-    "retainedVerbatimLines": 144,
+    "retainedVerbatimLines": 143,
     "retainedPct": 5.3,
-    "registryFiles": 17
+    "registryFiles": 16
   },
   "files": {
     "electron/electron-env.d.ts": {
@@ -34,11 +34,11 @@
       "significantLines": 0,
       "upstreamLines": 0,
       "upstreamPct": 0,
-      "retainedElsewhere": 2.2,
+      "retainedElsewhere": 2.3,
       "homes": [
-        "app/frontend/src/lib/backend.ts(9)",
-        "tests/website-version.test.ts(4)",
-        "app/internal/parse/kuaishou.go(4)"
+        "app/frontend/src/lib/backend.ts(10)",
+        "app/frontend/src/lib/store.svelte.ts(5)",
+        "tests/website-version.test.ts(4)"
       ]
     },
     "electron/preload.ts": {
@@ -50,7 +50,6 @@
       "retainedElsewhere": 4.9,
       "homes": [
         "app/frontend/src/app.css(4)",
-        "docs/benchmark.html(2)",
         "tests/verify-release.test.ts(1)"
       ]
     },
@@ -86,8 +85,7 @@
       "upstreamPct": 0,
       "retainedElsewhere": 23.1,
       "homes": [
-        "app/frontend/src/app.css(12)",
-        "docs/benchmark.html(1)"
+        "app/frontend/src/app.css(12)"
       ]
     },
     "src/components/DownloadView.vue": {
@@ -101,17 +99,6 @@
         "app/frontend/src/lib/store.svelte.ts(3)",
         "app/frontend/src/lib/backend.ts(1)",
         "tests/website-version.test.ts(1)"
-      ]
-    },
-    "src/components/HelloWorld.vue": {
-      "origin": "upstream-relocated",
-      "upstreamPath": "src/components/HelloWorld.vue",
-      "significantLines": 0,
-      "upstreamLines": 0,
-      "upstreamPct": 0,
-      "retainedElsewhere": 5.9,
-      "homes": [
-        "docs/benchmark.html(1)"
       ]
     },
     "src/components/HistoryView.vue": {
@@ -169,10 +156,9 @@
       "significantLines": 0,
       "upstreamLines": 0,
       "upstreamPct": 0,
-      "retainedElsewhere": 32.1,
+      "retainedElsewhere": 31,
       "homes": [
-        "app/frontend/src/app.css(26)",
-        "docs/benchmark.html(5)"
+        "app/frontend/src/app.css(26)"
       ]
     },
     "src/types/index.ts": {
@@ -185,7 +171,7 @@
       "homes": [
         "app/frontend/src/lib/types.ts(15)",
         "app/frontend/src/lib/backend.ts(11)",
-        "app/frontend/src/lib/store.svelte.ts(6)"
+        "app/frontend/src/lib/store.svelte.ts(7)"
       ]
     },
     "src/vite-env.d.ts": {

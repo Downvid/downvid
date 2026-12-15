@@ -28,7 +28,9 @@ const I18N = {
     'dl.win.zip': 'Windows 便携版 (.zip)',
     'dl.mac.dmg': 'macOS 安装器 (.dmg)',
     'dl.mac.universal': 'macOS 便携 / 自更新包 (.zip)',
+    'dl.linux.appimage': 'Linux 免安装包 (.AppImage)',
     'dl.linux.deb': 'Linux 安装包 (.deb)',
+    'dl.linux.rpm': 'Linux 安装包 (.rpm)',
     'dl.linux.targz': 'Linux 便携包 (.tar.gz)',
     'dev.copy': '复制',
     'dev.copied': '已复制',
@@ -92,8 +94,6 @@ const I18N = {
     'demo.settings.downloaddir.hint': '默认保存至系统的 Downloads/DownVid 文件夹',
     'demo.settings.filenametpl': '文件名命名模板',
     'demo.settings.filenametpl.hint': '使用视频标题作为文件名',
-    'demo.settings.updatesource': '更新与镜像源',
-    'demo.settings.updatesource.hint': '自动降级（GitHub → CNB）',
     'demo.settings.theme': '外观主题',
     'demo.settings.theme.hint': '浅色 / 深色，或跟随系统',
     'demo.settings.themeauto': '跟随系统',
@@ -132,7 +132,9 @@ const I18N = {
     'dl.win.zip': 'Windows Portable (.zip)',
     'dl.mac.dmg': 'macOS Installer (.dmg)',
     'dl.mac.universal': 'macOS Portable / self-update (.zip)',
+    'dl.linux.appimage': 'Linux AppImage (no install)',
     'dl.linux.deb': 'Linux Package (.deb)',
+    'dl.linux.rpm': 'Linux Package (.rpm)',
     'dl.linux.targz': 'Linux Portable (.tar.gz)',
     'plat.macos': 'macOS',
     'plat.windows': 'Windows',
@@ -232,8 +234,6 @@ const I18N = {
     'demo.settings.downloaddir.hint': 'Saved to Downloads/DownVid by default',
     'demo.settings.filenametpl': 'Filename template',
     'demo.settings.filenametpl.hint': 'Use video title as the filename',
-    'demo.settings.updatesource': 'Update mirror',
-    'demo.settings.updatesource.hint': 'Auto fallback (GitHub → CNB)',
     'demo.settings.theme': 'Appearance theme',
     'demo.settings.theme.hint': 'Light / Dark, or follow system',
     'demo.settings.themeauto': 'System',
@@ -295,7 +295,8 @@ const PLATFORMS = [
 
 // 产物名模板：{version} 是版本号的位置。名字必须与 release.yml 的 build-wails
 // 产物对得上（pnpm lint:website 会逐条比对），否则改名后官网会静默挑不到产物。
-// primary = 该平台主推的产物（每个平台只有一份，macOS 的 universal 包同时覆盖两种芯片）。
+// primary = 该平台该架构主推的产物（Linux 的 x64 与 arm64 各有一份；macOS 的
+// universal 包同时覆盖两种芯片）。
 const ARTIFACTS = {
   windows: [
     { name: 'DownVid-Wails-windows-x64-{version}-installer.exe', key: 'dl.win.installer', arch: 'x64', primary: true },
@@ -306,8 +307,14 @@ const ARTIFACTS = {
     { name: 'DownVid-Wails-mac-universal-{version}.zip', key: 'dl.mac.universal', arch: 'arm64', selfUpdate: true },
   ],
   linux: [
-    { name: 'DownVid-Wails-linux-x64-{version}.deb', key: 'dl.linux.deb', arch: 'x64', primary: true },
+    { name: 'DownVid-Wails-linux-x64-{version}.AppImage', key: 'dl.linux.appimage', arch: 'x64', primary: true },
+    { name: 'DownVid-Wails-linux-x64-{version}.deb', key: 'dl.linux.deb', arch: 'x64' },
+    { name: 'DownVid-Wails-linux-x64-{version}.rpm', key: 'dl.linux.rpm', arch: 'x64' },
     { name: 'DownVid-Wails-linux-x64-{version}.tar.gz', key: 'dl.linux.targz', arch: 'x64' },
+    { name: 'DownVid-Wails-linux-arm64-{version}.AppImage', key: 'dl.linux.appimage', arch: 'arm64', primary: true },
+    { name: 'DownVid-Wails-linux-arm64-{version}.deb', key: 'dl.linux.deb', arch: 'arm64' },
+    { name: 'DownVid-Wails-linux-arm64-{version}.rpm', key: 'dl.linux.rpm', arch: 'arm64' },
+    { name: 'DownVid-Wails-linux-arm64-{version}.tar.gz', key: 'dl.linux.targz', arch: 'arm64' },
   ],
 };
 
@@ -586,7 +593,7 @@ function renderMenu(currentOs) {
       link.className = 'dl-item';
       link.setAttribute('href', item.asset.url);
       const label = document.createElement('span');
-      label.textContent = t(item.variant.key);
+      label.textContent = t(item.variant.key) + (group.os === 'linux' ? ' · ' + item.variant.arch.toUpperCase() : '');
       link.appendChild(label);
       const size = formatSize(item.asset.size);
       if (size) {

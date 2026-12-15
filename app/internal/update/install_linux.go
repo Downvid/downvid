@@ -16,6 +16,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // InstallLinux 用新的 AppImage 替换当前文件。
@@ -27,9 +28,18 @@ func InstallLinux(newAppImage string) error {
 		return errors.New("缺少安装包路径")
 	}
 
-	current, err := os.Executable()
-	if err != nil {
-		return errors.New("拿不到当前可执行文件路径")
+	// AppImage 运行时 os.Executable() 指向只读挂载点里的临时文件，
+	// 必须替换 APPIMAGE 指向的原始文件；没有 APPIMAGE 时退回可执行文件本身。
+	current := strings.TrimSpace(os.Getenv("APPIMAGE"))
+	if current == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return errors.New("拿不到当前可执行文件路径")
+		}
+		if isPackageManagerLinuxPath(exe) {
+			return errors.New("当前是系统包管理器安装的版本，请使用 apt/dnf 更新")
+		}
+		current = exe
 	}
 	// 解析符号链接：AppImage 常被软链到 ~/.local/bin
 	if resolved, err := filepath.EvalSymlinks(current); err == nil {

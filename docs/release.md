@@ -50,10 +50,10 @@ pnpm sync:changelog           # 内嵌的 CHANGELOG 副本必须与根部一致
 
 ### 2. 升版本号
 
-只改 `package.json` 的 `version`。更新通道有两条：GitHub、CNB。两份清单都由
+只改 `package.json` 的 `version`。更新通道只保留 GitHub。清单由
 `release.yml` 从本次产物自动生成，**不要手工编辑**：GitHub 的
 `website/updates/manifest.github.json` 由本地产物直接算哈希（不调 API），和官网版本号一起
-提交回 main；CNB 的清单作为固定 `update` Release 的资产上传。
+提交回 main。
 
 ### 3. 写 CHANGELOG
 
@@ -75,8 +75,8 @@ git push origin main --tags
 
 ### 5. 观察构建
 
-当前构建目标为 macOS 通用（Apple 芯片和 Intel）、Windows x64、Linux x64。
-三组并行构建；只要有产物就会发布，缺包会在正文和工作流日志提示。
+当前构建目标为 macOS 通用（Apple 芯片和 Intel）、Windows x64、Linux x64、Linux arm64。
+四组并行构建；只要有产物就会发布，缺包会在正文和工作流日志提示。
 构建失败时先排查原因，再按发布流程补齐：
 
 ```bash
@@ -85,7 +85,8 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 
 ### 6. 发布后核对
 
-- Release 页面产物齐全（三个平台的 zip / tar.gz）
+- Release 页面产物齐全（macOS 的 dmg / zip、Windows 的 installer.exe / zip、
+  Linux x64 与 arm64 的 AppImage / deb / rpm / tar.gz）
 - 下载一个安装包，确认能打开
 - 用**上一个版本**的应用检查一次「检查更新」，确认能发现新版本（这是更新链路唯一可靠的验证方式）
 
@@ -144,8 +145,8 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 部署被跳过等于域名上永远是最旧的一份清单，客户端会认真地说「已是最新版本」。
 
 > 同一个域名也托管更新清单（`/updates/manifest.github.json`）。为什么不再用
-> `raw.githubusercontent.com`：那个域名在国内多数网络不可达，而 GitHub 源是 `auto`
-> 两条里的第一条；换成自有域名后国内外都能直接读到同一份文件，CNB 继续做镜像。
+> `raw.githubusercontent.com`：那个域名在国内多数网络不可达；换成自有域名后国内外都能
+> 直接读到同一份文件。
 >
 > `wmlGitHubManifestURLs` 里保留 raw 作为**第二条**：域名未解析或 Pages 不可达时
 > 客户端会顺序回退。注意回退只处理「取不到」，不处理「取到了旧内容」——所以部署
@@ -170,17 +171,19 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 
 | 平台 | 产物名 |
 | --- | --- |
-| macOS（通用） | `DownVid-Wails-mac-universal-<version>.zip` |
-| Windows x64 | `DownVid-Wails-windows-x64-<version>.zip` |
-| Linux x64 | `DownVid-Wails-linux-x64-<version>.tar.gz` |
+| macOS（通用） | `DownVid-Wails-mac-universal-<version>.dmg` · `.zip` |
+| Windows x64 | `DownVid-Wails-windows-x64-<version>-installer.exe` · `.zip` |
+| Linux x64 | `DownVid-Wails-linux-x64-<version>.AppImage` · `.tar.gz` · `.deb` · `.rpm` |
+| Linux arm64 | `DownVid-Wails-linux-arm64-<version>.AppImage` · `.tar.gz` · `.deb` · `.rpm` |
 
 > Release 正文按 macOS、Windows、Linux 分组，每组先列架构，再列可下载的格式。
-> 同一个包的下载源排在同一行，不把系统绑到某一家镜像。GitHub 正文先只给 GitHub
-> 直链，镜像同步成功后才补上对应入口；CNB 的正文优先用本站，保留 GitHub
-> 备用。缺少的架构不造下载链接；新增已有命名规则下的产物会自动出现。
+> Linux 包自带 GTK / WebKitGTK 与剪贴板工具（`scripts/package-linux.sh` 负责打包四种格式）；
+> 官网按访问者芯片自动选择 x64 / arm64 的 AppImage 主下载。
+> 同一个包的下载源排在同一行。Release 正文与站内入口都指向 GitHub Release 直链。
+> 缺少的架构不造下载链接；新增已有命名规则下的产物会自动出现。
 
 `pnpm lint:website` 会比对官网模板与 `release.yml`；`scripts/verify-release.mjs`
-会在发布后核对三个包是否都挂上了。
+会在发布后核对全部平台与格式（共 12 个产物）是否都挂上了。
 
 ## 应用内自更新
 
@@ -214,7 +217,7 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 
 | 资源类型 | 是否代表装机 | 说明 |
 | --- | --- | --- |
-| 三种产物（`.zip` / `.tar.gz`） | ✅ 近似代表 | 用户主动下载，macOS 的 zip 同时用于自动更新 |
+| 安装包产物（`.zip` / `.dmg` / `.exe` / `.AppImage` / `.tar.gz` / `.deb` / `.rpm`） | ✅ 近似代表 | 用户主动下载，macOS 的 zip 与 Linux 的 AppImage 同时用于自动更新 |
 | GitHub API 的 release 请求 | ❌ 只是查询 | 网页、徽章、第三方工具都会请求；**客户端自更新已不再访问 API** |
 
 > 自更新走的是 static 清单 + 产物直链，**没有** API 请求；
@@ -267,7 +270,7 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 
 ### 更新源不可用
 
-自动检查会限时并行查询 **GitHub / CNB**。部分源不可用且没有找到新版时，界面显示
+自动检查只查询 **GitHub**。源不可用且没有找到新版时，界面显示
 「无法确认」，不是「已是最新」。用户可：
 - 在「设置 → 代理」配置代理后重试
 - 直接前往 Releases 页面手动下载
@@ -300,39 +303,26 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 > 旧名规则（`wmlLegacyAssetRules`）要等确认存量用户已经过完这一版再删；
 > 提前删掉的结果是那些用户连「有新版本」都看不到，而不是报错。
 
-### 镜像同步
+### 更新清单分发
 
-GitHub 与 CNB（`yxxbc/downvid`）都是完整镜像：清单里的资产 URL 指向各自的下载地址，
-客户端只读普通 HTTPS 直链。
+更新只保留 GitHub：清单里的资产 URL 指向 GitHub Release 下载地址，客户端只读普通 HTTPS 直链。
 
-- **源码**：`.github/workflows/sync-mirrors.yml` 在每次 push `main` 时同步。CNB 的完整历史含
-  CI 没有的旧 LFS 对象，所以推当前 tree 的快照（force push）。
-- **发布资产/清单**：`release.yml` 在 Release 创建后运行 `scripts/sync-cnb-release.mjs`，
-  `continue-on-error`。需要 Secret `CNB_TOKEN`；未配置时跳过并给 warning，不阻塞 GitHub Release。
 - GitHub 清单：`website/updates/manifest.github.json`，随发布提交回 main；客户端从
   `downvid.yxxbc.bid`（Cloudflare Pages）读取，raw 作为兜底，都不经过 GitHub API。
-- CNB 清单：固定 `update` Release 的 `manifest.cnb.json` 资产。CNB 的 raw API 需要登录，所以
-  客户端读公开的 Release 下载 URL。
-- 同步失败时 CNB 会停在上一版，但 GitHub 源不受影响。
+- `.github/workflows/sync-mirrors.yml` 与 `scripts/sync-cnb-release.mjs` 已删除；
+  Release 不再向 CNB 同步资产或清单。
 
 > **Gitee 已于 1.15.1 移除**：仓库附件配额 1GB 被旧 Release 占满，`v1.15.0` 起资产上传稳定
-> 400（`文件大小已超出仓库附件配额：1 GB`），清单停在 1.12.0。留着它只会让每次检查多一次
-> 必然失败的请求。旧设置里存着 `gitee` 的用户会被回退到 `auto`。
+> 400（`文件大小已超出仓库附件配额：1 GB`），清单停在 1.12.0。留在更新链路里只会让每次检查
+> 多一次必然失败的请求。**CNB 也已移除**，旧设置里存着 `auto / cnb / gitee` 的用户会被回退到 `github`。
 
-本地补同步（token 统一放在本地 skill 的 `tokens.env`）：
+本地重算清单（哈希由本地产物算，不调 API；提交回 main 后客户端从域名 / raw 读取）：
 
 ```bash
-set -a; source ~/.claude/skills/reop-all-sync/tokens.env; set +a
-
-# GitHub 清单（哈希由本地产物算，不调 API；提交回 main 后客户端从域名 / raw 读取）
 pnpm gen:update-manifest \
   --version 1.8.0 --tag v1.8.0 --artifacts artifacts \
   --notes-file /tmp/release-notes.github.md \
   --out website/updates/manifest.github.json
-
-pnpm cnb:release \
-  --version 1.8.0 --tag v1.8.0 --artifacts artifacts \
-  --notes-file /tmp/release-notes.md --out /tmp/manifest.cnb.json
 ```
 
 ## 依赖清单与发布的关系

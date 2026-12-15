@@ -34,28 +34,22 @@ use crate::version;
 pub enum Source {
     /// GitHub 清单：三条地址顺序回退。
     GitHub,
-    /// CNB 镜像：单一地址。
-    Cnb,
 }
 
 impl Source {
     pub fn id(&self) -> &'static str {
         match self {
             Self::GitHub => "github",
-            Self::Cnb => "cnb",
         }
     }
 }
 
-/// 默认清单地址。与 Go 侧 `wmlGitHubManifestURLs` / `wmlCNBManifestURL` 一致。
+/// 默认清单地址。与 Go 侧 `wmlGitHubManifestURLs` 一致。
 pub const GITHUB_MANIFESTS: [&str; 3] = [
     "https://downvid.yxxbc.bid/updates/manifest.github.json",
     "https://raw.githubusercontent.com/Downvid/downvid/main/website/updates/manifest.github.json",
     "https://raw.githubusercontent.com/yxxbc/downvid/main/website/updates/manifest.github.json",
 ];
-
-pub const CNB_MANIFEST: &str =
-    "https://cnb.cool/yxxbc/downvid/-/releases/download/update/manifest.cnb.json";
 
 /// 检查更新的参数。
 #[derive(Debug, Clone)]
@@ -78,7 +72,7 @@ impl CheckOptions {
     pub fn new(current_version: impl Into<String>) -> Self {
         Self {
             current_version: current_version.into(),
-            sources: vec![Source::GitHub, Source::Cnb],
+            sources: vec![Source::GitHub],
             timeout: Duration::from_secs(30),
             manifest_urls: None,
         }
@@ -300,52 +294,17 @@ fn hex(bytes: &[u8]) -> String {
 
 /// 检查是否有新版本。
 ///
-/// 语义与 Go 侧一致：每个源各取一份清单，取**版本最高**的那份；部分源失败且
-/// 没有找到新版时标记 `incomplete`，界面据此显示「无法确认」而不是「已是最新」。
+/// 语义与 Go 侧一致：只检查 GitHub 清单，三条地址顺序回退。
+/// 没有任何地址成功时返回 `NoSource`，绝不把失败误报成「已是最新」。
 pub fn check(options: &CheckOptions) -> Result<CheckResult, UpdateError> {
-    let sources = if options.sources.is_empty() {
-        vec![Source::GitHub, Source::Cnb]
-    } else {
-        options.sources.clone()
+    let urls = match &options.manifest_urls {
+        Some(map) if map.contains_key(&Source::GitHub) => map[&Source::GitHub].clone(),
+        Some(_) => GITHUB_MANIFESTS.iter().map(|u| u.to_string()).collect(),
+        None => GITHUB_MANIFESTS.iter().map(|u| u.to_string()).collect(),
     };
-
-    let mut best: Option<(Manifest, String)> = None;
-    let mut failed = Vec::new();
-
-    for source in &sources {
-        let urls = match (&options.manifest_urls, source) {
-            (Some(map), _) if map.contains_key(source) => map[source].clone(),
-            // 测试里没给这个源地址时退回真实地址：调用方只关心其中一个源
-            // 的情况下不必写全，但也绝不会静默拿到空列表。
-            (Some(_), Source::GitHub) => GITHUB_MANIFESTS.iter().map(|u| u.to_string()).collect(),
-            (Some(_), Source::Cnb) => vec![CNB_MANIFEST.to_string()],
-            (None, Source::GitHub) => GITHUB_MANIFESTS.iter().map(|u| u.to_string()).collect(),
-            (None, Source::Cnb) => vec![CNB_MANIFEST.to_string()],
-        };
-        match fetch_manifest(&urls, options.timeout) {
-            Ok(manifest) => {
-                let newer = match &best {
-                    None => true,
-                    Some((current, _)) => {
-                        version::compare(&manifest.version, &current.version).is_gt()
-                    }
-                };
-                if newer {
-                    best = Some((manifest, source.id().to_string()));
-                }
-            }
-            Err(errors) => failed.push(format!("{}：{}", source.id(), errors.join(" / "))),
-        }
-    }
-
-    let Some((manifest, source_id)) = best else {
-        return Err(UpdateError::NoSource(failed));
-    };
-
+    let manifest = fetch_manifest(&urls, options.timeout)
+        .map_err(|errors| UpdateError::NoSource(vec![format!("github：{}", errors.join(" / "))]))?;
     let available = version::is_newer(&manifest.version, &options.current_version);
-    // 只有「没有新版」时才受部分源失败影响：拿到了一个**确实更新**的版本，
-    // 结论是确定的，不必标 incomplete。
-    let incomplete = !available && !failed.is_empty();
 
     let platform = Platform::current();
     let arch = asset::current_arch();
@@ -358,9 +317,9 @@ pub fn check(options: &CheckOptions) -> Result<CheckResult, UpdateError> {
         published_at: manifest.published_at.clone(),
         available,
         asset: selected,
-        source: Some(source_id),
-        failed_sources: failed,
-        incomplete,
+        source: Some(Source::GitHub.id().to_string()),
+        failed_sources: Vec::new(),
+        incomplete: false,
     })
 }
 

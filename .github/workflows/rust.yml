@@ -2,7 +2,7 @@ name: Rust
 
 # Rust 迁移期间的守卫：新写的 crate 必须 fmt / clippy / test 全绿。
 #
-# 不设 matrix：目前在迁的都是纯逻辑，三个平台行为一致；等出现平台相关代码
+# 不设 matrix：目前在迁的都是纯逻辑，三个系统行为一致；等出现平台相关代码
 # （安装、进程树、路径）再加 macOS / Windows。
 #
 # 与 Go 的 CI 并行，互不阻塞 —— 迁移完成前 Go 仍是发布实现，不能让它变红。
@@ -49,9 +49,9 @@ jobs:
       # 但依赖一多就会变成每次几十秒。
       - uses: Swatinem/rust-cache@v2
 
-      # 只跑 downvid-core：downvid-ui 依赖 Slint，在 Linux runner 上要额外装
-      # fontconfig / xkbcommon 等系统开发包，没装好就是一次红叉。等界面骨架稳定、
-      # 系统依赖也验证过之后，再把 `-p downvid-core` 换成 `--workspace`。
+      # 只跑 downvid-core：downvid-shell 依赖 Tauri，在 Linux runner 上要额外装
+      # webkit2gtk / GTK 开发包，没装好就是一次红叉。等外壳稳定、系统依赖也
+      # 验证过之后，再把 `-p downvid-core` 换成 `--workspace`。
       # （`cargo fmt --all` 没有这个问题：它不编译。）
       - name: 格式
         run: cargo fmt --all -- --check

@@ -138,9 +138,8 @@ jobs:
     name: 构建 · Wails 单文件产物
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    # 必须用 22.04：24.04 的软件源里只剩 webkit2gtk-4.1，而 Wails v2.16
-    # 默认找 4.0（要加 `-tags webkit2_41` 才用 4.1），装不上就直接 exit 100。
-    # release.yml 的构建矩阵同样固定在 22.04。
+    # 必须用 22.04：24.04 的软件源包名与仓库约定不同；release.yml 的构建矩阵
+    # 同样固定在 22.04。构建脚本显式带 `-tags webkit2_41`，使用 4.1 开发包。
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -158,14 +157,13 @@ jobs:
       - uses: pnpm/action-setup@v6
 
       # Linux 构建 Wails 需要 cgo 链接 GTK / WebKit。
-      # Wails v2.16 默认找 webkit2gtk-4.0（加 `-tags webkit2_41` 才用 4.1），
-      # 只装 4.1 会以「Package webkit2gtk-4.0 was not found」失败。
+      # app/scripts/build.sh 固定带 `-tags webkit2_41`，因此这里装 4.1 开发包。
       - name: 安装构建依赖
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config \
-            libgtk-3-dev libwebkit2gtk-4.0-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev
 
       - name: 安装 Wails CLI
