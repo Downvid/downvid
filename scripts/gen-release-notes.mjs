@@ -302,13 +302,7 @@ const changelogBody = extractChangelog()
 
 const LOGO_URL = `https://raw.githubusercontent.com/${OWNER}/${REPO}/main/app/build/appicon.png`
 
-// zzz 引流横幅：SVG 长条图（GitHub 会剥掉内联 style，所以横幅必须用图片），
-// 放在正文最顶部与最底部。图片路径由 raw.githubusercontent.com 从 main 分支读取。
-const ZZZ_BANNER = `<p align="center"><a href="https://github.com/dhjfgks/zzz" target="_blank" rel="noopener noreferrer"><img src="https://raw.githubusercontent.com/${OWNER}/${REPO}/main/docs/asses/zzz-banner.svg" alt="🔥 如果你想要创建这么火的项目，可以使用 github.com/dhjfgks/zzz" /></a></p>`
-
 const body = `<!-- 此正文由 scripts/gen-release-notes.mjs 生成，请勿手动编辑 -->
-
-${ZZZ_BANNER}
 
 ## 📝 更新内容 / What's Changed
 
@@ -321,8 +315,6 @@ ${changelogBody || `DownVid v${version} 发布。详见 [CHANGELOG.md](https://g
 ${badgeStrip}
 
 ${downloadTable}
-
-${ZZZ_BANNER}
 `
 
 process.stdout.write(body)

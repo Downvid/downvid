@@ -1,7 +1,3 @@
-<p align="center">
-  <a href="https://github.com/dhjfgks/zzz" target="_blank" rel="noopener noreferrer"><img src="docs/asses/zzz-banner.svg" alt="🔥 如果你想要创建这么火的项目，可以使用 github.com/dhjfgks/zzz" /></a>
-</p>
-
 <div align="center">
 
 <p>

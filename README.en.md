@@ -1,7 +1,3 @@
-<p align="center">
-  <a href="https://github.com/dhjfgks/zzz" target="_blank" rel="noopener noreferrer"><img src="docs/asses/zzz-banner.en.svg" alt="🔥 Want to build a project this hot? Try: github.com/dhjfgks/zzz" /></a>
-</p>
-
 <div align="center">
 
 <p>
