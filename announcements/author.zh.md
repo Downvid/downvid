@@ -1,28 +1,28 @@
 ---
-title: v1.14.0 已发布：抖音短链、下载进度与判重都修好了
-date: 2026-12-06
+title: DownVid 正在迁移到 Tauri + Rust，需要贡献者
+date: 2026-12-15
 signature: Black Cat
 ---
 
-## 这一版修了什么
+## 我们需要你
 
-v1.14.0 是一次以「把旧账清干净」为主的更新，几个长期被反馈的问题都处理了：
+DownVid 正在从 Wails + Go 迁移到 Tauri + Svelte + Rust，同时还在补齐 Linux 多架构打包、插件系统、依赖安装与自动更新等能力。项目目前非常需要新的贡献者一起把这些事情做完，哪怕只是一次小修复、一篇文档或一个测试都很有帮助。
 
-- **抖音分享短链不再要求配 Cookie**：改用本机 Chrome / Edge 的临时会话完成解析，直接粘分享文案就能下。
-- **下载进度不再卡在 99%**：视频与音频两条流按整体推进，速度与剩余时间也不会再冻住。
-- **同分辨率的不同格式不再只出一个文件**：144P 与 144P 60fps 会分别命名。
-- **判重按「视频 ID + 产物」**：同一条视频的短链不再被当成两条，换清晰度仍可继续下。
-- **重新下载不再越点越慢**：历史与任务恢复文件不再内嵌几百 KB 的封面。
+## 可以参与的方向
 
-## 有问题欢迎随时提 Issue 或 PR
+- **Rust 迁移**：把解析、下载、插件宿主、依赖管理与更新安装等能力迁到 `crates/downvid-core`。
+- **界面与体验**：Svelte 前端适配、无障碍、i18n，以及下载与解析流程的问题修复。
+- **Linux 支持**：不同发行版、架构与 AppImage / deb / rpm / tar.gz 的打包与验证。
+- **插件生态**：编写站点解析插件，或完善插件宿主与开发文档。
+- **文档与测试**：补充中英文文档、复现问题、为已有逻辑补测试。
 
-使用过程中如果遇到解析失败、下载异常、新站点支持需求，或者有体验上的改进建议，欢迎直接去仓库提交 **Issue** 或 **PR**——我最近维护响应都很快的，看到就会第一时间跟进处理。
+## 如何开始
 
-- 提交问题或建议：[GitHub Issues](https://github.com/Downvid/downvid/issues)
-- 贡献代码或插件：[GitHub Pull Requests](https://github.com/Downvid/downvid/pulls)
+不需要先成为核心维护者，直接来仓库认领 Issue 或提交 PR 即可：
 
-## 也欢迎自己写插件
+- 查看问题与需求：[GitHub Issues](https://github.com/Downvid/downvid/issues)
+- 提交代码或文档：[GitHub Pull Requests](https://github.com/Downvid/downvid/pulls)
+- 阅读开发指南：[开发文档](https://github.com/Downvid/downvid/blob/main/docs/development.md)
+- 编写站点插件：[插件开发指南](https://github.com/Downvid/downvid/blob/main/docs/dev/plugins.md)
 
-站点解析已经支持独立插件系统，几十行 JavaScript 就能让 DownVid 认识新站点；断点续传、并发分块与进度显示仍由主程序统一负责。详细协议与示例见：
-
-[插件开发指南](https://github.com/Downvid/downvid/blob/main/docs/dev/plugins.md)
+如果暂时没时间写代码，也欢迎帮忙测试新版本、反馈问题、改进文档或推荐给需要的朋友。

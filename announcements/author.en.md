@@ -1,28 +1,28 @@
 ---
-title: v1.14.0 is out — Douyin short links, progress and dedupe all fixed
-date: 2026-12-06
+title: DownVid is moving to Tauri + Rust and needs contributors
+date: 2026-12-15
 signature: Black Cat
 ---
 
-## What changed in this release
+## We need your help
 
-v1.14.0 is mostly about clearing long-standing bugs that kept being reported:
+DownVid is migrating from Wails + Go to Tauri + Svelte + Rust while still improving Linux multi-architecture packaging, the plugin system, dependency installation, and auto-updates. The project needs new contributors to help finish this work — a small bug fix, a documentation update, or a single test makes a real difference.
 
-- **Douyin share links no longer need cookies**: parsing now uses a temporary session of your local Chrome / Edge, so pasting a share message just works.
-- **Progress no longer sticks at 99%**: video and audio streams advance as one overall percentage, and speed / ETA no longer freeze.
-- **Formats that share a resolution no longer collapse into one file**: 144P and 144P 60fps are named separately.
-- **Dedupe is keyed on video ID + variant**: short links to the same video are no longer treated as two, and picking another quality still works.
-- **Re-downloading no longer gets slower each time**: history and task restore files no longer embed hundreds of KB of cover images.
+## Areas where you can help
 
-## Feel free to open an Issue or PR
+- **Rust migration**: move parsing, downloads, the plugin host, dependency management, and update installation into `crates/downvid-core`.
+- **UI and UX**: Svelte frontend work, accessibility, i18n, and fixes to parsing and download flows.
+- **Linux support**: packaging and verification for different distributions, architectures, and AppImage / deb / rpm / tar.gz builds.
+- **Plugin ecosystem**: write site plugins, or improve the plugin host and developer documentation.
+- **Docs and tests**: expand Chinese/English docs, reproduce issues, and add tests for existing logic.
 
-If you run into parsing errors, download issues, want support for a new site, or have ideas to make DownVid better, please open an **Issue** or **PR** on GitHub — I've been actively maintaining the repo with quick turnaround lately and will follow up promptly.
+## How to get started
 
-- Report bugs or request features: [GitHub Issues](https://github.com/Downvid/downvid/issues)
-- Contribute code or fixes: [GitHub Pull Requests](https://github.com/Downvid/downvid/pulls)
+You do not need to be a core maintainer first — pick up an Issue or open a PR on GitHub:
 
-## Writing a plugin
+- Report issues or request features: [GitHub Issues](https://github.com/Downvid/downvid/issues)
+- Contribute code or docs: [GitHub Pull Requests](https://github.com/Downvid/downvid/pulls)
+- Read the development guide: [Development docs](https://github.com/Downvid/downvid/blob/main/docs/development.md)
+- Write a site plugin: [Plugin development guide](https://github.com/Downvid/downvid/blob/main/docs/dev/plugins.md)
 
-DownVid also supports an isolated plugin system — a few dozen lines of JavaScript can add support for a new site while resume, concurrent chunks, and progress tracking continue to work natively. See the guide:
-
-[Plugin development guide](https://github.com/Downvid/downvid/blob/main/docs/dev/plugins.md)
+If you do not have time to write code, testing new releases, reporting bugs, improving docs, or sharing the project with others is equally valuable.
