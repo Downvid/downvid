@@ -5,12 +5,14 @@
 //! 进度解析全部由 core 负责。
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use downvid_core::appdir::Env;
 use downvid_core::download_args::{self, Acceleration, AudioTrack, BuildContext, Options};
+use downvid_core::fetch::{self, Cancel, DirectError, DirectOptions, download_direct};
 use downvid_core::jsruntime;
-use downvid_core::progress::{Event, MergingKind};
+use downvid_core::progress::{Event, MergingKind, format_bytes, format_eta};
 use downvid_core::runner::{RunOptions, Runner};
 use downvid_core::settings::Settings;
 use serde::{Deserialize, Serialize};
@@ -44,6 +46,8 @@ pub(crate) struct DownloadRequest {
     pub filename_template: String,
     #[serde(default)]
     pub direct_url: String,
+    #[serde(default)]
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -129,6 +133,106 @@ fn non_empty(value: &str) -> Option<String> {
         None
     } else {
         Some(value.to_string())
+    }
+}
+
+fn resolve_output_dir(request: &DownloadRequest, settings: &Settings, env: &Env) -> PathBuf {
+    let requested = request.output_dir.trim();
+    if !requested.is_empty() {
+        PathBuf::from(requested)
+    } else if !settings.download_dir.trim().is_empty() {
+        PathBuf::from(settings.download_dir.trim())
+    } else {
+        env.downloads_dir()
+    }
+}
+
+/// 直链路径的文件名：只实现模板里常用的几个占位符。
+///
+/// 不追求与 yt-dlp 完全等价：直链拿不到 info JSON，能填的字段本来就少。
+/// 认不出来的占位符原样保留；路径分隔符必须替换，否则模板里的 `../` 会写到
+/// 下载目录之外。
+pub(crate) fn direct_filename(template: &str, request: &DownloadRequest) -> String {
+    let ext = if request.download_mode == "audio" {
+        "m4a"
+    } else {
+        "mp4"
+    };
+    let title = if request.title.is_empty() {
+        request.task_id.as_str()
+    } else {
+        request.title.as_str()
+    };
+    let mut name = template.to_string();
+    for (from, to) in [
+        ("%(title)s", title),
+        ("%(id)s", request.task_id.as_str()),
+        ("%(ext)s", ext),
+        ("%(uploader)s", ""),
+    ] {
+        name = name.replace(from, to);
+    }
+    if !name.to_lowercase().ends_with(&format!(".{ext}")) {
+        name.push('.');
+        name.push_str(ext);
+    }
+    name.chars()
+        .map(|ch| match ch {
+            '/' | '\\' | '\0' => '-',
+            other => other,
+        })
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn is_douyin_media_url(raw: &str) -> bool {
+    let Some(rest) = raw.strip_prefix("https://") else {
+        return false;
+    };
+    if rest.contains('@') {
+        return false;
+    }
+    let Some((authority, path_and_query)) = rest.split_once('/') else {
+        return false;
+    };
+    if authority.contains(':') {
+        return false;
+    }
+    let host = authority.to_ascii_lowercase();
+    if host != "douyinvod.com" && !host.ends_with(".douyinvod.com") {
+        return false;
+    }
+    let path = path_and_query
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
+    path.ends_with(".mp4") || (path.contains("/video/tos/") && !path.ends_with("/video/tos"))
+}
+
+pub(crate) fn describe_direct_error(err: &DirectError, page_url: &str) -> String {
+    match err {
+        DirectError::Network { timeout: true, .. } => "下载连接超时，请检查网络后重试".to_string(),
+        DirectError::Network { .. } => "视频直链请求失败，请检查连接后重试".to_string(),
+        _ => {
+            let renew = if is_douyin_media_url(page_url) {
+                "请重新复制可播放的视频文件链接"
+            } else {
+                "请重新解析后再试"
+            };
+            let msg = err.to_string();
+            if msg.contains("403") {
+                format!("平台拒绝了这次下载（403），直链可能已过期：{renew}")
+            } else if msg.contains("404") {
+                format!("直链已失效（404）：{renew}")
+            } else if msg.contains("超时") {
+                "下载连接超时：网络不稳定或直链已失效，请重试".to_string()
+            } else {
+                msg
+            }
+        }
     }
 }
 
@@ -326,11 +430,6 @@ fn prepare_download(
     if request.task_id.trim().is_empty() || request.url.trim().is_empty() {
         return Err(StartDownloadResult::fail("缺少 taskId 或 url"));
     }
-    if !request.direct_url.trim().is_empty() {
-        return Err(StartDownloadResult::fail(
-            "直链下载尚未迁移到 Rust 核心，请先使用 yt-dlp 路径",
-        ));
-    }
 
     let manual = manual_paths(settings);
     let Some(ytdlp_path) = downvid_core::appdir::find_tool(env, "yt-dlp", &manual) else {
@@ -368,16 +467,7 @@ fn prepare_download(
         ));
     }
 
-    let output_dir = {
-        let requested = request.output_dir.trim();
-        if !requested.is_empty() {
-            std::path::PathBuf::from(requested)
-        } else if !settings.download_dir.trim().is_empty() {
-            std::path::PathBuf::from(settings.download_dir.trim())
-        } else {
-            env.downloads_dir()
-        }
-    };
+    let output_dir = resolve_output_dir(request, settings, env);
     if let Err(err) = std::fs::create_dir_all(&output_dir) {
         return Err(StartDownloadResult::fail(format!(
             "无法创建下载目录 {}：{err}",
@@ -404,6 +494,134 @@ fn prepare_download(
     })
 }
 
+/// 启动一次直链下载（抖音/快手），不经过 yt-dlp。
+///
+/// 与 yt-dlp 路径共用进度事件名、并发上限与历史落盘时机；差异只在「谁来拉字节」。
+fn start_direct_download(
+    app: &AppHandle,
+    state: &AppState,
+    request: &DownloadRequest,
+    settings: &Settings,
+) -> StartDownloadResult {
+    let output_dir = resolve_output_dir(request, settings, &state.env);
+    if let Err(err) = std::fs::create_dir_all(&output_dir) {
+        return StartDownloadResult::fail(format!(
+            "无法创建下载目录 {}：{err}",
+            output_dir.display()
+        ));
+    }
+    let template = if request.filename_template.is_empty() {
+        settings.filename_template.as_str()
+    } else {
+        request.filename_template.as_str()
+    };
+    let output_path = output_dir.join(direct_filename(template, request));
+    let output_path_str = output_path.to_string_lossy().to_string();
+
+    let acceleration = Acceleration {
+        enabled: settings.acceleration.enabled,
+        max_connections: settings.acceleration.max_connections,
+    };
+    let connections = download_args::acceleration_connections(Some(&acceleration));
+    let proxy = if settings.bypass_proxy {
+        String::new()
+    } else {
+        settings.proxy.clone()
+    };
+
+    let cancel = Cancel::new();
+    {
+        let mut direct = state
+            .direct_cancels
+            .lock()
+            .expect("direct cancels mutex poisoned");
+        if direct.contains_key(&request.task_id) {
+            return StartDownloadResult::fail("该任务已在运行");
+        }
+        direct.insert(request.task_id.clone(), cancel.clone());
+    }
+
+    let task_id = request.task_id.clone();
+    let url = request.url.clone();
+    let direct_url = request.direct_url.trim().to_string();
+    let page_url = request.url.clone();
+
+    let app_handle = app.clone();
+    let progress_app = app.clone();
+    let cancels = Arc::clone(&state.direct_cancels);
+    let task_id_for_thread = task_id.clone();
+    let url_for_thread = url.clone();
+    let output_for_thread = output_path_str.clone();
+    let progress_task_id = task_id.clone();
+    let progress_url = url.clone();
+    let progress_output = output_path_str.clone();
+
+    let on_progress: fetch::DirectProgressCallback = Arc::new(move |progress| {
+        let mut out = DownloadProgress::base(&progress_task_id, &progress_url, "downloading");
+        out.percent = progress.percent;
+        out.total_size = non_empty(&format_bytes(progress.total));
+        if progress.speed_bps > 0.0 {
+            out.speed = non_empty(&format!("{}/s", format_bytes(progress.speed_bps as i64)));
+        }
+        if progress.eta_sec > 0 {
+            out.eta = non_empty(&format_eta(progress.eta_sec as f64));
+        }
+        out.total_bytes = progress.total;
+        out.bytes_done = progress.downloaded;
+        out.speed_bps = progress.speed_bps;
+        out.eta_sec = progress.eta_sec as f64;
+        out.stream_index = 0;
+        out.stream_count = 1;
+        out.stream_percent = progress.percent;
+        out.file_path = Some(progress_output.clone());
+        let _ = progress_app.emit("download:progress", out);
+    });
+
+    let spawned = std::thread::Builder::new()
+        .name(format!("downvid-direct-{task_id}"))
+        .spawn(move || {
+            let options = DirectOptions {
+                cdn_url: direct_url,
+                page_url,
+                output_path: output_for_thread.clone(),
+                connections,
+                proxy,
+                cancel,
+                on_progress: Some(on_progress),
+            };
+            let result = download_direct(&options);
+            if let Ok(mut direct) = cancels.lock() {
+                direct.remove(&task_id_for_thread);
+            }
+            let payload = match result {
+                Ok(result) => {
+                    DownloadProgress::completed(&task_id_for_thread, &url_for_thread, &result.path)
+                }
+                Err(DirectError::Cancelled) => DownloadProgress::paused(
+                    &task_id_for_thread,
+                    &url_for_thread,
+                    &output_for_thread,
+                ),
+                Err(err) => DownloadProgress::failed(
+                    &task_id_for_thread,
+                    &url_for_thread,
+                    describe_direct_error(&err, &url_for_thread),
+                ),
+            };
+            let _ = app_handle.emit("download:progress", payload);
+        });
+
+    match spawned {
+        Ok(_) => StartDownloadResult::ok(),
+        Err(err) => {
+            if let Ok(mut direct) = state.direct_cancels.lock() {
+                direct.remove(&task_id);
+            }
+            StartDownloadResult::fail(format!("无法启动下载线程：{err}"))
+        }
+    }
+}
+
 /// 启动一次下载。立即返回，进度与结果通过 `download:progress` 事件推送。
 #[tauri::command]
 pub(crate) fn start_download(
@@ -411,11 +629,26 @@ pub(crate) fn start_download(
     state: State<'_, AppState>,
     request: DownloadRequest,
 ) -> StartDownloadResult {
-    if !request.task_id.trim().is_empty() && state.runner.is_running(&request.task_id) {
+    if request.task_id.trim().is_empty() || request.url.trim().is_empty() {
+        return StartDownloadResult::fail("缺少 taskId 或 url");
+    }
+    let direct_count = state
+        .direct_cancels
+        .lock()
+        .map(|map| map.len())
+        .unwrap_or(0);
+    let direct_running = state
+        .direct_cancels
+        .lock()
+        .map(|map| map.contains_key(&request.task_id))
+        .unwrap_or(false);
+    if !request.task_id.trim().is_empty()
+        && (state.runner.is_running(&request.task_id) || direct_running)
+    {
         return StartDownloadResult::fail("该任务已在运行");
     }
     let limit = state.runner.max_concurrent();
-    if state.runner.running_count() >= limit {
+    if state.runner.running_count() + direct_count >= limit {
         return StartDownloadResult::fail(format!("已达并发上限（{limit}），请排队"));
     }
 
@@ -423,6 +656,10 @@ pub(crate) fn start_download(
         Ok(settings) => settings,
         Err(err) => return StartDownloadResult::fail(err.to_string()),
     };
+    // 直链下载不需要 yt-dlp：只有走 yt-dlp 的路径才要求它存在。
+    if !request.direct_url.trim().is_empty() {
+        return start_direct_download(&app, &state, &request, &settings);
+    }
     let prepared = match prepare_download(&request, &settings, &state.env) {
         Ok(prepared) => prepared,
         Err(result) => return result,
@@ -483,9 +720,15 @@ pub(crate) fn start_download(
     }
 }
 
-/// 暂停一次下载：终止 yt-dlp 整棵进程树（由 core 负责）。
+/// 暂停一次下载：直链取消标记立即生效；yt-dlp 终止整棵进程树（由 core 负责）。
 #[tauri::command]
 pub(crate) fn pause_download(state: State<'_, AppState>, task_id: String) -> bool {
+    if let Ok(direct) = state.direct_cancels.lock() {
+        if let Some(cancel) = direct.get(&task_id) {
+            cancel.cancel();
+            return true;
+        }
+    }
     state.runner.pause(&task_id)
 }
 
@@ -583,6 +826,7 @@ mod tests {
             output_dir: String::new(),
             filename_template: String::new(),
             direct_url: String::new(),
+            title: String::new(),
         };
         let settings = Settings::defaults();
         let options = build_download_options(&request, &settings);
@@ -593,5 +837,84 @@ mod tests {
         assert_eq!(options.auto_subtitles, vec!["en".to_string()]);
         assert_eq!(options.filename_template, settings.filename_template);
         assert!(options.acceleration.is_some());
+    }
+
+    #[test]
+    fn direct_filename_matches_go_rules() {
+        let base = |title: &str, task_id: &str, mode: &str| DownloadRequest {
+            title: title.to_string(),
+            task_id: task_id.to_string(),
+            download_mode: mode.to_string(),
+            ..DownloadRequest::default()
+        };
+        let cases: [(&str, DownloadRequest, &str); 7] = [
+            (
+                "%(title)s.%(ext)s",
+                base("猫咪视频", "t1", "video"),
+                "猫咪视频.mp4",
+            ),
+            ("%(title)s.%(ext)s", base("播客", "t1", "audio"), "播客.m4a"),
+            ("%(title)s", base("标题", "t1", "video"), "标题.mp4"),
+            (
+                "%(title)s-%(id)s.%(ext)s",
+                base("标题", "abc123", "video"),
+                "标题-abc123.mp4",
+            ),
+            (
+                "%(title)s.%(ext)s",
+                base("", "fallback", "video"),
+                "fallback.mp4",
+            ),
+            ("../%(title)s.%(ext)s", base("x", "t1", "video"), "..-x.mp4"),
+            (
+                "..\\%(title)s.%(ext)s",
+                base("x", "t1", "video"),
+                "..-x.mp4",
+            ),
+        ];
+        for (template, request, want) in cases {
+            let got = direct_filename(template, &request);
+            assert_eq!(got, want, "template={template}");
+            assert!(!got.contains(['/', '\\']), "文件名里还有路径分隔符：{got}");
+        }
+    }
+
+    #[test]
+    fn direct_errors_are_humanized() {
+        let timeout = DirectError::Network {
+            detail: "timed out".to_string(),
+            timeout: true,
+        };
+        assert!(describe_direct_error(&timeout, "https://www.douyin.com/video/1").contains("超时"));
+
+        let network = DirectError::Network {
+            detail: "connection reset".to_string(),
+            timeout: false,
+        };
+        assert_eq!(
+            describe_direct_error(&network, "https://www.douyin.com/video/1"),
+            "视频直链请求失败，请检查连接后重试"
+        );
+
+        let forbidden = DirectError::Other("HTTP 403：Forbidden".to_string());
+        let message = describe_direct_error(&forbidden, "https://www.douyin.com/video/1");
+        assert!(
+            message.starts_with("平台拒绝了这次下载（403）"),
+            "{message}"
+        );
+        assert!(message.contains("请重新解析后再试"), "{message}");
+
+        let direct_page = "https://v26-web.douyinvod.com/abc/video/tos/def";
+        let message = describe_direct_error(&forbidden, direct_page);
+        assert!(
+            message.contains("请重新复制可播放的视频文件链接"),
+            "{message}"
+        );
+
+        let expired = DirectError::Other("HTTP 404：Not Found".to_string());
+        assert!(describe_direct_error(&expired, direct_page).starts_with("直链已失效（404）"));
+
+        let mismatch = DirectError::RangeMismatch;
+        assert!(describe_direct_error(&mismatch, direct_page).contains("范围"));
     }
 }

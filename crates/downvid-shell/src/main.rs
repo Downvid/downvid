@@ -13,7 +13,7 @@ mod extras;
 mod parse;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use downvid_core::appdir::Env;
 use downvid_core::parse_run::ParseCache;
@@ -32,6 +32,10 @@ struct AppState {
     env: Env,
     /// 下载执行器：并发上限、进程树终止与进度解析都在 core 里。
     runner: Arc<Runner>,
+    /// 直链下载的取消句柄（任务 ID → 取消标记）。
+    ///
+    /// 直链不走 yt-dlp 子进程，暂停只能通过取消标记通知正在读取的线程。
+    direct_cancels: Arc<Mutex<std::collections::BTreeMap<String, downvid_core::fetch::Cancel>>>,
     /// 解析结果缓存：条数与 TTL 上限由 core 的 `ParseCache` 保证。
     parse_cache: ParseCache,
 }
@@ -460,7 +464,14 @@ fn check_update(_source: String) -> Result<serde_json::Value, String> {
 
 #[tauri::command]
 fn is_downloading(state: State<'_, AppState>) -> bool {
-    state.runner.running_count() > 0
+    if state.runner.running_count() > 0 {
+        return true;
+    }
+    state
+        .direct_cancels
+        .lock()
+        .map(|map| !map.is_empty())
+        .unwrap_or(false)
 }
 
 fn main() {
@@ -474,6 +485,7 @@ fn main() {
         history_path,
         env,
         runner: Arc::new(Runner::default()),
+        direct_cancels: Arc::new(Mutex::new(std::collections::BTreeMap::new())),
         parse_cache: ParseCache::default(),
     };
 
