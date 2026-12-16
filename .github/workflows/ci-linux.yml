@@ -65,7 +65,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27'
-          cache: false
+          cache-dependency-path: app/go.sum
 
       - name: gofmt（侧车 + 核心）
         shell: bash
@@ -148,13 +148,15 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27'
-          cache: false
+          cache-dependency-path: app/go.sum
+
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-
-      - uses: pnpm/action-setup@v6
+          cache: pnpm
+          cache-dependency-path: app/frontend/pnpm-lock.yaml
 
       # Linux 构建 Wails 需要 cgo 链接 GTK / WebKit。
       # app/scripts/build.sh 固定带 `-tags webkit2_41`，因此这里装 4.1 开发包。
