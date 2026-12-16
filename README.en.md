@@ -330,5 +330,5 @@ Full copyright and licence notices are in [LICENSE](./LICENSE).
 
 <div align="center">
 <br />
-<a href="https://github.com/Downvid/downvid">DownVid</a> · Made with care by <a href="https://github.com/Xynrin">Xynrin</a>
+<a href="https://github.com/Downvid/downvid">DownVid</a> · Made with care by <a href="https://github.com/yxxbc">yxxbc</a>
 </div>

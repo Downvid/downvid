@@ -319,5 +319,5 @@ pnpm test                       # 跨语言契约测试
 
 <div align="center">
 <br />
-<a href="https://github.com/Downvid/downvid">DownVid</a> · Made with care by <a href="https://github.com/Xynrin">Xynrin</a>
+<a href="https://github.com/Downvid/downvid">DownVid</a> · Made with care by <a href="https://github.com/yxxbc">yxxbc</a>
 </div>

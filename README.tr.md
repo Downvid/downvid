@@ -197,6 +197,6 @@ DownVid, [MIT Lisansı](./LICENSE) altında açık kaynaklıdır.
 
 <div align="center">
 
-<a href="https://github.com/Downvid/downvid">DownVid</a> · Xynrin tarafından özenle geliştirildi
+<a href="https://github.com/Downvid/downvid">DownVid</a> · yxxbc tarafından özenle geliştirildi
 
 </div>
