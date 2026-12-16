@@ -106,11 +106,36 @@ export function manualOnlyViolations(assets) {
     .filter((name) => typeof name === 'string' && autoInstallable(name))
 }
 
-/** 去掉版本号前的 v；只接受数字点分版本，避免拼出 `v1.7.3` 这种非 SemVer。 */
+/**
+ * 严格 SemVer 2.0.0（与 wmlUpdate 的 version.Parse 一致）。
+ *
+ * 宽松版本号（`1.7`、`1.7.3.4`、前导零）会被客户端拒绝；
+ * 生成清单时就应该失败，而不是让发布产物变成一份客户端读不了的清单。
+ */
+const SEMVER_RE =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/
+
+/** 去掉版本号前的 v；只接受严格 SemVer 2.0.0，避免生成客户端读不了的清单。 */
 export function normalizeVersion(version) {
-  const out = String(version ?? '').trim().replace(/^v/i, '')
-  if (!/^[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?$/.test(out)) {
+  const out = String(version ?? '')
+    .trim()
+    .replace(/^[vV]/, '')
+  if (!SEMVER_RE.test(out)) {
     throw new Error(`版本号不是合法的 SemVer：${JSON.stringify(version)}`)
+  }
+  return out
+}
+
+/** 是否是 SemVer 预发布版本（`-` 后的部分；构建元数据 `+` 不算）。 */
+function isPrereleaseVersion(version) {
+  return version.split('+')[0].includes('-')
+}
+
+/** 通道名规范化：与 wmlUpdate 的配置校验一致（trim、小写、空值回退 stable）。 */
+function normalizeChannel(channel) {
+  const out = String(channel ?? '').trim().toLowerCase() || 'stable'
+  if (out.length > 64 || /[/\\]/.test(out)) {
+    throw new Error(`通道名不合法：${JSON.stringify(channel)}`)
   }
   return out
 }
@@ -139,7 +164,13 @@ export function buildManifest({
       )
     }
   }
+  const normalizedChannel = normalizeChannel(channel)
   const normalizedVersion = normalizeVersion(version)
+  if (normalizedChannel === 'stable' && isPrereleaseVersion(normalizedVersion)) {
+    throw new Error(
+      `stable 通道不能发布预发布版本：${normalizedVersion}（预发布应使用独立通道）`,
+    )
+  }
   const releaseTag = tag || `v${normalizedVersion}`
   const base =
     releaseBase || `https://github.com/${repo}/releases/download/${encodeURIComponent(releaseTag)}`
@@ -187,7 +218,7 @@ export function buildManifest({
   return {
     schema_version: 1,
     app_id: appId,
-    channel,
+    channel: normalizedChannel,
     version: normalizedVersion,
     published_at: publishedAt,
     notes,

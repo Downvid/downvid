@@ -132,6 +132,24 @@ describe('buildManifest', () => {
       buildManifest({ ...base, assets: [{ name: 'checksums.txt', sha256: sha, size: 1 }] }),
     ).toThrow(/DownVid-<platform>/)
   })
+
+  it('stable 通道拒绝预发布版本，其他通道允许', () => {
+    // wmlUpdate v1.3.0 起 static 源在 stable 通道拒绝预发布 manifest；
+    // 生成阶段就拦住，避免发布一份客户端读不了的清单。
+    const previewBase = { ...base, version: '1.7.4-beta.1', tag: 'v1.7.4-beta.1' }
+    expect(() => buildManifest(previewBase)).toThrow(/stable.*预发布/)
+    const preview = buildManifest({ ...previewBase, channel: 'preview' })
+    expect(preview.version).toBe('1.7.4-beta.1')
+    expect(preview.channel).toBe('preview')
+  })
+
+  it('通道名 trim + 小写，非法通道名失败', () => {
+    expect(buildManifest({ ...base, channel: ' Stable ' }).channel).toBe('stable')
+    expect(() =>
+      buildManifest({ ...base, channel: ' Stable ', version: '1.7.4-rc.1', tag: 'v1.7.4-rc.1' }),
+    ).toThrow(/stable.*预发布/)
+    expect(() => buildManifest({ ...base, channel: 'bad/name' })).toThrow(/通道名/)
+  })
 })
 
 describe('兼容迁移：仅手动下载', () => {
@@ -197,11 +215,13 @@ describe('兼容迁移：仅手动下载', () => {
 })
 
 describe('normalizeVersion', () => {
-  it('接受 v 前缀', () => {
+  it('接受 v 前缀、预发布与构建元数据', () => {
     expect(normalizeVersion('v1.7.3')).toBe('1.7.3')
+    expect(normalizeVersion('v1.7.3-rc.1+build.5')).toBe('1.7.3-rc.1+build.5')
   })
-  it('拒绝非 SemVer', () => {
-    expect(() => normalizeVersion('latest')).toThrow(/SemVer/)
-    expect(() => normalizeVersion('1')).toThrow(/SemVer/)
+  it('拒绝非严格 SemVer', () => {
+    for (const bad of ['latest', '1', '1.7', '01.7.3', '1.7.3-01', '1.7.3+', '1.7.3-']) {
+      expect(() => normalizeVersion(bad), bad).toThrow(/SemVer/)
+    }
   })
 })

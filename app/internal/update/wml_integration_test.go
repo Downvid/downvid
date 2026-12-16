@@ -197,3 +197,55 @@ func TestCheckReportsManualOnlyRelease(t *testing.T) {
 		t.Fatalf("WMLInstallableKind(%s) = %q, want unsupported", name, kind)
 	}
 }
+
+// TestCheckRejectsPrereleaseManifestOnStable 钉住 wmlUpdate v1.3.0 的新静态源约束：
+// stable 通道的清单里出现 SemVer 预发布版本时必须直接失败，不能静默当成最新版。
+func TestCheckRejectsPrereleaseManifestOnStable(t *testing.T) {
+	const version = "1.7.4-beta.1"
+	name, format := installableAssetName(version)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/manifest.json", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"schema_version": 1,
+			"app_id":         WMLAppID,
+			"channel":        WMLChannel,
+			"version":        version,
+			"published_at":   time.Now().UTC().Format(time.RFC3339),
+			"notes":          "prerelease must stay off the stable feed",
+			"assets": []map[string]any{{
+				"name":   name,
+				"os":     runtime.GOOS,
+				"url":    "https://example.com/" + name,
+				"sha256": strings.Repeat("a", 64),
+				"size":   1,
+				"format": format,
+			}},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	rel, plan, err := CheckWML(ctx, WMLOptions{
+		Source:         "github",
+		CurrentVersion: "1.7.3",
+		StateDir:       t.TempDir(),
+		manifestURLs:   []string{srv.URL + "/manifest.json"},
+	})
+	if err == nil {
+		t.Fatal("stable 通道应拒绝预发布清单")
+	}
+	if rel != nil {
+		t.Fatalf("失败时不应返回 release：%+v", rel)
+	}
+	if plan != nil {
+		plan.Close()
+		t.Fatal("失败时不应返回下载计划")
+	}
+	if !strings.Contains(err.Error(), "prerelease") && !strings.Contains(err.Error(), "stable") {
+		t.Fatalf("错误应说明 stable 通道拒绝预发布：%v", err)
+	}
+}
