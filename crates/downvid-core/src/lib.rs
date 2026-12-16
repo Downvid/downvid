@@ -12,6 +12,7 @@
 //! | [`asset`] | `selfupdate.go` 的 `ClassifyAsset` / `PickInstallAsset`、`wml.go` 的 `WMLInstallableKind`、`scripts/lib/update-manifest.mjs` |
 //! | [`manifest`] | `scripts/lib/update-manifest.mjs` 的 `buildManifest` 的校验部分 |
 //! | [`download_args`] | `app/internal/download/ytdlp_args.go`（参数逐字契约） |
+//! | [`fetch`] | `app/internal/fetch`（直链分块下载与续传） |
 //! | [`history`] | `app/internal/history`（判重、原子落盘、损坏备份） |
 //! | [`jsruntime`] | `app/internal/jsruntime`（Node/Deno 候选表与探测） |
 //! | [`parse_errors`] | `app/internal/parse/errors.go`（错误分类与脱敏诊断） |
@@ -34,6 +35,7 @@
 pub mod appdir;
 pub mod asset;
 pub mod download_args;
+pub mod fetch;
 pub mod history;
 pub mod jsruntime;
 pub mod manifest;
