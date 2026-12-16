@@ -49,10 +49,13 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-          # 预发布：让「测试版本」不进稳定用户的更新通道。
-          # 客户端的 static 清单只在正式发布时生成（prerelease 跳过），
-          # 所以预发布版本永远不会出现在任何更新源里。
-          PRERELEASE="${{ inputs.prerelease }}"
+          # 预发布：手动勾选，或版本号带 SemVer 预发布后缀（-beta.1 / -rc.1）。
+          # 客户端的 static 清单只在正式发布时生成（prerelease 跳过）；
+          # wmlUpdate v1.3.0 的 stable 通道也会直接拒绝预发布清单。
+          PRERELEASE=false
+          if [ "${{ inputs.prerelease }}" = "true" ] || [[ "$VERSION" == *-* ]]; then
+            PRERELEASE=true
+          fi
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
           if [ "$PRERELEASE" = "true" ]; then
             echo "本次发布标记为**预发布**：稳定用户的自动更新不会拿到它"
