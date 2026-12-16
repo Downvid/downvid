@@ -22,6 +22,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-7c3aed?style=flat-square&logo=opensourceinitiative&logoColor=white" alt="MIT" /></a>
   <img src="https://img.shields.io/badge/macOS%2011%2B%20%7C%20Windows%2010%2B%20%7C%20Linux%20x64-1f2937?style=flat-square&logo=linux&logoColor=white" alt="Platforms" />
   <a href="https://github.com/Downvid/downvid/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/Downvid/downvid/codeql.yml?branch=main&style=flat-square&label=CodeQL&logo=github&color=16a34a" alt="CodeQL" /></a>
+  <a href="https://wml.yxxbc.bid/"><img src="https://wml.yxxbc.bid/badge/powered-by.svg" alt="Powered by WML Update" /></a>
 </p>
 
 <p>
