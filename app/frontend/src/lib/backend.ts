@@ -210,9 +210,6 @@ type Bindings = {
   PendingUpdateInfo(): Promise<{ pending: boolean; version?: string; kind?: string }>
   PickDirectory(title: string): Promise<string>
   PickFile(title: string, extensions: string[]): Promise<string>
-  ChangelogList(): Promise<ChangelogEntry[]>
-  ChangelogCurrent(): Promise<ChangelogEntry | null>
-  ChangelogHistory(): Promise<ChangelogEntry[]>
   ClassifyError(raw: string): Promise<string>
   Diagnostic(raw: string, ytdlp: string, runtime: string): Promise<string>
   GetCookieStatus(): Promise<CookieStatus>
@@ -318,9 +315,6 @@ export function createTauriBindings(invoke: TauriInvoke): Bindings {
     PendingUpdateInfo: () => Promise.resolve({ pending: false }),
     PickDirectory: (title) => invoke('pick_directory', { title }),
     PickFile: (title, extensions) => invoke('pick_file', { title, extensions }),
-    ChangelogList: () => Promise.resolve([]),
-    ChangelogCurrent: () => Promise.resolve(null),
-    ChangelogHistory: () => Promise.resolve([]),
     ClassifyError: (raw) => invoke('classify_error', { raw }),
     Diagnostic: (raw, ytdlp, runtime) => invoke('diagnostic', { raw, ytdlp, runtime }),
     GetCookieStatus: () => invoke('get_cookie_status'),
@@ -1111,54 +1105,6 @@ export async function pickFile(title = '', extensions: string[] = []): Promise<s
     return await b.PickFile(title, extensions)
   } catch {
     return ''
-  }
-}
-
-/** 一条更新日志（对应后端 `changelog.Entry`） */
-export interface ChangelogEntry {
-  /** 版本号；Unreleased 段为空串 */
-  version: string
-  /** 发布日期；Unreleased 段为空 */
-  date: string
-  unreleased?: boolean
-  sections: Array<{ title: string; items: string[] }>
-  /** 完整 Markdown 正文（含小标题，不含版本标题行） */
-  body: string
-}
-
-/**
- * 读更新日志（本地内嵌，离线可用）。
- *
- * 返回 null 表示没有后端（浏览器预览）。**不要**在那种情况下退回硬编码文案：
- * 那正是之前的做法，界面上的「更新内容」与真实发布内容毫无关系。
- */
-export async function changelogList(): Promise<ChangelogEntry[] | null> {
-  const b = await backend()
-  if (!b) return null
-  try {
-    return await b.ChangelogList()
-  } catch {
-    return null
-  }
-}
-
-export async function changelogCurrent(): Promise<ChangelogEntry | null> {
-  const b = await backend()
-  if (!b) return null
-  try {
-    return await b.ChangelogCurrent()
-  } catch {
-    return null
-  }
-}
-
-export async function changelogHistory(): Promise<ChangelogEntry[] | null> {
-  const b = await backend()
-  if (!b) return null
-  try {
-    return await b.ChangelogHistory()
-  } catch {
-    return null
   }
 }
 

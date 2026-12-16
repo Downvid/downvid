@@ -22,7 +22,7 @@
 | 包 | 职责 |
 |---|---|
 | `appdir` | 路径规则：`~/.downvid`、userData、历史与托管依赖目录（桌面壳与 CLI 共用） |
-| `changelog` | 解析仓库 `CHANGELOG.md` 的副本（`//go:embed` 不能跨目录，靠 `pnpm sync:changelog` 同步） |
+| `changelog` | Go 侧解析 `CHANGELOG.md` 副本；前端自解析 `zh-CN.md` / `en-US.md` 双语副本（靠 `pnpm sync:changelog` 同步） |
 | `clipboard` | 读系统剪贴板（WebView 的 `navigator.clipboard` 会弹权限框） |
 | `cookie` | Cookie 策略、浏览器 Cookie 提取与快照 |
 | `deps` | 依赖探测与下载：起边车、把 NDJSON 流转成事件，不重复实现候选表 |

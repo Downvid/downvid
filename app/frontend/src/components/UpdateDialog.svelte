@@ -1,9 +1,13 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import { changelogHistory, formatReleaseDate, type ChangelogEntry } from '../lib/backend'
+  import { formatReleaseDate } from '../lib/backend'
   import Icon from './Icon.svelte'
   import { app } from '../lib/store.svelte'
-  import { t } from '../lib/i18n.svelte'
+  import { getLocale, t } from '../lib/i18n.svelte'
+  import {
+    changelogHistory,
+    findChangelogEntry,
+    loadLocalChangelog,
+  } from '../lib/changelog'
   import { reflowMarkdown, extractChangelogFromReleaseNotes } from '../lib/markdown'
   import Markdown from './Markdown.svelte'
 
@@ -16,25 +20,23 @@
    *
    * 优先从 Release notes 提取「更新内容」段落（剔除脚本文本、表格、下载徽章与 Docker 命令）。
    * 若无法提取，则退回本地 CHANGELOG 里该版本的条目。
+   * 本地日志由前端自解析，语言跟随 i18n locale；英文缺翻译的版本自动回退中文。
    */
-  const releaseLines = $derived(extractChangelogFromReleaseNotes(app.updateInfo.notes?.trim() ?? ''))
-  let changelog = $state.raw<ChangelogEntry[]>([])
-  onMount(() => {
-    if (releaseLines.length > 0) return
-    let active = true
-    void changelogHistory().then((list) => {
-      if (active && Array.isArray(list)) changelog = list
-    })
-    return () => { active = false }
-  })
+  const locale = $derived(getLocale())
+  const releaseLines = $derived(
+    extractChangelogFromReleaseNotes(app.updateInfo.notes?.trim() ?? '', locale),
+  )
+  const localHistory = $derived(changelogHistory(loadLocalChangelog(locale)))
 
   const notes = $derived.by(() => {
     let raw = releaseLines
     if (raw.length === 0) {
-      const targetVersion = app.updateInfo.version?.replace(/^v/, '')
+      const targetVersion = app.updateInfo.version?.replace(/^v/, '') ?? ''
       const currentVersion = app.version.replace(/^v/, '')
-      const local = changelog.find((e) => e.version === targetVersion) ??
-        changelog.find((e) => e.version === currentVersion) ?? changelog[0]
+      const local =
+        findChangelogEntry(localHistory, targetVersion) ??
+        findChangelogEntry(localHistory, currentVersion) ??
+        localHistory[0]
       raw = []
       if (local) {
         for (const section of local.sections) {

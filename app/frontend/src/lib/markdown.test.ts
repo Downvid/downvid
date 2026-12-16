@@ -184,6 +184,29 @@ docker pull ghcr.io/Downvid/downvid:latest
     expect(extractChangelogFromReleaseNotes('')).toEqual([])
   })
 
+  it('双语 Release 正文按 locale 选取，英文缺失时回退中文', () => {
+    const raw = `## 📝 更新内容 / What's Changed
+
+- 中文更新条目
+
+## 📝 Release Notes (English)
+
+- English update item
+
+## 🎨 Change Logo
+`
+    expect(extractChangelogFromReleaseNotes(raw, 'zh-CN')).toEqual(['中文更新条目'])
+    expect(extractChangelogFromReleaseNotes(raw, 'en-US')).toEqual(['English update item'])
+
+    const zhOnly = `## 📝 更新内容 / What's Changed
+
+- 只有中文
+
+## 🎨 Change Logo
+`
+    expect(extractChangelogFromReleaseNotes(zhOnly, 'en-US')).toEqual(['只有中文'])
+  })
+
   it('硬换行的列表续行并回同一条，中文之间不多空格', () => {
     const raw = `## 📝 更新内容
 

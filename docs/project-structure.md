@@ -39,7 +39,7 @@ downvid/
 | 包 | 职责 |
 |---|---|
 | `appdir` | 路径规则：`~/.downvid`、userData、历史与托管依赖目录 |
-| `changelog` | 解析 CHANGELOG 副本（`//go:embed` 不能跨目录） |
+| `changelog` | Go 侧更新日志解析；前端自解析中英双语副本 |
 | `clipboard` | 读系统剪贴板 |
 | `cookie` | Cookie 策略、浏览器 Cookie 提取与快照 |
 | `deps` | 起边车、把 NDJSON 流转成事件并缓存 |

@@ -1,3 +1,5 @@
+import type { Locale } from './i18n.svelte'
+
 /**
  * 把 CHANGELOG 里的**内联 Markdown** 转成可安全渲染的片段。
  *
@@ -15,7 +17,7 @@
  * | `` `行内代码` `` | 245 |
  * | `[文字](链接)` | 15 |
  *
- * 标题与列表项已经在 Go 侧解析成结构了（`changelog.Entry.sections`），
+ * 标题与列表项已经在前端 `changelog.ts` 解析成结构了（`ChangelogEntry.sections`），
  * 所以这里只需要处理**行内**。为一个只有三种语法的场景引一个
  * 30KB 的 markdown 解析器（还要额外引 sanitizer，见下）不划算——
  * 与「不引 ESLint / Prettier」同一套理由。
@@ -183,23 +185,42 @@ export function splitSummary(item: string): { summary: string; detail: string } 
   return { summary, detail }
 }
 
+const RELEASE_HEADER_ZH =
+  /##\s*(?:📝\s*)?(?:更新内容|更新说明|变更日志|Changelog|Release Notes|\[[\d.]+\])[^\n]*/i
+const RELEASE_HEADER_EN =
+  /##\s*(?:📝\s*)?(?:Release Notes \(English\)|What's Changed \(English\)|Changelog \(English\))[^\n]*/i
+
+function extractReleaseSection(text: string, header: RegExp): string | null {
+  const match = header.exec(text)
+  if (!match || match.index === undefined) return null
+  const afterHeader = text.slice(match.index + match[0].length)
+  const endMatch = afterHeader.match(/\n(##\s+[^\n]+|---|\n\s*<sub>)/)
+  return endMatch && endMatch.index !== undefined
+    ? afterHeader.slice(0, endMatch.index)
+    : afterHeader
+}
+
 /**
  * 从 GitHub 的 Release Notes（由 scripts/gen-release-notes.mjs 生成）
  * 中截取真正的「更新内容」条目列表，剔除徽章、表格、HTML、Docker 命令及脚本文本。
+ *
+ * 发布正文可能同时含中文段与英文段（`## 📝 更新内容 / What's Changed` 与
+ * `## 📝 Release Notes (English)`）；英文界面优先取英文段，没有英文段时回退中文。
+ * 旧客户端只截取第一个二级标题之前的段落，因此中文段必须始终排在前面。
  */
-export function extractChangelogFromReleaseNotes(text: string): string[] {
+export function extractChangelogFromReleaseNotes(
+  text: string,
+  locale: Locale = 'zh-CN',
+): string[] {
   let content = text.trim()
   if (!content) return []
 
-  // 1. 如果包含「更新内容」或「Changelog」标头，优先截取该段落
-  const headerMatch = content.match(
-    /##\s*(?:📝\s*)?(?:更新内容|更新说明|变更日志|Changelog|Release Notes|\[[\d.]+\])[^\n]*/i,
-  )
-  if (headerMatch && headerMatch.index !== undefined) {
-    const afterHeader = content.slice(headerMatch.index + headerMatch[0].length)
-    const endMatch = afterHeader.match(/\n(##\s+[^\n]+|---|\n\s*<sub>)/)
-    content = endMatch && endMatch.index !== undefined ? afterHeader.slice(0, endMatch.index) : afterHeader
+  if (locale === 'en-US') {
+    content = extractReleaseSection(content, RELEASE_HEADER_EN) ?? content
   }
+  // 1. 如果包含「更新内容」或「Changelog」标头，优先截取该段落
+  const zhSection = extractReleaseSection(content, RELEASE_HEADER_ZH)
+  if (zhSection !== null) content = zhSection
 
   // 2. 逐行提取列表条目（跳过 HTML、表格、代码块、脚本注释、徽章）
   const lines = content.split('\n')
