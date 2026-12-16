@@ -27,9 +27,9 @@ Rust，界面也不再是 Svelte 运行时。Go 与 Wails 在 2.x 期间逐步�
 | 0 | `version` / `asset` / `manifest` | `cargo test` + 与发布脚本对拍 | 完成 |
 | 1 | `appdir` / `settings` | 与 Go 侧逐字段、逐路径对拍 | 完成 |
 | 2 | 清单检查 + 下载 + SHA-256 校验 | 本地假服务器 7 个用例 + 线上真实清单 | 完成 |
-| 3 | `history` / `download_args` / `progress` / `runner` | Go/Rust 对拍 + 真进程测试 | 完成（`fetch` 待做） |
+| 3 | `history` / `download_args` / `progress` / `runner` / `fetch` | Go/Rust 对拍 + 真进程测试 + 本地 HTTP 假服务器 | 完成 |
 | 4 | `parse` / `jsruntime` / `pluginhost` | 解析与 jsruntime 已迁并接入界面；插件宿主待做 | 进行中 |
-| 5 | 新界面：复用 Svelte 前端 + **Tauri 外壳**（`downvid-shell`） | 与现有界面逐屏对照 | 进行中（`backend.ts` 已切 Tauri 命令/事件适配；插件宿主、依赖下载、更新安装、直链下载尚未迁移） |
+| 5 | 新界面：复用 Svelte 前端 + **Tauri 外壳**（`downvid-shell`） | 与现有界面逐屏对照 | 进行中（`backend.ts` 已切 Tauri 命令/事件适配；插件宿主、依赖下载、更新安装尚未迁移） |
 | 6 | 打包与自更新（代替 Wails 产物） | 三平台真机安装 + 一次自动更新 | 待做 |
 | 7 | 删除 Go 与 Svelte | 走完「仅手动下载」过渡（见 `release.md`） | 待做 |
 
@@ -83,6 +83,7 @@ tar.gz 需手动替换。旧版本只出 tar.gz/deb 时的「只能打开下载�
 ```bash
 node scripts/crosscheck-update-rules.mjs   # 产物名规则：JS / Rust
 node scripts/crosscheck-settings.mjs       # 设置归一化 + 路径规则：Go / Rust
+node scripts/crosscheck-direct-state.mjs   # 直链分段 + 续传判定：Go / Rust
 ```
 
 后者有两次变异验证：把 Rust 的 `maxConnections` 上限从 16 改成 15、把 `.downvid`
