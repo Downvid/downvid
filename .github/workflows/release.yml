@@ -524,7 +524,7 @@ jobs:
           fi
           {
             cat /tmp/missing-notice.md
-            node scripts/gen-release-notes.mjs artifacts "$VERSION" CHANGELOG.md
+            node scripts/gen-release-notes.mjs artifacts "$VERSION" CHANGELOG.md CHANGELOG.en.md
           } > /tmp/release-notes.md
           {
             echo "notes<<RELEASE_NOTES_EOF"

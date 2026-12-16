@@ -5,9 +5,11 @@
  * 先按系统和架构组织安装包，下载链接全部指向 GitHub Release。
  *
  * 用法：
- *   node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>]
+ *   node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<中文 changelog>] [<英文 changelog>]
  *
  * 输出：完整的 Release 正文到 stdout。CI 直接写入 release body。
+ * 同时给出英文 changelog 时，正文会在中文段之后追加「Release Notes (English)」；
+ * 旧客户端只截取第一个二级标题，因此中文段始终排在最前面保持兼容。
  */
 
 import fs from 'node:fs'
@@ -17,9 +19,11 @@ const OWNER = 'Downvid'
 const REPO = 'downvid'
 
 const [artifactsDir, version, ...options] = process.argv.slice(2)
-const changelogFile = options.find((option) => !option.startsWith('--'))
+const [changelogFile, changelogEnFile] = options.filter((option) => !option.startsWith('--'))
 if (!artifactsDir || !version) {
-  console.error('用法: node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<changelog 文件>]')
+  console.error(
+    '用法: node scripts/gen-release-notes.mjs <artifacts 目录> <版本号> [<中文 changelog>] [<英文 changelog>]',
+  )
   process.exit(1)
 }
 
@@ -241,9 +245,9 @@ const downloadTable = `| 系统 / OS | 架构 / Architecture | 下载 / Download
 ${tableRows}`
 
 // ===== CHANGELOG 正文 =====
-function extractChangelog() {
-  if (!changelogFile || !fs.existsSync(changelogFile)) return ''
-  const text = fs.readFileSync(changelogFile, 'utf8')
+function extractChangelog(file) {
+  if (!file || !fs.existsSync(file)) return ''
+  const text = fs.readFileSync(file, 'utf8')
   const lines = text.split('\n')
   const out = []
   let found = false
@@ -270,7 +274,11 @@ function extractChangelog() {
   return out.join('\n').trim()
 }
 
-const changelogBody = extractChangelog()
+const changelogBody = extractChangelog(changelogFile)
+const changelogEnBody = extractChangelog(changelogEnFile)
+const englishNotes = changelogEnBody
+  ? `\n## 📝 Release Notes (English)\n\n${changelogEnBody}\n`
+  : ''
 
 const LOGO_URL = `https://raw.githubusercontent.com/${OWNER}/${REPO}/main/app/build/appicon.png`
 
@@ -279,7 +287,7 @@ const body = `<!-- 此正文由 scripts/gen-release-notes.mjs 生成，请勿手
 ## 📝 更新内容 / What's Changed
 
 ${changelogBody || `DownVid v${version} 发布。详见 [CHANGELOG.md](https://github.com/${OWNER}/${REPO}/blob/main/CHANGELOG.md)。`}
-
+${englishNotes}
 ## 🎨 Change Logo
 
 <p align="center"><img src="${LOGO_URL}" width="132" alt="DownVid"></p>

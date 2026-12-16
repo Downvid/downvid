@@ -66,6 +66,11 @@ pnpm sync:changelog           # 内嵌的 CHANGELOG 副本必须与根部一致
 - 用 `### 新增` / `### 修复` / `### 变更` / `### 移除` 分类
 - 面向用户描述影响，而不是罗列 commit
 
+新条目同时写进 `CHANGELOG.en.md`（英文版），前端会按界面语言自解析选择；
+英文文件可以暂缺尚未翻译的旧版本名，缺的版本会自动回退中文，但出现的版本号与日期必须与中文一致。
+Release 正文同时包含中文段与英文段（中文在前，旧客户端仍只读取第一段）。
+改完运行 `pnpm sync:changelog`（仅校验）或 `node scripts/sync-changelog.mjs`（同步前端与 Go 内嵌副本）。
+
 ### 4. 提交并打 tag
 
 ```bash

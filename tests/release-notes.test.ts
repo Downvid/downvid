@@ -102,6 +102,28 @@ describe('gen-release-notes 模板', () => {
     expect(body).not.toMatch(/\| 🍎/)
   })
 
+  it('同时提供中英 CHANGELOG 时输出双语段，中文在前', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'downvid-cl-'))
+    const zh = path.join(dir, 'CHANGELOG.md')
+    const en = path.join(dir, 'CHANGELOG.en.md')
+    fs.writeFileSync(zh, '## [1.9.0] - 2026-01-01\n\n- 中文条目\n')
+    fs.writeFileSync(en, '## [1.9.0] - 2026-01-01\n\n- English item\n')
+    try {
+      const body = render(ARTIFACTS, zh, en)
+      const headings = body.match(/^## .+$/gm) ?? []
+      expect(headings).toEqual([
+        "## 📝 更新内容 / What's Changed",
+        '## 📝 Release Notes (English)',
+        '## 🎨 Change Logo',
+      ])
+      expect(body).toContain('中文条目')
+      expect(body).toContain('English item')
+      expect(body.indexOf('中文条目')).toBeLessThan(body.indexOf('English item'))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('更新内容取自 CHANGELOG 对应版本', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'downvid-cl-'))
     const changelog = path.join(dir, 'CHANGELOG.md')
