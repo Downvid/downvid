@@ -1,0 +1,379 @@
+{
+  "说明": [
+    "Go 与 Rust 的直链分段 / 续传判定对拍输入。",
+    "判宽了会把两个不同文件的片段拼成损坏视频，判严了会让暂停后的进度作废；只有对拍能发现两边悄悄分叉。"
+  ],
+  "cases": [
+    {
+      "name": "8MiB+1 按 1MiB 切",
+      "kind": "segments",
+      "total": 8388609,
+      "connections": 8
+    },
+    {
+      "name": "小文件只用一段",
+      "kind": "segments",
+      "total": 1024,
+      "connections": 8
+    },
+    {
+      "name": "connections=1 只用一段",
+      "kind": "segments",
+      "total": 9437184,
+      "connections": 1
+    },
+    {
+      "name": "connections<=0 回退默认 8",
+      "kind": "segments",
+      "total": 10485760,
+      "connections": 0
+    },
+    {
+      "name": "5120 字节小文件",
+      "kind": "segments",
+      "total": 5120,
+      "connections": 4
+    },
+    {
+      "name": "空文件",
+      "kind": "segments",
+      "total": 0,
+      "connections": 8
+    },
+    {
+      "name": "3MiB 两连接切成 3 段",
+      "kind": "segments",
+      "total": 3145728,
+      "connections": 2
+    },
+    {
+      "name": "200MiB 16 连接",
+      "kind": "segments",
+      "total": 209715200,
+      "connections": 16
+    },
+    {
+      "name": "合法检查点可续传",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 0 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "nil 检查点不可续传",
+      "kind": "resume",
+      "checkpoint": null,
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "第一段已写入部分偏移仍可续传",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 16384 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "URL 变化拒绝旧片段",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 0 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/other",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "total 变化拒绝旧片段",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 0 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194305,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "etag 变化拒绝旧片段",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 0 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v2\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "lastModified 变化拒绝旧片段",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 0 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "Wed, 21 Oct 2015 07:28:00 GMT"
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "文件大小不符不可续传",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 0 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 16384
+    },
+    {
+      "name": "offset=-1 越界拒绝",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": -1 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "offset 超过本段 end 拒绝",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 1048577 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "段之间出现空洞拒绝",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 0 },
+          { "start": 1048577, "end": 2097152, "offset": 1048577 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194304, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "末段未覆盖 total 拒绝",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": [
+          { "start": 0, "end": 1048576, "offset": 0 },
+          { "start": 1048576, "end": 2097152, "offset": 1048576 },
+          { "start": 2097152, "end": 3145728, "offset": 2097152 },
+          { "start": 3145728, "end": 4194303, "offset": 3145728 }
+        ]
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "空 segments 拒绝",
+      "kind": "resume",
+      "checkpoint": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": "",
+        "segments": []
+      },
+      "resource": {
+        "url": "https://cdn.example/video",
+        "total": 4194304,
+        "etag": "\"v1\"",
+        "lastModified": ""
+      },
+      "fileSize": 4194304
+    },
+    {
+      "name": "范围一致",
+      "kind": "range",
+      "header": "bytes 100-199/1000",
+      "start": 100,
+      "end": 200,
+      "total": 1000
+    },
+    {
+      "name": "空头拒绝",
+      "kind": "range",
+      "header": "",
+      "start": 100,
+      "end": 200,
+      "total": 1000
+    },
+    {
+      "name": "起点错位拒绝",
+      "kind": "range",
+      "header": "bytes 0-199/1000",
+      "start": 100,
+      "end": 200,
+      "total": 1000
+    },
+    {
+      "name": "闭区间 end 错位拒绝",
+      "kind": "range",
+      "header": "bytes 100-200/1000",
+      "start": 100,
+      "end": 200,
+      "total": 1000
+    },
+    {
+      "name": "总长度变化拒绝",
+      "kind": "range",
+      "header": "bytes 100-199/999",
+      "start": 100,
+      "end": 200,
+      "total": 1000
+    }
+  ]
+}
