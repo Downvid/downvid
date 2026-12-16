@@ -10,7 +10,7 @@
   },
   "totals": {
     "upstreamSignificantLines": 2707,
-    "retainedVerbatimLines": 143,
+    "retainedVerbatimLines": 144,
     "retainedPct": 5.3,
     "registryFiles": 16
   },
@@ -47,9 +47,10 @@
       "significantLines": 0,
       "upstreamLines": 0,
       "upstreamPct": 0,
-      "retainedElsewhere": 4.9,
+      "retainedElsewhere": 5.8,
       "homes": [
         "app/frontend/src/app.css(4)",
+        "app/frontend/src/lib/backend.ts(1)",
         "tests/verify-release.test.ts(1)"
       ]
     },
