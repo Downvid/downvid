@@ -10,7 +10,7 @@
 
 <h1>DownVid</h1>
 
-<p><strong>Beğendiğiniz videoları yerel olarak kaydedin.</strong></p>
+<p><strong>Sevdiğiniz videoları daha hızlı indirin.</strong></p>
 <p>Açık kaynak · Çapraz platform · Sade</p>
 
 <table>

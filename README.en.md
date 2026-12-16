@@ -10,7 +10,7 @@
 
 <h1>DownVid</h1>
 
-<p><b>Save the videos you love, right to your disk.</b><br />
+<p><b>Download the videos you love, faster.</b><br />
 <sub>Open source · Cross-platform · No watermark · No ads · Everything runs locally</sub></p>
 
 <!-- Live numbers come from shields.io; platforms and licence are static values -->

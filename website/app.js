@@ -112,7 +112,7 @@ const I18N = {
   en: {
     'brand.tag': 'Open source',
     'hero.eyebrow': 'Open source · Cross-platform · Free',
-    'hero.title': 'Save the videos<br>you like, locally.',
+    'hero.title': 'Download the videos<br>you love, faster.',
     'hero.lede': 'An open-source desktop downloader built on yt-dlp. 1000+ sites; parsing, downloading, merging and subtitles all run locally.',
     'hero.download': 'Download latest',
     'hero.source': 'View source',
