@@ -28,7 +28,7 @@ describe('官网地址', () => {
   })
 
   it('各个 README 的导航行都指向它', () => {
-    for (const file of ['README.md', 'README.en.md', 'README.tr.md']) {
+    for (const file of ['README.md', 'README.en.md', 'README.tr.md', 'README.ja.md']) {
       expect(read(file), `${file} 的导航行`).toContain(WEBSITE_URL)
     }
   })
@@ -47,9 +47,9 @@ describe('Telegram 交流群', () => {
     expect(TELEGRAM_URL).toMatch(/^https:\/\/t\.me\/[A-Za-z0-9_]+$/)
   })
 
-  it('三个 README 的导航行都指向它', () => {
+  it('各个 README 的导航行都指向它', () => {
     // 写错群名不会报错，只会把人带到一个不存在的群，只能等用户抱怨
-    for (const file of ['README.md', 'README.en.md', 'README.tr.md']) {
+    for (const file of ['README.md', 'README.en.md', 'README.tr.md', 'README.ja.md']) {
       expect(read(file), `${file} 的导航行`).toContain(TELEGRAM_URL)
     }
   })
@@ -63,7 +63,7 @@ describe('Telegram 交流群', () => {
 
 describe('已移除的 QQ 交流群入口', () => {
   it.each([
-    'README.md', 'README.en.md', 'README.tr.md', 'shared/app.ts', 'CHANGELOG.md',
+    'README.md', 'README.en.md', 'README.tr.md', 'README.ja.md', 'shared/app.ts', 'CHANGELOG.md',
     'app/internal/changelog/CHANGELOG.md', 'app/frontend/src/components/AboutView.svelte',
     'app/frontend/src/lib/i18n.svelte.ts', 'website/updates/manifest.github.json',
   ])('%s 不再提供入口', (file) => {
