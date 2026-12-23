@@ -501,14 +501,12 @@ func buildMusic(raw *rawInfo) MusicInfo {
 
 	audioOnly := false
 	for _, f := range raw.Formats {
-		switch f.Vcodec {
-		case "none", "":
-			if f.Acodec != "" && f.Acodec != "none" {
-				audioOnly = true
-			}
-		default:
+	if f.Vcodec != "none" && (f.Vcodec != "" || f.Height > 0) {
 			// 存在任何一条带视频流的格式 → 这是视频，不是歌曲
 			return MusicInfo{}
+		}
+		if f.Acodec != "" && f.Acodec != "none" {
+			audioOnly = true
 		}
 	}
 	if !audioOnly {
@@ -524,7 +522,7 @@ func buildMusic(raw *rawInfo) MusicInfo {
 //
 // 与 formats.go 的过滤条件必须一致，否则「音频列表」与「视频列表」会重叠。
 func isAudioOnlyFormat(f rawFormat) bool {
-	return (f.Vcodec == "none" || f.Vcodec == "") &&
+	return (f.Vcodec == "none" || (f.Vcodec == "" && f.Height <= 0)) &&
 		f.Acodec != "" && f.Acodec != "none"
 }
 
@@ -586,7 +584,7 @@ func buildAudioFormats(formats []rawFormat) []AudioFormat {
 	var out []AudioFormat
 	seenAbr := map[float64]bool{}
 	for _, f := range formats {
-		if f.Vcodec != "none" || f.Acodec == "" || f.Acodec == "none" {
+		if !isAudioOnlyFormat(f) {
 			continue
 		}
 		if seenAbr[f.ABR] {
