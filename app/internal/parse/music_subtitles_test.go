@@ -98,6 +98,34 @@ func TestAudioOnlyWithoutMetadataFallsBackToTitle(t *testing.T) {
 	if info.Music.Track != "Some Song" {
 		t.Errorf("曲名应退回标题，got %q", info.Music.Track)
 	}
+	if len(info.AudioFormats) != 1 || info.AudioFormats[0].FormatID != "a" {
+		t.Errorf("未填 vcodec 的纯音频格式也应进入 AudioFormats，got %+v", info.AudioFormats)
+	}
+	if len(info.Formats) != 0 {
+		t.Errorf("纯音频链接不该有视频格式，got %+v", info.Formats)
+	}
+}
+
+// 渐进式视频省略 vcodec 但带有 Height 时，不能误判成歌曲或混入纯音频列表。
+func TestProgressiveVideoWithoutVcodecIsNotMusicOrAudioOnly(t *testing.T) {
+	raw := &rawInfo{
+		ID: "5", Title: "A Progressive Video",
+		Formats: []rawFormat{
+			{FormatID: "http-720", Vcodec: "", Acodec: "mp4a.40.2", Ext: "mp4", Height: 720, ABR: 128},
+		},
+	}
+	p := NewParser()
+	info := p.buildInfo(raw, false, false, ParseOptions{URL: "https://x.com/u/status/1"})
+
+	if info.Music != nil {
+		t.Errorf("带高度的渐进式视频不该被识别成歌曲，got %+v", info.Music)
+	}
+	if len(info.Formats) != 1 {
+		t.Errorf("渐进式视频应保留视频格式，got %+v", info.Formats)
+	}
+	if len(info.AudioFormats) != 0 {
+		t.Errorf("带视频画面的格式不该进入纯音频列表，got %+v", info.AudioFormats)
+	}
 }
 
 // 自动字幕要单独列出，且不影响人工字幕。
