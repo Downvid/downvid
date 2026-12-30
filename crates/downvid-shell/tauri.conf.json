@@ -3,9 +3,9 @@
   "productName": "DownVid",
   "identifier": "com.downvid.downvid",
   "build": {
-    "beforeDevCommand": "pnpm --dir ../../app/frontend dev",
+    "beforeDevCommand": "pnpm --dir ../app/frontend dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "pnpm --dir ../../app/frontend build",
+    "beforeBuildCommand": "pnpm --dir ../app/frontend build",
     "frontendDist": "../../app/frontend/dist"
   },
   "app": {
