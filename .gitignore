@@ -69,6 +69,9 @@ Thumbs.db
 # ZCode agent 本地目录
 .zcode/
 
+# CommandCode agent 本地目录
+.commandcode/
+
 # TypeScript 增量构建缓存
 *.tsbuildinfo
 .vercel
