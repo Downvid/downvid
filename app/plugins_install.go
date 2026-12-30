@@ -163,17 +163,6 @@ func (a *App) emitPluginProgress(p PluginProgress) {
 	a.emit("plugin:progress", p)
 }
 
-// PluginIcon 返回插件的图标：优先 http(s) 地址，其次 emoji，最后用名称首字。
-//
-// 单独一个绑定而不是让前端从 repo 拼 URL：图标可能是作者放在仓库里的任意文件，
-// 也可能是 emoji。前端只负责渲染，判断逻辑留在后端一处。
-func (a *App) PluginIcon(id string) string {
-	if e, err := a.lookupPluginEntry(id); err == nil && e.Icon != "" {
-		return e.Icon
-	}
-	return ""
-}
-
 // pluginDirIsInstalled 报告某个 id 是否已装（目录存在且非空）。
 func (a *App) pluginDirIsInstalled(id string) bool {
 	if !pluginhost.ValidPluginID(id) {

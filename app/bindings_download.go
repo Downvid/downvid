@@ -29,7 +29,6 @@ import (
 	"time"
 
 	"github.com/Downvid/downvid/app/internal/appdir"
-	"github.com/Downvid/downvid/app/internal/changelog"
 	"github.com/Downvid/downvid/app/internal/clipboard"
 	"github.com/Downvid/downvid/app/internal/cookie"
 	"github.com/Downvid/downvid/app/internal/deps"
@@ -1272,22 +1271,6 @@ func (a *App) ParseDump() *parse.VideoInfo {
 
 // ===== 运行依赖（你的 DepsDialog / SettingsView 需要）=====
 
-// DetectDeps 探测所有运行依赖（带 60 秒缓存）。
-//
-// 边车缺失时返回一条「未找到」而不是空数组：空数组会让界面显示
-// 「没有依赖」而不是「探测程序缺失」，两者的排查方向完全不同。
-func (a *App) DetectDeps(force bool) []deps.Status {
-	m := a.depsManager()
-	snap, err := m.Detect(force)
-	if err != nil {
-		return []deps.Status{{
-			Kind: deps.KindYtdlp, Found: false,
-			Reason: err.Error(),
-		}}
-	}
-	return snap.Results
-}
-
 // DepsSummary 返回「缺什么 / 哪个版本过旧」。
 //
 // 分开返回是因为修法不同：缺失要点「下载」，过旧要点「更新」。
@@ -1508,63 +1491,6 @@ func (a *App) PickFile(title string, extensions []string) string {
 	return file
 }
 
-// ChangelogList 返回全部更新日志条目（本地内嵌，离线可用）。
-//
-// 分了两个用途：
-//   - 「关于」页展示历史版本
-//   - 更新弹窗里，若 Release 没带 body（部分镜像不给），退回本地记录
-//
-// **出错时返回空切片而不是 nil**：Go 的 nil 切片会被 JSON 序列化成 `null`，
-// 而前端的 `.map()` / `.length` 对 null 会直接抛 TypeError，整个「关于」页白屏。
-// 空切片序列化成 `[]`，前端无需额外判空——这条是「后端把数据形状收紧」，
-// 比让每个调用点都记得判空更可靠。
-func (a *App) ChangelogList() []changelog.Entry {
-	entries, err := changelog.Local()
-	if err != nil {
-		log.Printf("[downvid] 读取更新日志失败：%v", err)
-		return []changelog.Entry{}
-	}
-	if entries == nil {
-		return []changelog.Entry{}
-	}
-	return entries
-}
-
-// ChangelogCurrent 返回**当前运行版本**对应的更新日志。
-//
-// 找不到精确匹配时退回最新一条已发布版本 —— 开发构建（版本号为
-// `0.0.0-dev`）在 CHANGELOG 里没有对应段落，直接返回空会让「关于」页
-// 一片空白，用户会以为功能坏了。
-func (a *App) ChangelogCurrent() *changelog.Entry {
-	entries, err := changelog.Local()
-	if err != nil {
-		log.Printf("[downvid] 读取更新日志失败：%v", err)
-		return nil
-	}
-	if e, ok := changelog.Find(entries, effectiveVersion()); ok {
-		return &e
-	}
-	for _, e := range entries {
-		if !e.Unreleased && e.Version != "" {
-			return &e
-		}
-	}
-	return nil
-}
-
-// ChangelogHistory 返回历史版本（从新到旧，不含 Unreleased）。
-func (a *App) ChangelogHistory() []changelog.Entry {
-	entries, err := changelog.Local()
-	if err != nil {
-		return []changelog.Entry{}
-	}
-	out := changelog.History(entries, effectiveVersion())
-	if out == nil {
-		return []changelog.Entry{}
-	}
-	return out
-}
-
 // TestProxy 实际测一次代理连通性。
 //
 // ## 为什么不能只做格式校验
@@ -1648,9 +1574,6 @@ func (a *App) ResetSettings() OpenPathResult {
 	invalidateDepsCache()
 	return OpenPathResult{OK: true}
 }
-
-// GetSettingsPath 返回设置文件路径（排障用）。
-func (a *App) GetSettingsPath() string { return a.settingsStore().Path() }
 
 // applySettingsPatch 把 JSON patch 应用到设置上。
 //
