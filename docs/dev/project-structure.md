@@ -9,6 +9,7 @@
 | `app/frontend/` | Svelte 5 + Vite 渲染进程 | 打进二进制（`go:embed`） |
 | `app/scripts/build.sh` | **构建入口**：先编依赖边车 → 再带 `-tags withsidecar` 构建 | 单文件约 18 MB |
 | `app/cmd/downvid-server` | 无头模式入口（HTTP + WebSocket RPC，`app/internal/server`） | 独立二进制（尚未接前端） |
+| `app/cmd/downvid-plugins` | Tauri 外壳的插件宿主子进程（list / install / update / uninstall / resolve） | 由外壳按需起的子进程 |
 | `app/cmd/downvid` | 命令行下载器（复用设置、历史与 `~/.downvid` 运行依赖） | `go build ./cmd/downvid` |
 | `backend/` | Go 依赖边车（探测 + 下载 yt-dlp/ffmpeg/aria2） | 嵌进主二进制 |
 | `shared/` | 前端与脚本共用的契约：仓库坐标、更新源、加速配置、解析错误分类 | — |
