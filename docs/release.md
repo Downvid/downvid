@@ -17,7 +17,7 @@
 ### 属于 MAJOR 的典型改动
 
 - 更换 GitHub 仓库、组织，或改变发布渠道（`shared/app.ts` 与各流水线里的仓库坐标）
-- 改产物命名规则（`DownVid-Wails-*`，见下文「产物命名契约」）
+- 改产物命名规则（`DownVid-*`，见下文「产物命名契约」）
 - 提高最低系统版本要求（如放弃 macOS 12、Windows 10 以下）
 - 移除或重命名 `settings.json` 中的字段（老用户设置会丢失）
 - 移除已发布的后端绑定方法或广播事件
@@ -53,7 +53,8 @@ pnpm sync:changelog           # 内嵌的 CHANGELOG 副本必须与根部一致
 
 ### 2. 升版本号
 
-只改 `package.json` 的 `version`。更新通道只保留 GitHub。清单由
+改 `package.json` 的 `version`，并同步 `crates/downvid-shell/Cargo.toml` 的 version（Tauri 应用版本取它）。
+更新通道只保留 GitHub。清单由
 `release.yml` 从本次产物自动生成，**不要手工编辑**：GitHub 的
 `website/updates/manifest.github.json` 由本地产物直接算哈希（不调 API），和官网版本号一起
 提交回 main。
@@ -168,35 +169,38 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 
 ## 产物命名契约
 
-产物名以 `DownVid-Wails-` 开头，同时被四处引用，**改一处必须改四处**：
+产物名以 `DownVid-` 开头（不带框架名；`DownVid-Wails-*` 是 1.x 的旧名，过渡期仍兼容），
+同时被四处引用，**改一处必须改四处**：
 
 | 位置 | 用途 |
 | --- | --- |
 | `.github/workflows/release.yml` | 打包步骤（真正的名字来源） |
-| `app/internal/update/migration.go` | 自更新识别安装包形态 |
+| `scripts/verify-release.mjs` | 发布后完整性校验 |
 | `website/app.js` | 官网按系统直链产物 |
 | `scripts/gen-release-notes.mjs` | Release 正文的镜像 / 平台下载徽章 |
 
-| 平台 | 产物名 |
+| 平台 | 产物名（2.0，manual-only） |
 | --- | --- |
-| macOS（通用） | `DownVid-Wails-mac-universal-<version>.dmg` · `.zip` |
-| Windows x64 | `DownVid-Wails-windows-x64-<version>-installer.exe` · `.zip` |
-| Linux x64 | `DownVid-Wails-linux-x64-<version>.AppImage` · `.tar.gz` · `.deb` · `.rpm` |
-| Linux arm64 | `DownVid-Wails-linux-arm64-<version>.AppImage` · `.tar.gz` · `.deb` · `.rpm` |
+| macOS（通用） | `DownVid-mac-universal-<version>.dmg` |
+| Windows x64 | `DownVid-windows-x64-<version>.zip` |
+| Linux x64 | `DownVid-linux-x64-<version>.tar.gz` · `.deb` |
 
+> 2.0 起由 Tauri 打包（`crates/downvid-shell/build.sh`），三条 Go 子进程
+> （`downvid-deps` / `downvid-plugins` / `downvid-parse`）作为 sidecar 随包分发。
+> Linux arm64 2.0 暂不提供（官网会提示没有对应安装包）；
+> 2.1 起可按需要恢复自动安装形态（mac `.zip` / Windows `-installer.exe` / Linux `.AppImage`）。
 > Release 正文按 macOS、Windows、Linux 分组，每组先列架构，再列可下载的格式。
-> Linux 包自带 GTK / WebKitGTK 与剪贴板工具（`scripts/package-linux.sh` 负责打包四种格式）；
-> 官网按访问者芯片自动选择 x64 / arm64 的 AppImage 主下载。
 > 同一个包的下载源排在同一行。Release 正文与站内入口都指向 GitHub Release 直链。
 > 缺少的架构不造下载链接；新增已有命名规则下的产物会自动出现。
 
 `pnpm lint:website` 会比对官网模板与 `release.yml`；`scripts/verify-release.mjs`
-会在发布后核对全部平台与格式（共 12 个产物）是否都挂上了。
+会在发布后核对上表的 4 个产物是否都挂上了。
 
 ## 应用内自更新
 
-`app/internal/update` 直接读 GitHub Releases 的产物列表，按平台/架构选包，下载后校验
-（`sha512` 优先，GitHub 的 `digest` 兜底）再安装：
+2.0 起自更新实现在 Rust 侧（`crates/downvid-shell/src/updater.rs`，校验与产物选择在
+`crates/downvid-core/src/update.rs`）；1.x 的 Go 实现仍在 `app/internal/update`。
+客户端读静态清单选包，按平台/架构下载后校验 SHA-256 再安装：
 
 | 平台 | 安装方式 |
 | --- | --- |
@@ -288,7 +292,8 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 ### 换框架（兼容迁移）
 
 存量客户端把「选哪个产物、怎么装」**编译在体内**，我们改不了它。所以换框架的那一版
-必须是「只能手动下载」的：
+（**2.0.0 已按本节执行**：`release.yml` 的 `build-tauri` 出 dmg / zip / tar.gz+deb，
+清单生成带 `--manual-only`）必须是「只能手动下载」的：
 
 1. **产物名换成不带框架名的一套**：`DownVid-<platform>-<arch>-<version>.<ext>`
    （原来写死的 `DownVid-Wails-*` 只作为过渡期的兼容名）。

@@ -10,6 +10,8 @@
 | `app/scripts/build.sh` | **构建入口**：先编依赖边车 → 再带 `-tags withsidecar` 构建 | 单文件约 18 MB |
 | `app/cmd/downvid-server` | 无头模式入口（HTTP + WebSocket RPC，`app/internal/server`） | 独立二进制（尚未接前端） |
 | `app/cmd/downvid-plugins` | Tauri 外壳的插件宿主子进程（list / install / update / uninstall / resolve） | 由外壳按需起的子进程 |
+| `app/cmd/downvid-parse` | Tauri 外壳的内嵌解析 + Cookie 子进程（parse / cookie-status） | 由外壳按需起的子进程 |
+| `crates/downvid-shell/` | Tauri 外壳（Rust）：命令层、三条 Go 子进程接线、Tauri 打包（`build.sh` + `tauri.conf.json`） | 2.0 起桌面产物 |
 | `app/cmd/downvid` | 命令行下载器（复用设置、历史与 `~/.downvid` 运行依赖） | `go build ./cmd/downvid` |
 | `backend/` | Go 依赖边车（探测 + 下载 yt-dlp/ffmpeg/aria2） | 嵌进主二进制 |
 | `shared/` | 前端与脚本共用的契约：仓库坐标、更新源、加速配置、解析错误分类 | — |

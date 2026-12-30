@@ -30,23 +30,22 @@ not "the screenshot looks about right".
 
 ## Quick start
 
-Architecture: Go core + Wails desktop shell + Svelte 5 frontend, one file output.
+Architecture: Rust core (`crates/downvid-core`) + Tauri desktop shell (`crates/downvid-shell`) + Svelte 5 frontend;
+Go remains in three child processes (dependency sidecar `backend/`, built-in parser `app/cmd/downvid-parse`,
+plugin host `app/cmd/downvid-plugins`). The 1.x Go + Wails shell is still in the repo but is no longer shipped.
 
 ```bash
 pnpm install
 pnpm --dir app/frontend install   # a separate package, not in the root workspace
-bash app/scripts/build.sh         # end-to-end build
-(cd app && wails dev)             # UI work only
+bash crates/downvid-shell/build.sh # Tauri end-to-end build (three Go sidecars -> bundle)
+bash app/scripts/build.sh          # 1.x Wails build (legacy path)
 ```
 
-Requires Node ≥ 22, pnpm ≥ 8, Go ≥ 1.27.3, Wails CLI v2.16.
+Requires Node ≥ 22, pnpm ≥ 8, Go ≥ 1.27.3, Rust ≥ 1.85; the Tauri CLI comes from the `@tauri-apps/cli` devDependency.
 yt-dlp / ffmpeg / deno need **no** pre-install; see [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md).
 
-An app built by `wails dev` has **no dependency sidecar**, so the dependencies page
-shows only "detection program missing" and the build does not warn. To verify the
-dependency/download path you must use a product built by `build.sh`.
-
-Install the Wails CLI with `go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0`.
+Dependency detection, built-in parsing and the plugin host run as Go child processes (`build.sh` bundles them
+as sidecars); without them the shell falls back to degraded paths and the UI says "detection program missing".
 
 ## Verification commands
 
@@ -63,9 +62,11 @@ pnpm lint:i18n:app
 pnpm lint:boundaries                 # G1: app/internal packages must not import each other
 pnpm lint:docs                       # this file <-> AGENTS.md <-> code
 pnpm lint:appicon                    # appicon.png is still ours (Wails silently restores its default)
+cargo fmt --all -- --check && cargo clippy -p downvid-shell --all-targets -- -D warnings
+cargo test -p downvid-core -p downvid-shell
 ```
 
-Three test layers: Go core, Go sidecar, frontend pure logic. Details in
+Four test layers: Rust core, Tauri shell, Go child processes, frontend pure logic. Details in
 [`docs/dev/testing.md`](docs/dev/testing.md).
 
 **Mutate the code after writing a test**: break the logic under test and confirm the
@@ -77,13 +78,13 @@ needs an input that can fail.
 | Path | Contents |
 | --- | --- |
 | `app/internal/*` | Go core, 17 packages, **zero dependencies on each other** |
-| `app/*.go` | Wails shell: moves data only, no business rules |
+| `app/*.go` | 1.x Wails shell (legacy, no longer shipped since 2.0): moves data only, no business rules |
 | `app/frontend/` | Svelte 5 frontend, embedded into the binary |
 | `backend/` | Dependency sidecar (detects + downloads yt-dlp/ffmpeg/aria2/deno) |
 | `shared/` | Contracts shared by the frontend and the scripts |
 | `website/` | Product landing page |
 | `scripts/` | Validation / generation / release scripts |
-| `crates/` | Rust core logic + Tauri shell under migration (**not shipped yet**), see [`docs/dev/rust-migration.md`](docs/dev/rust-migration.md) |
+| `crates/` | Rust core (`downvid-core`) + Tauri shell (`downvid-shell`); the shipping implementation since 2.0, see [`docs/dev/rust-migration.md`](docs/dev/rust-migration.md) |
 
 `app/internal/*` packages must not import each other (`pnpm lint:boundaries` checks it).
 That is the property worth protecting: every package tests and replaces on its own.
@@ -115,8 +116,10 @@ See [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md).
 
 ### Changing release artifacts
 
-Artifact names start with `DownVid-Wails-` and appear in **five places**; changing one
-means changing all five. `pnpm lint:website` compares the website side.
+Artifact names start with `DownVid-` (e.g. `DownVid-mac-universal-<version>.dmg`) and appear in **four places**
+(`release.yml`, `verify-release.mjs`, `website/app.js`, `gen-release-notes.mjs`); changing one means changing all.
+`pnpm lint:website` compares the website side. 2.0 is the framework-migration release: the manifest is generated
+with `--manual-only` and only dmg / zip / tar.gz / deb are produced.
 
 ### Changing repo coordinates
 

@@ -5,15 +5,28 @@ New entries are maintained in both `CHANGELOG.md` (Chinese) and this file (Engli
 Older versions without an English translation fall back to Chinese in the app.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-30
 
-### Added
+A framework-migration release: the desktop shell moves from Wails (Go) to Tauri (Rust) and the backend core moves to Rust, while the UI stays on the existing Svelte code. Go remains only in three child processes shipped with the app: runtime-dependency detection/download, built-in platform parsing with cookie handling, and the plugin host.
 
-- **Bilingual changelog with frontend parsing.** Added `CHANGELOG.en.md`; the app now selects the changelog language from the current locale, and older untranslated versions fall back to Chinese. Parsing now happens in the frontend instead of a backend command, so the Tauri shell works the same way.
+### Migration notes
+
+**2.0.0 can only be installed by manual download — it will not auto-update.** This is intentional: old clients have "how to install" compiled in, and auto-installing a new-architecture package that way has not been verified on real machines. So this release only offers "new version → open the download page". Automatic updates resume from the release after 2.0.0 (update checking, verified downloads and installing a downloaded update are all implemented in the new shell).
+
+- Settings, download history and the managed dependency directory keep the same paths and survive the upgrade.
+- Which package to get: `.dmg` on macOS, `.zip` on Windows, `.tar.gz` or `.deb` on Linux (Linux arm64 is not available in this release).
+- Upgrading from 1.15.x: open the app → check for updates → see 2.0.0 → open the download page and install manually.
 
 ### Changed
 
-- **Removed the Gitee update source.** Gitee's release-asset quota (1 GB) was filled by older releases, so new assets could not be uploaded and its manifest had not been updated since 1.12.0. Update checks now compare only the GitHub and CNB sources, removing one request that was bound to fail. Users who selected the Gitee mirror in settings are automatically switched back to Auto.
+- **The desktop shell is now Tauri (Rust).** The backend core (parse pipeline, downloads, history, settings, update check and download) moved to Rust; the UI reuses the existing Svelte 5 frontend without a rewrite.
+- **Three Go pieces remain as standalone child processes**: the dependency sidecar `downvid-deps`, built-in platform parsing (Douyin / Kuaishou + headless-browser fallback) with automatic cookie mode `downvid-parse`, and the plugin host `downvid-plugins`.
+- **Artifact names drop the `Wails-` prefix**: `DownVid-mac-universal-<version>.dmg`, `DownVid-windows-x64-<version>.zip`, `DownVid-linux-x64-<version>.tar.gz` / `.deb`.
+- **Removed the Gitee update source.** Only the GitHub static manifest remains (website domain → repo raw, in order); users who picked an old source are switched back to Auto.
+
+### Added
+
+- **Bilingual changelog with frontend parsing.** Added `CHANGELOG.en.md`; the app picks the changelog language from the current locale, and older untranslated versions fall back to Chinese. Parsing now happens in the frontend instead of a backend command.
 
 ## [1.15.0] - 2026-12-08
 

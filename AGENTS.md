@@ -24,22 +24,22 @@
 
 ## 快速开始
 
-架构：Go 核心 + Wails 桌面壳 + Svelte 5 前端，单文件产物。
+架构：Rust 核心（`crates/downvid-core`）+ Tauri 桌面壳（`crates/downvid-shell`）+ Svelte 5 前端；
+Go 保留三条子进程（依赖边车 `backend/`、内嵌解析 `app/cmd/downvid-parse`、插件宿主 `app/cmd/downvid-plugins`）。
+1.x 的 Go + Wails 壳仍在仓库里，不再是发布形态。
 
 ```bash
 pnpm install
 pnpm --dir app/frontend install   # app/frontend 是独立包，不在根 workspace
-bash app/scripts/build.sh         # 端到端构建
-(cd app && wails dev)             # 只调界面
+bash crates/downvid-shell/build.sh # Tauri 端到端构建（三条 Go 子进程 → sidecar → 打包）
+bash app/scripts/build.sh          # 1.x 的 Wails 构建（旧路径）
 ```
 
-前置：Node ≥ 22、pnpm ≥ 8、Go ≥ 1.27.3、Wails CLI v2.16。
+前置：Node ≥ 22、pnpm ≥ 8、Go ≥ 1.27.3、Rust ≥ 1.85；Tauri CLI 由 devDependency `@tauri-apps/cli` 提供。
 yt-dlp / ffmpeg / deno **不需要**预装，见 [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md)。
 
-`wails dev` 打出的应用**没有依赖边车**，依赖页只会显示「探测程序缺失」，构建过程也不会警告。
-要验证依赖/下载链路，必须用 `build.sh` 出的产物。
-
-Wails CLI 安装：`go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0`。
+Tauri 外壳的依赖探测、内嵌解析与插件宿主都走 Go 子进程（`build.sh` 负责编进 sidecar）；
+缺子进程时外壳会退回降级路径，界面会直接说「探测程序缺失」。
 
 ## 验证命令
 
@@ -56,9 +56,11 @@ pnpm lint:i18n:app
 pnpm lint:boundaries                 # G1：internal 包之间不得互相 import
 pnpm lint:docs                       # 本文件 ↔ CLAUDE.md ↔ 代码
 pnpm lint:appicon                    # appicon.png 仍是自己的图标（Wails 会静默补默认图）
+cargo fmt --all -- --check && cargo clippy -p downvid-shell --all-targets -- -D warnings
+cargo test -p downvid-core -p downvid-shell
 ```
 
-测试分三层：Go 核心、Go 侧车、前端纯逻辑。细节见
+测试分四层：Rust 核心、Tauri 外壳、Go 子进程、前端纯逻辑。细节见
 [`docs/dev/testing.md`](docs/dev/testing.md)。
 
 **写完测试必须做变异验证**：把被测逻辑改坏，确认用例会失败。
@@ -69,13 +71,13 @@ pnpm lint:appicon                    # appicon.png 仍是自己的图标（Wails
 | 路径 | 内容 |
 | --- | --- |
 | `app/internal/*` | Go 核心，17 个包，**互相零依赖** |
-| `app/*.go` | Wails 壳：只做搬运，不含业务规则 |
+| `app/*.go` | 1.x 的 Wails 壳（旧路径，2.0 起不再发布）：只做搬运，不含业务规则 |
 | `app/frontend/` | Svelte 5 前端，打进二进制 |
 | `backend/` | 依赖边车（探测 + 下载 yt-dlp/ffmpeg/aria2/deno） |
 | `shared/` | 前端与脚本共用的契约 |
 | `website/` | 产品落地页 |
 | `scripts/` | 校验 / 生成 / 发布脚本 |
-| `crates/` | Rust 迁移（`downvid-core` 核心逻辑、`downvid-shell`（Tauri 外壳）；**尚未发布**，见 [`docs/dev/rust-migration.md`](docs/dev/rust-migration.md)） |
+| `crates/` | Rust 核心（`downvid-core`）+ Tauri 外壳（`downvid-shell`）；2.0 起为发布实现，见 [`docs/dev/rust-migration.md`](docs/dev/rust-migration.md) |
 
 `app/internal/*` 之间不得互相 import（`pnpm lint:boundaries` 校验）。
 这是最值得守住的性质：每个包都能独立测试、独立替换。
@@ -105,8 +107,9 @@ pnpm lint:appicon                    # appicon.png 仍是自己的图标（Wails
 
 ### 改发布产物
 
-产物名以 `DownVid-Wails-` 开头，出现在**五处**，改一处必须改五处。
-`pnpm lint:website` 会比对官网那一侧。
+产物名以 `DownVid-` 开头（如 `DownVid-mac-universal-<version>.dmg`），出现在**四处**（`release.yml`、
+`verify-release.mjs`、`website/app.js`、`gen-release-notes.mjs`），改一处必须处处同步。
+`pnpm lint:website` 会比对官网那一侧。2.0 是换框架版本：清单加 `--manual-only`，只出 dmg / zip / tar.gz / deb。
 
 ### 改仓库坐标
 

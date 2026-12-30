@@ -29,24 +29,27 @@ Go 只保留三块（ADR-006）：`backend/` 依赖边车、`app/internal/parse`
 | 2 | 清单检查 + 下载 + SHA-256 校验 | 本地假服务器 7 个用例 + 线上真实清单 | 完成 |
 | 3 | `history` / `download_args` / `progress` / `runner` / `fetch` | Go/Rust 对拍 + 真进程测试 + 本地 HTTP 假服务器 | 完成 |
 | 4 | `parse` / `jsruntime` | 解析与 jsruntime 已迁并接入界面，对拍通过；插件宿主按 ADR-006 留在 Go，不再迁 | 完成 |
-| 5 | 新界面：复用 Svelte 前端 + **Tauri 外壳**（`downvid-shell`） | 与现有界面逐屏对照 | 进行中（`backend.ts` 已切 Tauri 命令 / 事件适配；依赖安装（Go 边车）、插件宿主（Go 子进程）、更新下载与安装已接；待逐屏对照） |
-| 6 | 打包与自更新（代替 Wails 产物） | 三平台真机安装 + 一次自动更新 | 待做 |
-| 7 | 删除 Wails 外壳与已迁完的 Go 包（三块 Go 实现保留） | 走完「仅手动下载」过渡（见 `release.md`） | 待做 |
+| 5 | 新界面：复用 Svelte 前端 + **Tauri 外壳**（`downvid-shell`） | 与现有界面逐屏对照 | 完成（`backend.ts` 全量切 Tauri 命令 / 事件；依赖边车、`downvid-parse` 内嵌解析 + Cookie、插件宿主、更新下载与安装均接上；2.0.0 发布） |
+| 6 | 打包与自更新（代替 Wails 产物） | 三平台真机安装 + 一次自动更新 | 完成（`crates/downvid-shell/build.sh` + `release.yml` 的 `build-tauri`；2.0 按 manual-only 发布；三平台真机验收在发版后跑） |
+| 7 | 删除 Wails 外壳与已迁完的 Go 包（三块 Go 实现保留） | 走完「仅手动下载」过渡（见 `release.md`） | 待做（Wails 源码仍在仓库，已不进发布） |
 
 阶段 0–4 期间两套实现**同时存在**：Go 发布，Rust 只跑测试与对拍。任何一步出问题
 都不会影响用户。
 
 ## 外壳调用的 Go 子进程
 
-Tauri 外壳不把这两块 Go 实现链接进来，而是起子进程、读 JSON / NDJSON（ADR-006）：
+Tauri 外壳不把这三块 Go 实现链接进来，而是起子进程、读 JSON / NDJSON（ADR-006）：
 
 | 子进程 | 源码 | 开发构建产物 |
 | --- | --- | --- |
 | `downvid-deps` | `backend/cmd/downvid-deps` | `backend/build/<os>-<arch>/downvid-deps`（`app/scripts/build.sh` 也会编到 `app/internal/sidecar/bin/`） |
 | `downvid-plugins` | `app/cmd/downvid-plugins` | `backend/build/<os>-<arch>/downvid-plugins`：`cd app && go build -o ../backend/build/<os>-<arch>/downvid-plugins ./cmd/downvid-plugins` |
+| `downvid-parse` | `app/cmd/downvid-parse` | `backend/build/<os>-<arch>/downvid-parse`：`cd app && go build -o ../backend/build/<os>-<arch>/downvid-parse ./cmd/downvid-parse` |
 
 `<os>` 用 Go 命名（`darwin` / `linux` / `windows`），`<arch>` 是 `arm64` / `amd64`。
-定位顺序：环境变量 `DOWNVID_DEPS_BIN` / `DOWNVID_PLUGINS_BIN` → 可执行文件同目录 → 上面的开发路径。
+定位顺序：环境变量 `DOWNVID_DEPS_BIN` / `DOWNVID_PLUGINS_BIN` / `DOWNVID_PARSE_BIN` → 可执行文件同目录 → 上面的开发路径。
+发布时 `crates/downvid-shell/build.sh` 把它们编成 `crates/downvid-shell/binaries/<name>-<target-triple>`，
+由 Tauri 的 `externalBin` 打进包里。
 
 ## 必须守住的契约
 
