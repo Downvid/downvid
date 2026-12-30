@@ -196,6 +196,37 @@ Linux 分发仍需在安装文档里写清运行时依赖：`libwebkit2gtk-4.1-0
 
 ---
 
+## ADR-006 后端分工：Rust 核心为主，保留三块 Go 实现；外壳换 Tauri
+
+**决定**：后端主体留在 Rust（`crates/downvid-core`），桌面外壳换 Tauri（`crates/downvid-shell`），
+前端沿用现有 Svelte 5 **不重写**。**三块 Go 实现不再用 Rust 重写**，由外壳作为子进程 / 边车调用：
+
+| 保留的 Go 实现 | 规模（含测试） | 为什么这是 Go 的优势 |
+| --- | ---: | --- |
+| 依赖边车 `backend/`（`downvid-deps`） | ~4000 行 | 探测 / 清单 / 下载 / SHA-256 / 解压 / 镜像回退整条链路已完整，三平台交叉编译成单文件；`manifest`、`fetch`、`probe`、`runtime` 各有测试。外壳只要起进程、读 JSON |
+| 内建平台解析：`app/internal/parse` 的抖音 / 快手（含 CDP 兜底 `douyin_browser.go`） | `parse` 包 ~5500 行 | yt-dlp 覆盖不到的平台兜底：抖音 API + 无头 Chrome（CDP）。Rust 侧没有对应实现，也没有可对照的 Rust 测试 |
+| 插件宿主 `app/internal/pluginhost` | ~1300 行 | 依赖 `mygo-plugin` / `moejs` 的 JS 引擎与协议；换引擎（`rquickjs` / `boa`）等于现存第三方插件全部重新适配 |
+
+**走 Rust 的**：解析管道（yt-dlp 执行、格式 / 音轨 / 字幕组装、错误分类）、下载（直链 + runner + 进度）、
+历史、设置、更新检查与下载、应用目录规则 —— 即 `downvid-core` 已迁完并已对拍的 16 个模块。
+
+**退场**：Wails 外壳（`app/*.go`、`wails.json`）在 Tauri 版等价并通过验收后删除；`app/internal/*` 里
+已迁完的包随阶段 4–7 删除，最终只剩上表三块及其最小依赖。
+
+**放弃了什么**
+
+- **全 Rust**（前端重写、插件 JS 引擎迁移、依赖边车用 Rust 重写）：要重建 `app/frontend` 约 1.8 万行、
+  让现存第三方插件重新适配、再写一份依赖边车——换来的只是「语言统一」，而这三块目前已经稳定、有测试。
+- **继续以 Wails 为终点**：Wails 把 Go 核心与桌面壳绑在一起，壳换不掉，核心也就退不了场。
+
+**什么情况下应该推翻**
+
+- 若 Go 子进程的启动 / 分发成本成为主路径瓶颈（例如每次解析都要冷启动 Go 子进程），
+  再单独评估把那一块迁进 Rust；迁之前必须先补齐对拍。
+- 若第三方插件生态已经迁离 `mygo-plugin` / `moejs`，插件宿主的 Go 优势就不存在了。
+
+---
+
 ## 附注：Vue → Svelte 迁移的实测规模
 
 由子代理逐文件统计（未修改任何文件）：
