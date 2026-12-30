@@ -54,8 +54,20 @@ pub(crate) fn save_pending_tasks(state: State<'_, AppState>, raw: String) -> boo
     true
 }
 
-#[tauri::command]
+/// Cookie 可用状态（前端 `CookieStatus` 形状）。
+///
+/// 浏览器探测、快照年龄、手动 cookies.txt 的判断都在 Go 的 cookie 包里，由
+/// `downvid-parse cookie-status` 提供（与桌面端 App.GetCookieStatus 同一份实现）。
+/// 子进程可用时以它的结果为准；开发环境可能还没编它，那时退回下面的最小实现
+/// （只认手动文件，快照与浏览器列表留空）。
+///
+/// 标 `(async)`：里面要起子进程做浏览器探测，别卡住主线程。
+#[tauri::command(async)]
 pub(crate) fn get_cookie_status(state: State<'_, AppState>) -> Value {
+    if let Some(status) = crate::parse::sidecar_cookie_status(&state) {
+        return status;
+    }
+
     let settings = state
         .settings
         .load()
