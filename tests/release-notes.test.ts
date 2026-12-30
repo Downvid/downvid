@@ -13,13 +13,12 @@ import path from 'node:path'
  */
 const SCRIPT = path.resolve(import.meta.dirname, '../scripts/gen-release-notes.mjs')
 
+// 2.0 换框架后的产物形态：名字不带 Wails 前缀，只出现在手动下载的格式
 const ARTIFACTS = [
-  'DownVid-Wails-mac-universal-1.9.0.dmg',
-  'DownVid-Wails-mac-universal-1.9.0.zip',
-  'DownVid-Wails-windows-x64-1.9.0-installer.exe',
-  'DownVid-Wails-windows-x64-1.9.0.zip',
-  'DownVid-Wails-linux-x64-1.9.0.deb',
-  'DownVid-Wails-linux-x64-1.9.0.tar.gz',
+  'DownVid-mac-universal-1.9.0.dmg',
+  'DownVid-windows-x64-1.9.0.zip',
+  'DownVid-linux-x64-1.9.0.deb',
+  'DownVid-linux-x64-1.9.0.tar.gz',
 ]
 
 const BASE = {
@@ -45,8 +44,8 @@ describe('gen-release-notes 模板', () => {
     const headings = body.match(/^## .+$/gm) ?? []
     expect(headings).toEqual(['## 📝 更新内容 / What\'s Changed', '## 🎨 Change Logo'])
 
-    // 徽章：6 个产物正好 6 枚，且排在下载表之前
-    expect(badgeCount(body)).toBe(6)
+    // 徽章：4 个产物正好 4 枚，且排在下载表之前
+    expect(badgeCount(body)).toBe(4)
     expect(body.indexOf('img.shields.io')).toBeLessThan(body.indexOf('| 系统 / OS |'))
 
     // 下载表按「系统 / 架构 / 下载」三列，每个产物在表里出现一次
@@ -81,10 +80,10 @@ describe('gen-release-notes 模板', () => {
 
   it('缺产物时表格只列实际存在的包，不捏造下载项', () => {
     const body = render([
-      'DownVid-Wails-mac-universal-1.9.0.dmg',
-      'DownVid-Wails-windows-x64-1.9.0.zip',
-      'DownVid-Wails-linux-x64-1.9.0.deb.sha256',
-      'DownVid-Wails-windows-arm64-1.8.9-installer.exe',
+      'DownVid-mac-universal-1.9.0.dmg',
+      'DownVid-windows-x64-1.9.0.zip',
+      'DownVid-linux-x64-1.9.0.deb.sha256',
+      'DownVid-windows-x64-1.8.9.zip',
     ])
     expect(badgeCount(body)).toBe(2)
     expect(body).not.toContain('.sha256')
@@ -93,6 +92,16 @@ describe('gen-release-notes 模板', () => {
     const macRow = body.split('\n').find((line) => line.startsWith('| 🍎')) ?? ''
     expect(macRow).toContain('[DMG]')
     expect(macRow).not.toContain('[ZIP]')
+  })
+
+  it('不带 Wails 前缀的新名能解析；新旧并存时优先新名', () => {
+    const body = render([
+      'DownVid-mac-universal-1.9.0.dmg',
+      'DownVid-Wails-mac-universal-1.9.0.dmg',
+    ])
+    expect(badgeCount(body)).toBe(1)
+    expect(body.split('DownVid-mac-universal-1.9.0.dmg').length - 1).toBe(2)
+    expect(body).not.toContain('DownVid-Wails-')
   })
 
   it('完全没有产物时不输出下载表体（不给空表）', () => {

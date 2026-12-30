@@ -16,6 +16,11 @@ on:
         type: boolean
         required: false
         default: false
+      manual_only:
+        description: '强制 manual-only 更新清单（2.0 换框架版必须开，2.0.x 会自动打开；2.1 起可去掉）'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -27,6 +32,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      manual_only: ${{ steps.v.outputs.manual_only }}
     steps:
       - uses: actions/checkout@v7
       # 这里用 node 读 package.json 的版本号，必须显式装 Node：
@@ -59,6 +65,19 @@ jobs:
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
           if [ "$PRERELEASE" = "true" ]; then
             echo "本次发布标记为**预发布**：稳定用户的自动更新不会拿到它"
+          fi
+
+          # 换框架的那一版（2.0.x，Tauri 外壳代替 Wails 产物）**必须 manual-only**：
+          # 清单里只允许不能被存量客户端静默自动安装的产物（mac .dmg /
+          # win .zip / linux .tar.gz + .deb），见 docs/release.md「换框架（兼容迁移）」。
+          # 版本号 2.0.x 自动强制打开；2.1 起可去掉这条（仍可手动勾选）。
+          MANUAL_ONLY=false
+          if [ "${{ inputs.manual_only }}" = "true" ] || [[ "$VERSION" == 2.0.* ]]; then
+            MANUAL_ONLY=true
+          fi
+          echo "manual_only=$MANUAL_ONLY" >> "$GITHUB_OUTPUT"
+          if [ "$MANUAL_ONLY" = "true" ]; then
+            echo "更新清单将使用 --manual-only（只允许手动下载形态）"
           fi
 
   # ===== 发布门禁：全量测试 =====
@@ -134,44 +153,52 @@ jobs:
       - name: 纯逻辑单测
         run: pnpm test
 
-      # 边车必须能编出全部 5 个平台：任一编不过，对应平台的用户就装不上
-      - name: 交叉编译全部平台
-        working-directory: backend
+      # 三条 Go 边车（deps / plugins / parse）都必须能编出目标平台：
+      # 任一编不过，对应平台的用户就装不上（Tauri externalBin 缺一个就打包失败）
+      - name: 交叉编译全部平台（三条 Go 边车）
         shell: bash
         run: |
-          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do
-            GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 \
-              go build -o /dev/null ./cmd/downvid-deps
+          for target in darwin/arm64 darwin/amd64 linux/amd64 windows/amd64; do
+            for mod_cmd in backend:cmd/downvid-deps app:cmd/downvid-plugins app:cmd/downvid-parse; do
+              mod="${mod_cmd%%:*}"
+              cmd="${mod_cmd#*:}"
+              (cd "$mod" && GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 \
+                go build -o /dev/null "./${cmd}")
+            done
             echo "  ok ${target}"
           done
 
-  # ===== 全平台构建（macOS / Windows / Linux x64 + arm64） =====
+  # ===== 全平台构建（macOS universal / Windows x64 / Linux x64） =====
   #
-  # 产物命名 `DownVid-Wails-<平台>-<版本>.<ext>` 同时出现在三处：
-  #   · 本工作流的打包步骤
-  #   · `app/internal/update/migration.go`（识别安装包）
-  #   · `website/app.js`（官网直链下载）与 `scripts/gen-release-notes.mjs`
-  # 改一处必须改四处，`pnpm lint:website` 会拦官网那一侧。
-  build-wails:
+  # 2.0 起由 Tauri 外壳（crates/downvid-shell）代替 Wails 产物发布。
+  # 产物名 `DownVid-<platform>-<arch>-<version>.<ext>` 同时出现在四处：
+  #   · 本工作流调用的 `crates/downvid-shell/build.sh`（打包与改名）
+  #   · `scripts/verify-release.mjs`（发布完整性校验的期望表）
+  #   · `scripts/gen-release-notes.mjs`（Release 正文的下载表）
+  #   · `website/app.js`（官网直链下载）
+  # 改一处必须处处同步，`pnpm lint:website` 会拦官网那一侧。
+  #
+  # 这一版是换框架的兼容迁移版（manual-only）：只出不会被存量客户端静默
+  # 自动安装的形态 —— macOS 只出 .dmg、Windows 只出 .zip（裸 exe 由脚本打
+  # zip）、Linux 只出 .tar.gz / .deb（不出 AppImage）。Wails 源码保留但不再
+  # 进发布。
+  build-tauri:
     needs: [version, gate]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-latest
-            platform: darwin/universal
+            platform: mac
             suffix: mac-universal
           - os: windows-latest
-            platform: windows/amd64
+            platform: windows
             suffix: windows-x64
           - os: ubuntu-22.04
-            platform: linux/amd64
+            platform: linux
             suffix: linux-x64
-          - os: ubuntu-22.04-arm
-            platform: linux/arm64
-            suffix: linux-arm64
     steps:
       - uses: actions/checkout@v7
 
@@ -186,18 +213,28 @@ jobs:
 
       - uses: pnpm/action-setup@v6
 
-      # Linux 构建 Wails 需要 cgo 链接 GTK / WebKit（4.1），
-      # build.sh 已带 `-tags webkit2_41` 选择 4.1 的 pkg-config。
-      - name: Install Linux build deps
-        if: startsWith(matrix.os, 'ubuntu')
+      # macOS 出 universal（aarch64 + x86_64），两个 rust target 必须都装；
+      # Linux / Windows 用宿主默认 target。
+      - name: Install Rust (macOS universal)
+        if: matrix.platform == 'mac'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: Install Rust
+        if: matrix.platform != 'mac'
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Tauri 在 Linux 上要链接 GTK / WebKit（4.1）并打 deb。
+      - name: Install Linux build deps (Tauri)
+        if: matrix.platform == 'linux'
         run: |
-          # Wails 在 Linux 上用 cgo 链接 GTK / WebKit：macOS / Windows 的 SDK
-          # 随 runner 提供，Linux 的开发头文件不在 ubuntu runner 镜像里，必须装。
-          # 同时装打包与内置剪贴板工具所需的依赖（x86_64 / arm64 同名）。
           DEPS=(
             build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
-            libayatana-appindicator3-dev libgtk-3-bin libglib2.0-bin librsvg2-bin
-            patchelf desktop-file-utils fakeroot dpkg-dev rpm
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+            librsvg2-bin patchelf dpkg-dev
             wl-clipboard xclip xsel xdg-utils
           )
           if timeout 300s sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${DEPS[@]}"; then
@@ -211,225 +248,35 @@ jobs:
             || echo "::warning::apt-get update 超时，继续尝试安装"
           timeout 300s sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${DEPS[@]}"
 
-      # linuxdeploy / appimagetool 官方只发 AppImage。GitHub runner 不能稳定
-      # 依赖 FUSE，因此解包后直接运行，并加包装脚本让 linuxdeploy-plugin-gtk
-      # 能通过 PATH 找到它们。
-      - name: Install Linux packaging tools
-        if: startsWith(matrix.os, 'ubuntu')
+      # 根依赖提供 `pnpm exec tauri`（@tauri-apps/cli）；app/frontend 是独立包，
+      # Tauri 的 beforeBuildCommand 会 `pnpm --dir ../../app/frontend build`。
+      - name: Install deps
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir app/frontend install --frozen-lockfile
+
+      # build.sh 负责：编三条 Go 边车到 crates/downvid-shell/binaries/<name>-<triple>、
+      # 注入 DOWNVID_APP_VERSION / DOWNVID_BUILD_DATE、调 Tauri CLI 打包，
+      # 并把产物改名成约定名放进 artifacts/。
+      - name: Build & package (Tauri)
         shell: bash
-        run: |
-          TOOLS="$RUNNER_TEMP/linux-tools"
-          mkdir -p "$TOOLS/bin" "$TOOLS/linuxdeploy" "$TOOLS/appimagetool"
-          ARCH="x86_64"
-          if [ "${{ matrix.platform }}" = "linux/arm64" ]; then ARCH="aarch64"; fi
-          curl -fsSL --retry 3 -o "$TOOLS/linuxdeploy.AppImage" \
-            "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${ARCH}.AppImage"
-          curl -fsSL --retry 3 -o "$TOOLS/appimagetool.AppImage" \
-            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${ARCH}.AppImage"
-          curl -fsSL --retry 3 -o "$TOOLS/bin/linuxdeploy-plugin-gtk.sh" \
-            "https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh"
-          chmod +x "$TOOLS/linuxdeploy.AppImage" "$TOOLS/appimagetool.AppImage" "$TOOLS/bin/linuxdeploy-plugin-gtk.sh"
-          (cd "$TOOLS/linuxdeploy" && "$TOOLS/linuxdeploy.AppImage" --appimage-extract >/dev/null)
-          (cd "$TOOLS/appimagetool" && "$TOOLS/appimagetool.AppImage" --appimage-extract >/dev/null)
-          printf '#!/bin/sh\nexec "%s/linuxdeploy/squashfs-root/AppRun" "$@"\n' "$TOOLS" > "$TOOLS/bin/linuxdeploy"
-          printf '#!/bin/sh\nexec "%s/appimagetool/squashfs-root/AppRun" "$@"\n' "$TOOLS" > "$TOOLS/bin/appimagetool"
-          chmod +x "$TOOLS/bin/linuxdeploy" "$TOOLS/bin/appimagetool"
-          echo "$TOOLS/bin" >> "$GITHUB_PATH"
-          "$TOOLS/bin/linuxdeploy" --version
-          "$TOOLS/bin/appimagetool" --version
-
-      - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
-
-      - name: Install frontend deps
-        working-directory: app/frontend
-        run: pnpm install --frozen-lockfile
-
-      # wailsjs/ 是 `wails generate module` 生成的、不入库。
-      # 不生成就直接构建，前端会因为找不到 `../../wailsjs/go/main/App` 而失败：
-      #   Could not resolve "../../wailsjs/go/main/App" from "src/lib/backend.ts"
-      #
-      # **顺序不能反**：`wails generate module` 会先把 Go 包编译一遍，
-      # 而 main.go 里有 `//go:embed all:frontend/dist` —— dist 不存在时
-      # 直接报 `pattern all:frontend/dist: no matching files found`。
-      # 所以要先准备 embed 目录，再生成绑定。
-      - name: 准备 embed 目录
-        run: bash app/scripts/prepare-embed-dir.sh
-
-      - name: 生成 Wails 绑定（wailsjs）
-        working-directory: app
-        run: wails generate module
-
-      # 必须用 build.sh：它先把依赖边车编译好再带 `-tags withsidecar` 构建。
-      # 直接 `wails build` 出来的应用**没有依赖探测能力**（边车不在包里），
-      # 用户看到的是「依赖页只剩一条」——这个故障真实发生过。
-      # `wails build -nsis` 依赖 makensis。windows-latest 默认没装，之前
-      # 这个 flag 一直被静默忽略：Release 里只有 zip，没有 -installer.exe。
-      - name: 安装 NSIS（仅 Windows）
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          choco install nsis -y --no-progress
-          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          & "C:\Program Files (x86)\NSIS\makensis.exe" /VERSION
-
-      - name: Build (Wails)
-        working-directory: app
-        shell: bash
-        run: |
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            bash scripts/build.sh -platform ${{ matrix.platform }} -skipbindings -nsis
-          else
-            bash scripts/build.sh -platform ${{ matrix.platform }} -skipbindings
-          fi
+        run: bash crates/downvid-shell/build.sh --platform ${{ matrix.platform }} --version "$VERSION" --out artifacts
         env:
           VERSION: ${{ needs.version.outputs.version }}
 
-      - name: Package macOS
-        if: matrix.os == 'macos-latest'
-        run: |
-          v="${{ needs.version.outputs.version }}"
-          cd app/build/bin
-          # 0. 先验签名：ad-hoc 签名一旦在打包环节被破坏，用户看到的是
-          #    「已损坏或不完整」，而我们自己从没验过
-          codesign --verify --deep --strict --verbose=2 downvid.app
-          # 1. 压成 zip（保留可执行权限，作为自更新与便携包）
-          ditto -c -k --sequesterRsrc --keepParent downvid.app \
-            "../../../DownVid-Wails-${{ matrix.suffix }}-${v}.zip"
-
-          # 2. 制作 DMG：先在可写镜像里布置 Finder 窗口（背景图 + 图标位置），
-          #    再压成只读 UDZO。
-          #
-          # 所有文本文件都用 printf 写：heredoc 的正文不能缩进，一旦顶格写进
-          # YAML 块标量，整个工作流会被判为非法文件（曾经真实发生过）。
-          ROOT="$(mktemp -d)"
-          DMG_TMP="$ROOT/stage"
-          mkdir -p "$DMG_TMP"
-          cp -R downvid.app "$DMG_TMP/"
-          ln -s /Applications "$DMG_TMP/Applications"
-          mkdir -p "$DMG_TMP/.background"
-          node "$GITHUB_WORKSPACE/scripts/gen-dmg-background.mjs" "$DMG_TMP/.background/background.png"
-
-          printf '%s\n' \
-            'DownVid 未购买 Apple 开发者签名，第一次打开会被 macOS 拦下。' \
-            '' \
-            '如果提示「无法打开，因为它可能已损坏或不完整」：' \
-            '  1. 先把 downvid.app 拖进「应用程序」文件夹' \
-            '  2. 打开「终端」，执行：' \
-            '       xattr -dr com.apple.quarantine /Applications/downvid.app' \
-            '  3. 再双击打开（也可以右键 → 打开 → 仍要打开）' \
-            '' \
-            '这不是安装包损坏：应用本体带 ad-hoc 签名，校验是通的。' \
-            > "$DMG_TMP/首次打开（遇到已损坏时看这个）.txt"
-
-          printf '%s\n' \
-            '#!/bin/bash' \
-            '# 去掉 DownVid 的 quarantine 属性后重新打开' \
-            'target="/Applications/downvid.app"' \
-            '[ -d "$target" ] || target="$(cd "$(dirname "$0")" && pwd)/downvid.app"' \
-            'xattr -dr com.apple.quarantine "$target" 2>/dev/null' \
-            'open "$target"' \
-            > "$DMG_TMP/修复隔离属性.command"
-          chmod +x "$DMG_TMP/修复隔离属性.command"
-
-          RW="$ROOT/DownVid.rw.dmg"
-          hdiutil create -volname "DownVid" -srcfolder "$DMG_TMP" -ov -format UDRW "$RW" >/dev/null
-          MOUNT="$ROOT/mnt"
-          mkdir -p "$MOUNT"
-          # attach 同样可能挂住（等待磁盘镜像校验提示），加最长等待时间
-          hdiutil attach "$RW" -mountpoint "$MOUNT" -nobrowse -quiet -noverify
-
-          # Finder 布局：背景图 + 左右两个图标位。CI 上 Finder 偶尔不可用，
-          # 失败不让整条流水线红——DMG 依然可用，只是没有背景。
-          #
-          # AppleScript 先写进文件再执行：heredoc 的结束符必须顶格，而我们整段
-          # 在 YAML 块标量里是缩进的，结束符永远匹配不上（会吞掉后面所有脚本）。
-          printf '%s\n' \
-            'tell application "Finder"' \
-            '  tell disk "DownVid"' \
-            '    open' \
-            '    set opts to icon view options of container window' \
-            '    set background picture of opts to file ".background:background.png"' \
-            '    set arrangement of opts to not arranged' \
-            '    set icon size of opts to 120' \
-            '    set text size of opts to 12' \
-            '    set bounds of container window to {200, 160, 860, 640}' \
-            '    set position of item "downvid.app" to {165, 240}' \
-            '    set position of item "Applications" to {495, 240}' \
-            '    close' \
-            '    open' \
-            '    update without registering applications' \
-            '    delay 2' \
-            '    close' \
-            '  end tell' \
-            'end tell' \
-            > "$ROOT/layout.applescript"
-          # Finder 布局（背景图 + 图标位置）只在**有人登录的桌面会话**里能成功。
-          # GitHub 的 macOS runner 是 headless 的，Finder 根本没有挂载这个卷，
-          # AppleScript 会报 `Finder got an error: Can't get disk "DownVid". (-1728)`。
-          #
-          # 实测（2026-11-10 的 v1.11.0 发布）：这段即使把错误降级成 warning，
-          # 整步仍以 exit 1 结束，导致 mac 产物缺失、Release 少了 macOS 一栏。
-          # 所以不再让它参与判断——**CI 上一律跳过布局**，DMG 只是没有背景图。
-          # 本地手工打包（有桌面会话）时仍可执行，靠 DOWNVID_DMG_LAYOUT=1 打开。
-          #
-          # 原先这里还有一段「osascript 阻塞 15 分钟」的兜底：那个场景发生在
-          # 早期用 timeout 包住时。现在整段跳过，不再需要。
-          if [ "${DOWNVID_DMG_LAYOUT:-0}" = "1" ]; then
-            echo "::group::Finder 布局"
-            osascript "$ROOT/layout.applescript" \
-              || echo "::warning::Finder 布局失败，DMG 将没有背景图"
-            echo "::endgroup::"
-          else
-            echo "::notice::跳过 Finder 布局（headless runner 上必定失败），DMG 无背景图"
-          fi
-
-          echo "::group::卸载并压缩 DMG"
-          sync
-          hdiutil detach "$MOUNT" -quiet || hdiutil detach "$MOUNT" -force -quiet
-          hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 \
-            -o "../../../DownVid-Wails-${{ matrix.suffix }}-${v}.dmg" >/dev/null
-          echo "::endgroup::"
-          rm -rf "$ROOT"
-          ls -la ../../../DownVid-Wails-*
-
-      - name: Package Windows
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          $v = "${{ needs.version.outputs.version }}"
-          # 1. 便携绿色版 zip
-          Compress-Archive -Path app/build/bin/downvid.exe `
-            -DestinationPath "DownVid-Wails-windows-x64-$v.zip"
-          # 2. 拷贝 NSIS 安装器
-          $installer = Get-ChildItem -Path app/build/bin -Filter "*installer.exe" | Select-Object -First 1
-          if ($installer) {
-            Copy-Item $installer.FullName -Destination "DownVid-Wails-windows-x64-$v-installer.exe"
-          }
-          Get-Item DownVid-Wails-* | Format-List Name, Length
-
-      - name: Package Linux
-        if: startsWith(matrix.os, 'ubuntu')
-        run: |
-          v="${{ needs.version.outputs.version }}"
-          bash "$GITHUB_WORKSPACE/scripts/package-linux.sh" "$v" "${{ matrix.suffix }}"
-
       - uses: actions/upload-artifact@v7
         with:
-          name: wails-${{ matrix.suffix }}
+          name: tauri-${{ matrix.suffix }}
           path: |
-            DownVid-Wails-*.zip
-            DownVid-Wails-*.tar.gz
-            DownVid-Wails-*.dmg
-            DownVid-Wails-*.exe
-            DownVid-Wails-*.deb
-            DownVid-Wails-*.rpm
-            DownVid-Wails-*.AppImage
+            artifacts/DownVid-mac-universal-*.dmg
+            artifacts/DownVid-windows-x64-*.zip
+            artifacts/DownVid-linux-x64-*.tar.gz
+            artifacts/DownVid-linux-x64-*.deb
           retention-days: 7
           if-no-files-found: error
 
   release:
-    needs: [version, build-wails]
+    needs: [version, build-tauri]
     runs-on: ubuntu-latest
     # 上传大包、生成清单与部署官网都需要时间；30 分钟容易被中途 kill，
     # 留出重试与轮询部署结果的空间。
@@ -443,7 +290,7 @@ jobs:
     #
     # 现在的规则：只要至少有一个平台的构建成功就创建 Release。
     # 缺失平台会在 Release 正文与 job 摘要里**明确写出**，不静默吞掉。
-    # 注意 `needs.build-wails.result` 在矩阵下是**汇总值**：任一平台失败
+    # 注意 `needs.build-tauri.result` 在矩阵下是**汇总值**：任一平台失败
     # 就是 failure。所以这里不用它做门槛，改为「总是进入，由后续步骤
     # 按实际下载到的产物决定」——没有产物时那一步会明确失败。
     if: always() && needs.version.outputs.version != ''
@@ -482,18 +329,29 @@ jobs:
               missing+=("${label}")
             fi
           }
-          for p in mac-universal windows-x64 linux-x64 linux-arm64; do
+          # 2.0 换框架版（manual-only）的产物矩阵：
+          #   mac-universal  .dmg
+          #   windows-x64    .zip（不出 -installer.exe）
+          #   linux-x64      .tar.gz / .deb（不出 .AppImage；arm64 2.0 暂不出）
+          for p in mac-universal windows-x64 linux-x64; do
             if ! compgen -G "artifacts/*${p}-*" >/dev/null; then
               missing+=("${p}")
             fi
           done
-          for fmt in zip dmg; do require_asset "mac-universal/.${fmt}" "*mac-universal-*.${fmt}"; done
-          for fmt in zip installer.exe; do require_asset "windows-x64/.${fmt}" "*windows-x64-*.${fmt}"; done
-          for p in linux-x64 linux-arm64; do
-            for fmt in AppImage tar.gz deb rpm; do
-              require_asset "${p}/.${fmt}" "*${p}-*.${fmt}"
-            done
+          require_asset "mac-universal/.dmg" "*mac-universal-*.dmg"
+          require_asset "windows-x64/.zip" "*windows-x64-*.zip"
+          for fmt in tar.gz deb; do require_asset "linux-x64/.${fmt}" "*linux-x64-*.${fmt}"; done
+
+          # manual-only 硬阀：这些形态会被存量客户端静默自动安装（docs/release.md
+          # 「换框架（兼容迁移）」），一旦出现在产物里宁可失败也不发出去。
+          forbidden=()
+          for bad in artifacts/DownVid-mac-universal-*.zip artifacts/*-installer.exe artifacts/*.AppImage; do
+            if [ -e "$bad" ]; then forbidden+=("$(basename "$bad")"); fi
           done
+          if [ ${#forbidden[@]} -gt 0 ]; then
+            echo "::error::2.0 是换框架版（manual-only），不应该出现可自动安装的产物：${forbidden[*]}"
+            exit 1
+          fi
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::warning::产物缺失：${missing[*]}（通常是 GitHub 侧 runner 不可用）"
             echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
@@ -548,13 +406,10 @@ jobs:
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           body: ${{ steps.changelog.outputs.notes }}
           files: |
-            artifacts/DownVid-Wails-*.zip
-            artifacts/DownVid-Wails-*.tar.gz
-            artifacts/DownVid-Wails-*.dmg
-            artifacts/DownVid-Wails-*.exe
-            artifacts/DownVid-Wails-*.deb
-            artifacts/DownVid-Wails-*.rpm
-            artifacts/DownVid-Wails-*.AppImage
+            artifacts/DownVid-mac-universal-*.dmg
+            artifacts/DownVid-windows-x64-*.zip
+            artifacts/DownVid-linux-x64-*.tar.gz
+            artifacts/DownVid-linux-x64-*.deb
 
       # 发布**完成后**回头核对一次：Release 真的存在、且全部平台与格式的包都齐。
       # 为什么需要这一步：实测 `v1.3.5` 的 tag 推上去了、CHANGELOG 也写了，
@@ -591,18 +446,27 @@ jobs:
       #
       # 生成失败会让 job 变红；旧清单保持不变 —— 宁可晚一次检查，也不提交
       # 一份指向缺失资产的清单。
+      # 2.0 是换框架的那一版，必须带 --manual-only：清单只列 discovery-only
+      # 产物，混进可自动安装的形态脚本会直接失败。version job 对 2.0.x 强制
+      # 打开；2.1 起可去掉（仍保留手动开关）。
       - name: 生成 GitHub 更新清单
         if: needs.version.outputs.prerelease != 'true'
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          MANUAL_ONLY: ${{ needs.version.outputs.manual_only }}
         run: |
+          MANUAL_ARGS=()
+          if [ "$MANUAL_ONLY" = "true" ]; then
+            MANUAL_ARGS+=(--manual-only)
+          fi
           node scripts/gen-update-manifest.mjs \
             --version "$VERSION" \
             --tag "v$VERSION" \
             --artifacts artifacts \
             --notes-file /tmp/release-notes.md \
             --release-base "https://github.com/Downvid/downvid/releases/download/v$VERSION" \
-            --out /tmp/manifest.github.json
+            --out /tmp/manifest.github.json \
+            "${MANUAL_ARGS[@]}"
 
       # ===== 官网版本号：只在确认发布成功之后才刷 =====
       #

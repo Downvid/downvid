@@ -18,11 +18,14 @@
  * ## 校验内容
  *
  *   1. 存在 tag 对应的 Release，且**不是 draft / prerelease**
- *   2. 该 Release 带着全部平台与发行格式的安装包
- *      （macOS 通用 / Windows x64 / Linux x64 与 arm64 的 AppImage、tar.gz、deb、rpm）
- *
- * 应用内的自更新直接读 GitHub Releases 的产物列表（`app/internal/update`），
- * 所以「产物齐不齐」就是「自动更新能不能用」。
+ *   2. 该 Release 带着全部平台与发行格式的安装包：
+ *      2.0 起产物名去掉框架前缀，是 `DownVid-<platform>-<arch>-<version>.<ext>`；
+ *      这一版（换框架兼容迁移）只出不能自动安装的形态：
+ *        macOS   DownVid-mac-universal-<version>.dmg
+ *        Windows DownVid-windows-x64-<version>.zip
+ *        Linux   DownVid-linux-x64-<version>.tar.gz / .deb
+ *      （mac .zip / windows -installer.exe / linux .AppImage 是禁止形态，
+ *        见 docs/release.md「换框架（兼容迁移）」）
  *
  * ## 用法
  *
@@ -39,20 +42,19 @@ import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
-/** 各平台必须存在的安装包——缺一个，对应平台的用户就升级不了 */
+/**
+ * 各平台必须存在的安装包——缺一个，对应平台的用户就升级不了。
+ *
+ * 2.0 是换框架的兼容迁移版：只允许「手动下载」的形态（macOS .dmg、
+ * Windows .zip、Linux .tar.gz / .deb）。这里刻意不再要求 mac .zip、
+ * windows -installer.exe、linux .AppImage / .rpm：那些会被已发布客户端
+ * 自动安装，或已不再产出。
+ */
 const REQUIRED_ASSETS = [
-  [/^DownVid-Wails-mac-universal-\d[\w.]*\.zip$/, 'macOS 通用包 (.zip)'],
-  [/^DownVid-Wails-mac-universal-\d[\w.]*\.dmg$/, 'macOS 通用安装包 (.dmg)'],
-  [/^DownVid-Wails-windows-x64-\d[\w.]*\.zip$/, 'Windows x64 便携包 (.zip)'],
-  [/^DownVid-Wails-windows-x64-\d[\w.]*-installer\.exe$/, 'Windows x64 安装器 (.exe)'],
-  [/^DownVid-Wails-linux-x64-\d[\w.]*\.AppImage$/, 'Linux x64 AppImage 免安装包'],
-  [/^DownVid-Wails-linux-x64-\d[\w.]*\.tar\.gz$/, 'Linux x64 便携包 (.tar.gz)'],
-  [/^DownVid-Wails-linux-x64-\d[\w.]*\.deb$/, 'Linux x64 Debian/Ubuntu 安装包 (.deb)'],
-  [/^DownVid-Wails-linux-x64-\d[\w.]*\.rpm$/, 'Linux x64 Fedora/RHEL 安装包 (.rpm)'],
-  [/^DownVid-Wails-linux-arm64-\d[\w.]*\.AppImage$/, 'Linux arm64 AppImage 免安装包'],
-  [/^DownVid-Wails-linux-arm64-\d[\w.]*\.tar\.gz$/, 'Linux arm64 便携包 (.tar.gz)'],
-  [/^DownVid-Wails-linux-arm64-\d[\w.]*\.deb$/, 'Linux arm64 Debian/Ubuntu 安装包 (.deb)'],
-  [/^DownVid-Wails-linux-arm64-\d[\w.]*\.rpm$/, 'Linux arm64 Fedora/RHEL 安装包 (.rpm)'],
+  [/^DownVid-mac-universal-\d[\w.]*\.dmg$/, 'macOS 通用安装包 (.dmg)'],
+  [/^DownVid-windows-x64-\d[\w.]*\.zip$/, 'Windows x64 便携包 (.zip)'],
+  [/^DownVid-linux-x64-\d[\w.]*\.tar\.gz$/, 'Linux x64 便携包 (.tar.gz)'],
+  [/^DownVid-linux-x64-\d[\w.]*\.deb$/, 'Linux x64 Debian/Ubuntu 安装包 (.deb)'],
 ]
 
 function readArg(name) {
@@ -118,7 +120,7 @@ if (release.prerelease) {
   console.log(`提示：${tag} 标记为 prerelease —— 稳定用户的自动更新不会拿到它（这是预期行为）`)
 }
 
-// ===== 2. 三个平台的安装包 =====
+// ===== 2. 各平台的安装包（2.0 手动下载形态）=====
 const assetNames = (release.assets || []).map((a) => a.name)
 for (const [re, label] of REQUIRED_ASSETS) {
   if (!assetNames.some((n) => re.test(n))) {

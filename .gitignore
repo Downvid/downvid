@@ -99,3 +99,7 @@ app/build/darwin/Info.dev.plist
 
 # zeroth
 .zeroth/
+
+# Tauri 外壳构建产物（build.sh 生成，不入库）
+/crates/downvid-shell/binaries/
+/artifacts/

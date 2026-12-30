@@ -69,7 +69,11 @@ function badge({ label, message, color, url, logo, labelColor = 'black', logoCol
   return `[![${label} ${message}](${img})](${url})`
 }
 
-// ===== 产物名解析：DownVid-Wails-<platform>-<arch>-<version><suffix> =====
+// ===== 产物名解析：DownVid-<platform>-<arch>-<version><suffix> =====
+//
+// 2.0 起产物名去掉了框架前缀（`DownVid-Wails-*` → `DownVid-*`）。这里用正则
+// 解析而不是写死某个前缀，同时认旧名（过渡期 Release 里可能两种名字并存），
+// 但**只取本次版本的产物**——别的版本混进来会变成指向 404 的死链。
 
 const WINDOWS_LOGO =
   'data:image/svg+xml;base64,' +
@@ -86,8 +90,8 @@ const PLATFORM_META = {
 const PLATFORM_ORDER = ['mac', 'windows', 'linux']
 const ARCH_ORDER = ['universal', 'x64', 'arm64', 'x86']
 
-const PREFIX = 'DownVid-Wails-'
-const VERSION_MARKER = `-${version}`
+const ASSET_RE =
+  /^DownVid-(?:Wails-)?(mac|windows|linux)-([a-z0-9]+)-(.+?)(-installer)?\.(zip|dmg|exe|tar\.gz|deb|rpm|appimage)$/i
 
 function normalizeArch(raw) {
   const arch = raw.toLowerCase()
@@ -130,28 +134,32 @@ function classify(platform, suffix) {
 const groups = new Map()
 
 for (const file of all) {
-  if (!file.startsWith(PREFIX)) continue
-  const rest = file.slice(PREFIX.length)
-  const marker = rest.indexOf(VERSION_MARKER)
-  if (marker <= 0) continue
-
-  const head = rest.slice(0, marker)
-  const suffix = rest.slice(marker + VERSION_MARKER.length)
-  const bits = head.split('-')
-  const platform = bits.shift()
-  const arch = normalizeArch(bits.join('-'))
+  const m = ASSET_RE.exec(file)
+  if (!m) continue
+  const platform = m[1].toLowerCase()
+  // 版本段必须逐字等于本次版本：别的版本的产物指向的是另一个 Release，列出来就是死链
+  if (m[3] !== version) continue
+  const archRaw = m[2].toLowerCase()
+  const arch = normalizeArch(archRaw)
   // hasOwn 而不是直接取值：产物名由 CI 生成，但别让 `constructor` 之类的
   // 原型属性混进来（`PLATFORM_META['constructor']` 是个函数，真值）
   if (!Object.hasOwn(PLATFORM_META, platform) || !/^[a-z0-9]+$/.test(arch)) continue
 
+  const ext = m[5].toLowerCase()
+  const suffix = m[4] ? `-installer.${ext}` : `.${ext}`
   const kind = classify(platform, suffix)
   if (!kind) continue
 
   const key = `${platform}|${arch}`
   if (!groups.has(key)) groups.set(key, { platform, arch, items: new Map() })
   const group = groups.get(key)
-  // 同一类型出现多个文件时只留排序后的第一个，避免同类徽章重复
-  if (!group.items.has(kind.id)) group.items.set(kind.id, { id: kind.id, file, label: kind.label, rank: kind.rank })
+  // 同一类型出现多个文件时只留排序后的第一个，避免同类徽章重复；
+  // 新旧两套命名并存时优先新名（`DownVid-*` 才是 2.0 的正式产物）。
+  const existing = group.items.get(kind.id)
+  const candidate = { id: kind.id, file, label: kind.label, rank: kind.rank }
+  if (!existing || (existing.file.includes('-Wails-') && !file.includes('-Wails-'))) {
+    group.items.set(kind.id, candidate)
+  }
 }
 
 const platformRank = (platform) => {

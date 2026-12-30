@@ -24,13 +24,9 @@ const I18N = {
     'dl.recommended': '推荐',
     'dl.portable': '便携',
     'dl.selfupdate': '自动更新用',
-    'dl.win.installer': 'Windows 安装程序 (.exe)',
     'dl.win.zip': 'Windows 便携版 (.zip)',
     'dl.mac.dmg': 'macOS 安装器 (.dmg)',
-    'dl.mac.universal': 'macOS 便携 / 自更新包 (.zip)',
-    'dl.linux.appimage': 'Linux 免安装包 (.AppImage)',
     'dl.linux.deb': 'Linux 安装包 (.deb)',
-    'dl.linux.rpm': 'Linux 安装包 (.rpm)',
     'dl.linux.targz': 'Linux 便携包 (.tar.gz)',
     'dev.copy': '复制',
     'dev.copied': '已复制',
@@ -128,13 +124,9 @@ const I18N = {
     'dl.recommended': 'Recommended',
     'dl.portable': 'Portable',
     'dl.selfupdate': 'Self-update',
-    'dl.win.installer': 'Windows Installer (.exe)',
     'dl.win.zip': 'Windows Portable (.zip)',
     'dl.mac.dmg': 'macOS Installer (.dmg)',
-    'dl.mac.universal': 'macOS Portable / self-update (.zip)',
-    'dl.linux.appimage': 'Linux AppImage (no install)',
     'dl.linux.deb': 'Linux Package (.deb)',
-    'dl.linux.rpm': 'Linux Package (.rpm)',
     'dl.linux.targz': 'Linux Portable (.tar.gz)',
     'plat.macos': 'macOS',
     'plat.windows': 'Windows',
@@ -168,8 +160,8 @@ const I18N = {
     'dev.sub': 'Installation differs a little per platform — here are the usual steps.',
     'dev.mac.t': 'macOS: the build is unsigned',
     'dev.mac.d': 'Allow it under System Settings → Privacy & Security on first launch, or strip the quarantine attribute first.',
-    'dev.linux.t': 'Linux: AppImage needs no install',
-    'dev.linux.d': 'Add the executable bit and run it; .deb / .rpm go through your package manager.',
+    'dev.linux.t': 'Linux: .deb or .tar.gz portable',
+    'dev.linux.d': 'Install the .deb on Debian / Ubuntu; on other distros extract the .tar.gz and run it (needs webkit2gtk-4.1).',
     'dev.build.t': 'Build from source',
     'dev.build.d': 'Needs Node 22+ and pnpm; the Go sidecar is compiled on startup.',
     'dev.copy': 'Copy',
@@ -293,28 +285,24 @@ const PLATFORMS = [
   { os: 'linux', key: 'plat.linux' },
 ];
 
-// 产物名模板：{version} 是版本号的位置。名字必须与 release.yml 的 build-wails
+// 产物名模板：{version} 是版本号的位置。名字必须与 release.yml 的 build-tauri
 // 产物对得上（pnpm lint:website 会逐条比对），否则改名后官网会静默挑不到产物。
-// primary = 该平台该架构主推的产物（Linux 的 x64 与 arm64 各有一份；macOS 的
-// universal 包同时覆盖两种芯片）。
+// primary = 该平台主推的产物（macOS 的 universal 包同时覆盖两种芯片；
+// Linux 2.0 先只出 x64）。
+// 2.0（Tauri 外壳）产物：名字不带框架前缀，且只有手动下载的形态
+// （mac .dmg / windows .zip / linux .deb + .tar.gz）——会被存量客户端静默
+// 自动安装的 .zip / -installer.exe / .AppImage 这一版故意不发。
+// 模板必须与 release.yml 的 build-tauri 产物逐条对得上（pnpm lint:website 会比对）。
 const ARTIFACTS = {
   windows: [
-    { name: 'DownVid-Wails-windows-x64-{version}-installer.exe', key: 'dl.win.installer', arch: 'x64', primary: true },
-    { name: 'DownVid-Wails-windows-x64-{version}.zip', key: 'dl.win.zip', arch: 'x64' },
+    { name: 'DownVid-windows-x64-{version}.zip', key: 'dl.win.zip', arch: 'x64', primary: true },
   ],
   macos: [
-    { name: 'DownVid-Wails-mac-universal-{version}.dmg', key: 'dl.mac.dmg', arch: 'arm64', primary: true },
-    { name: 'DownVid-Wails-mac-universal-{version}.zip', key: 'dl.mac.universal', arch: 'arm64', selfUpdate: true },
+    { name: 'DownVid-mac-universal-{version}.dmg', key: 'dl.mac.dmg', arch: 'arm64', universal: true, primary: true },
   ],
   linux: [
-    { name: 'DownVid-Wails-linux-x64-{version}.AppImage', key: 'dl.linux.appimage', arch: 'x64', primary: true },
-    { name: 'DownVid-Wails-linux-x64-{version}.deb', key: 'dl.linux.deb', arch: 'x64' },
-    { name: 'DownVid-Wails-linux-x64-{version}.rpm', key: 'dl.linux.rpm', arch: 'x64' },
-    { name: 'DownVid-Wails-linux-x64-{version}.tar.gz', key: 'dl.linux.targz', arch: 'x64' },
-    { name: 'DownVid-Wails-linux-arm64-{version}.AppImage', key: 'dl.linux.appimage', arch: 'arm64', primary: true },
-    { name: 'DownVid-Wails-linux-arm64-{version}.deb', key: 'dl.linux.deb', arch: 'arm64' },
-    { name: 'DownVid-Wails-linux-arm64-{version}.rpm', key: 'dl.linux.rpm', arch: 'arm64' },
-    { name: 'DownVid-Wails-linux-arm64-{version}.tar.gz', key: 'dl.linux.targz', arch: 'arm64' },
+    { name: 'DownVid-linux-x64-{version}.deb', key: 'dl.linux.deb', arch: 'x64', primary: true },
+    { name: 'DownVid-linux-x64-{version}.tar.gz', key: 'dl.linux.targz', arch: 'x64' },
   ],
 };
 
@@ -358,7 +346,7 @@ function archFromClientHints(userAgentData) {
   });
 }
 
-/** 'DownVid-Setup-{version}.exe' → /^DownVid-Setup-[0-9]+(?:\.[0-9]+)*\.exe$/ */
+/** 'DownVid-windows-x64-{version}.zip' → /^DownVid-windows-x64-[0-9]+(?:\.[0-9]+)*\.zip$/ */
 function templateToRegex(template) {
   const escaped = template.replace(/\./g, '\\.').replace(/\{/g, '\\{').replace(/\}/g, '\\}');
   return new RegExp('^' + escaped.replace('\\{version\\}', '[0-9]+(?:\\.[0-9]+)*') + '$');
@@ -391,10 +379,12 @@ function selectDownload(release, os, arch) {
     if (asset) matches.push({ asset: asset, variant: variant });
   }
   if (!matches.length) return empty;
-  const primary =
-    matches.find(m => m.variant.primary && m.variant.arch === arch) ||
-    matches.find(m => m.variant.primary) ||
-    matches[0];
+  // 架构必须对得上；universal 包（macOS）两种芯片都能用。
+  // 没有对应架构的包就返回空 —— 绝不能把 x64 的包装给 arm64 用户（2.0 的
+  // Linux 只有 x64，arm64 用户应该看到「没有对应安装包」而不是一个装不上的包）。
+  const compatible = matches.filter(m => m.variant.arch === arch || m.variant.universal);
+  if (!compatible.length) return empty;
+  const primary = compatible.find(m => m.variant.primary) || compatible[0];
   return { primary: primary, others: matches.filter(m => m !== primary) };
 }
 

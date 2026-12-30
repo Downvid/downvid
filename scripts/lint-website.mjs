@@ -19,7 +19,9 @@
  *      （换仓库时官网是最后被想起来的那处）
  *   6. 页面脚本里的仓库坐标（下载按钮靠它拼 github.com / api.github.com 地址）
  *      同样必须与 shared/app.ts 一致
- *   7. 下载产物名模板必须与 release.yml 的 build-wails 产物对得上：
+ *   7. 下载产物名模板必须与 release.yml 的 build-tauri 产物对得上，且不得是
+ *      会被存量客户端静默自动安装的形态（mac .zip / windows -installer.exe /
+ *      linux .AppImage，2.0 换框架版 manual-only）：
  *      官网按名字在 Release 产物列表里挑安装包，改了产物名而没改官网不会报错，
  *      只会「所有平台都挑不到」然后静默退回 Releases 页面
  *   8. shields.io 徽章（下载量 / 星标）里的仓库坐标同样必须与 shared/app.ts 一致：
@@ -273,31 +275,51 @@ if (!pageRepo) {
   notes.push('下载按钮的仓库坐标 ' + owner + '/' + repo + ' 与 shared/app.ts 一致')
 }
 
-// ===== 7. 下载产物名与 release.yml 的 build-wails 产物对得上 =====
+// ===== 7. 下载产物名与 release.yml 的 build-tauri 产物对得上 =====
 //
-// 官网按名字在 Release 产物列表里挑安装包（如 DownVid-Wails-mac-universal-{version}.zip）。
+// 官网按名字在 Release 产物列表里挑安装包（如 DownVid-mac-universal-{version}.dmg）。
 // 改了发布流程的产物名却没改这里，官网不会报错——
 // 只是所有平台都挑不到产物，然后静默退回 Releases 页面。
+//
+// 2.0 是换框架的兼容迁移版（manual-only）：产物名不带 Wails 前缀，且不能
+// 出现会被存量客户端自动安装的形态（mac .zip / windows -installer.exe /
+// linux .AppImage）——否则官网会把用户引到一个不能自动更新的包。
 const releaseYml = fs.readFileSync(path.join(ROOT, '.github/workflows/release.yml'), 'utf8')
-const wailsJob = releaseYml.slice(releaseYml.indexOf('build-wails:'))
-// 产物名形如 DownVid-Wails-${{ matrix.suffix }}-${{ needs.version.outputs.version }}.zip
-const suffixes = [...wailsJob.matchAll(/suffix:\s*([a-z0-9-]+)/g)].map((m) => m[1])
-const pageTemplates = [...new Set([...js.matchAll(/'([^']*DownVid-Wails[^']*\{version\}[^']*)'/g)].map((m) => m[1]))]
-if (suffixes.length === 0) {
-  problems.push('未能从 release.yml 的 build-wails 解析出产物后缀（矩阵结构改了？）')
+const tauriJob = releaseYml.slice(releaseYml.indexOf('build-tauri:'))
+const suffixes = [...tauriJob.matchAll(/suffix:\s*([a-z0-9-]+)/g)].map((m) => m[1])
+const pageTemplates = [...new Set([...js.matchAll(/'([^']*DownVid-[^']*\{version\}[^']*)'/g)].map((m) => m[1]))]
+if (tauriJob.length === 0 || releaseYml.indexOf('build-tauri:') === -1) {
+  problems.push('release.yml 里找不到 build-tauri job（发布 job 改名了？）')
+} else if (suffixes.length === 0) {
+  problems.push('未能从 release.yml 的 build-tauri 解析出产物后缀（矩阵结构改了？）')
 } else if (pageTemplates.length === 0) {
-  problems.push('app.js 里找不到形如 DownVid-Wails-xxx-{version}.yyy 的产物名模板（下载区结构改了？）')
+  problems.push('app.js 里找不到形如 DownVid-xxx-{version}.yyy 的产物名模板（下载区结构改了？）')
 } else {
   for (const template of pageTemplates) {
     const sample = template.split('{version}').join('1.2.3')
-    if (!suffixes.some((suffix) => sample.includes(`DownVid-Wails-${suffix}-`))) {
+    if (!sample.startsWith('DownVid-') || sample.startsWith('DownVid-Wails-')) {
+      problems.push('官网的产物名模板 ' + template + ' 在 2.0 应是不带 Wails 前缀的 DownVid-<platform>-<arch>-<version>.<ext>')
+      continue
+    }
+    if (!suffixes.some((suffix) => sample.startsWith(`DownVid-${suffix}-`))) {
       problems.push(
         '官网的产物名模板 ' + template +
-          ' 与 release.yml 的 build-wails 产物名对不上（改名后官网会静默挑不到产物）',
+          ' 与 release.yml 的 build-tauri 产物名对不上（改名后官网会静默挑不到产物）',
       )
     }
+    // manual-only：这三种形态会被已发布客户端静默自动安装（见 docs/release.md「换框架」）
+    if (
+      /^DownVid-mac-[a-z0-9]+-.*\.zip$/.test(sample) ||
+      /^DownVid-windows-[a-z0-9]+-.*-installer\.exe$/.test(sample) ||
+      /^DownVid-linux-[a-z0-9]+-.*\.AppImage$/i.test(sample)
+    ) {
+      problems.push('官网的产物名模板 ' + template + ' 是会被存量客户端自动安装的形态，2.0 换框架版必须 manual-only')
+    }
   }
-  notes.push('下载产物名模板 ' + pageTemplates.length + ' 条与 release.yml 一致')
+  if (tauriJob.includes('DownVid-Wails-')) {
+    problems.push('release.yml 的 build-tauri 仍引用旧名 DownVid-Wails-…（2.0 产物名不带框架前缀）')
+  }
+  notes.push('下载产物名模板 ' + pageTemplates.length + ' 条与 release.yml 的 build-tauri 一致（manual-only 形态）')
 }
 
 // ===== 7b. 平台图标 =====

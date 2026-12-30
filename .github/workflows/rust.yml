@@ -2,8 +2,10 @@ name: Rust
 
 # Rust 迁移期间的守卫：新写的 crate 必须 fmt / clippy / test 全绿。
 #
-# 不设 matrix：目前在迁的都是纯逻辑，三个系统行为一致；等出现平台相关代码
-# （安装、进程树、路径）再加 macOS / Windows。
+# `test` job 在 ubuntu 上只跑纯逻辑的 downvid-core（外壳 Tauri 在 Linux 上要
+# 装 webkit2gtk 开发包，装不好就是一次红叉）；`shell` job 在 macOS runner 上
+# 校验 Tauri 外壳（downvid-shell）的 fmt / clippy / test —— macOS runner 自带
+# WebKit 框架，不需要额外系统包，Linux 上的外壳编译检查等发布链路跑通后再补。
 #
 # 与 Go 的 CI 并行，互不阻塞 —— 迁移完成前 Go 仍是发布实现，不能让它变红。
 
@@ -73,3 +75,49 @@ jobs:
           node scripts/crosscheck-parse-errors.mjs
           node scripts/crosscheck-jsruntime.mjs
           node scripts/crosscheck-direct-state.mjs
+
+  # ===== Tauri 外壳（downvid-shell）=====
+  #
+  # 在 macOS runner 上跑：fmt / clippy / test 全绿。Linux 上要装
+  # libwebkit2gtk-4.1-dev 等系统开发包，取舍是先用 macOS 守住外壳的静态检查
+  # 与单测（三平台产物由 release.yml 的 build-tauri 各自编译验证）。
+  shell:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # tauri::generate_context! 编译期会检查 frontendDist 目录存在；
+      # 不需要真实前端产物，占位目录即可（与 app/scripts/prepare-embed-dir.sh 一致）。
+      - name: 准备 frontendDist 占位目录
+        run: bash app/scripts/prepare-embed-dir.sh
+
+      # tauri.conf.json 的 bundle.externalBin 要求 binaries/<name>-<target-triple>
+      # 在编译期存在（tauri-build 会把它们拷到 target/<triple>/release 旁边），
+      # 所以先编三条 Go 边车。
+      - name: 编译 Go 边车（externalBin）
+        run: bash crates/downvid-shell/build.sh --sidecars-only
+
+      - name: 格式（downvid-shell）
+        run: cargo fmt -p downvid-shell -- --check
+
+      - name: Clippy（downvid-shell）
+        run: cargo clippy -p downvid-shell --all-targets -- -D warnings
+
+      - name: 测试（downvid-shell）
+        run: cargo test -p downvid-shell

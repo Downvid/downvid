@@ -21,19 +21,12 @@ const BASE = {
   published_at: '2026-11-11T00:00:00Z',
 }
 
+// 2.0 换框架后的手动下载形态（mac .dmg / windows .zip / linux .tar.gz + .deb）
 const fullAssets = [
-  'DownVid-Wails-mac-universal-1.9.0.zip',
-  'DownVid-Wails-mac-universal-1.9.0.dmg',
-  'DownVid-Wails-windows-x64-1.9.0.zip',
-  'DownVid-Wails-windows-x64-1.9.0-installer.exe',
-  'DownVid-Wails-linux-x64-1.9.0.AppImage',
-  'DownVid-Wails-linux-x64-1.9.0.tar.gz',
-  'DownVid-Wails-linux-x64-1.9.0.deb',
-  'DownVid-Wails-linux-x64-1.9.0.rpm',
-  'DownVid-Wails-linux-arm64-1.9.0.AppImage',
-  'DownVid-Wails-linux-arm64-1.9.0.tar.gz',
-  'DownVid-Wails-linux-arm64-1.9.0.deb',
-  'DownVid-Wails-linux-arm64-1.9.0.rpm',
+  'DownVid-mac-universal-1.9.0.dmg',
+  'DownVid-windows-x64-1.9.0.zip',
+  'DownVid-linux-x64-1.9.0.tar.gz',
+  'DownVid-linux-x64-1.9.0.deb',
 ].map((name) => ({ name }))
 
 let server: http.Server
@@ -93,24 +86,39 @@ describe('verify-release', () => {
     expect(res.stdout).toContain('全部平台与格式齐全')
   })
 
-  it('缺少 Linux arm64 时视为不完整', async () => {
+  it('缺少 Linux deb 时视为不完整', async () => {
     payload = {
       ...BASE,
-      assets: fullAssets.filter((a) => !a.name.includes('linux-arm64')),
+      assets: fullAssets.filter((a) => !a.name.endsWith('.deb')),
     }
     const res = await run()
     expect(res.status).toBe(1)
-    expect(res.stderr).toContain('arm64')
+    expect(res.stderr).toContain('.deb')
   })
 
-  it('缺少 rpm 时视为不完整', async () => {
+  it('缺少 Linux tar.gz 时视为不完整', async () => {
     payload = {
       ...BASE,
-      assets: fullAssets.filter((a) => !a.name.endsWith('.rpm')),
+      assets: fullAssets.filter((a) => !a.name.endsWith('.tar.gz')),
     }
     const res = await run()
     expect(res.status).toBe(1)
-    expect(res.stderr).toContain('rpm')
+    expect(res.stderr).toContain('.tar.gz')
+  })
+
+  it('只有旧名 Wails 产物不算通过（2.0 的期望表不含它们）', async () => {
+    payload = {
+      ...BASE,
+      assets: [
+        { name: 'DownVid-Wails-mac-universal-1.9.0.dmg' },
+        { name: 'DownVid-Wails-windows-x64-1.9.0.zip' },
+        { name: 'DownVid-Wails-linux-x64-1.9.0.tar.gz' },
+        { name: 'DownVid-Wails-linux-x64-1.9.0.deb' },
+      ],
+    }
+    const res = await run()
+    expect(res.status).toBe(1)
+    expect(res.stderr).toContain('发布不完整')
   })
 
   it('缺少平台时 --allow-missing 只警告、不阻断后续同步', async () => {
