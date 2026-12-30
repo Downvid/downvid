@@ -37,6 +37,10 @@ website/
 两条路径都用仓库 secret `CLOUDFLARE_API_TOKEN`（Pages:Edit）与
 `CLOUDFLARE_ACCOUNT_ID`；没配时只警告并跳过，不会把主分支变红。
 
+`deploy-website.yml` 以 `https://downvid.pages.dev` 回读作为部署是否生效的硬校验；
+自定义域名 `downvid.yxxbc.bid` 的 DNS/CNAME 在 Cloudflare 侧维护，异常时只发 warning，
+避免外部 DNS 故障长期挡住主分支 CI。发布流程仍会严格轮询自定义域名。
+
 本地预览与手动发布：
 
 ```bash
