@@ -29,7 +29,7 @@ const CHANGELOG = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')
  * 名单快照。**改名单时这个数组要一起改**——这是刻意的：删掉一位贡献者应当是一次
  * 显式决定（附理由的提交），而不是顺手改模板时被带走。
  */
-const EXPECTED_LOGINS = ['yxxbc', 'cshuangyy', 'hailaij', 'jwfstars', 'zerow', 'linuztx', 'Glaroday', 'Burakceliks']
+const EXPECTED_LOGINS = ['yxxbc', 'cshuangyy', 'hailaij', 'jwfstars', 'zerow', 'linuztx', 'Glaroday', 'Burakceliks', 'JaviCKP']
 
 /**
  * 仓库历史里出现过的**人**的署名 token（显示名或邮箱里的账号部分）。
@@ -58,6 +58,7 @@ const HUMAN_IDENTITY_TOKENS = [
   'glaroday',
   '37446275+glaroday',
   'Burakceliks',
+  'JaviCKP',
 ]
 
 /**

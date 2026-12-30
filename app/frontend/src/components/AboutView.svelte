@@ -37,6 +37,7 @@
     { login: 'linuztx', role: 'CONTRIBUTOR' },
     { login: 'Glaroday', role: 'CONTRIBUTOR' },
     { login: 'Burakceliks', role: 'CONTRIBUTOR' },
+    { login: 'JaviCKP', role: 'CONTRIBUTOR' },
   ] as const
 
   const links = $derived([

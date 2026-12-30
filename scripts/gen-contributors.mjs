@@ -88,7 +88,9 @@ function readAuthors() {
       if (!isHuman(email, name)) continue
       const key = email.toLowerCase()
       if (!people.has(key)) people.set(key, { name, emails: new Set() })
-      people.get(key).emails.add(key)
+      // 保留原始大小写：GitHub login 大小写不敏感，但 camelCase 的账号
+      // （如 `JaviCKP`）写进界面时不该被邮箱去重逻辑改成全小写。
+      people.get(key).emails.add(email)
     }
     return [...people.values()]
   } catch {
