@@ -8,9 +8,12 @@
 //! 这一层**只做翻译**：前端传 JSON，转成 core 的类型，调用，再把结果转回 JSON。
 //! 业务规则一条都不写在这里——它们已经在 `downvid-core` 里被对拍与单测覆盖过了。
 
+mod deps;
 mod download;
 mod extras;
 mod parse;
+mod plugins;
+mod updater;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -42,20 +45,20 @@ struct AppState {
 
 /// 命令结果。前端期望「失败靠 reject」，所以这里只返回成功形状。
 #[derive(Serialize)]
-struct OpResult {
+pub(crate) struct OpResult {
     ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
 
-fn ok() -> OpResult {
+pub(crate) fn ok() -> OpResult {
     OpResult {
         ok: true,
         error: None,
     }
 }
 
-fn fail(message: impl Into<String>) -> OpResult {
+pub(crate) fn fail(message: impl Into<String>) -> OpResult {
     OpResult {
         ok: false,
         error: Some(message.into()),
@@ -296,69 +299,6 @@ fn history_clear(app: AppHandle, state: State<'_, AppState>) -> OpResult {
     }
 }
 
-// ===== 依赖探测 =====
-
-/// 探测运行依赖。
-///
-/// 前端结构是 `{kind, found, path, version, source}`；这里用 `appdir::find_tool`
-/// 找到路径，再起一次 `--version` 拿版本——探测逻辑本身在核心里，
-/// 这一层只负责拼成前端要的形状。
-#[tauri::command]
-fn detect_dependencies(
-    state: State<'_, AppState>,
-    manual: Option<serde_json::Value>,
-) -> Vec<serde_json::Value> {
-    let manual_paths: std::collections::BTreeMap<String, String> = manual
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
-
-    ["yt-dlp", "ffmpeg", "ffprobe", "aria2"]
-        .iter()
-        .map(|kind| {
-            match downvid_core::appdir::find_tool(&state.env, kind, &manual_paths) {
-                Some(path) => {
-                    let version = probe_version(&path).unwrap_or_default();
-                    serde_json::json!({
-                        "kind": kind,
-                        "found": true,
-                        "path": path.to_string_lossy(),
-                        "version": version,
-                        // 托管目录里的那份是我们自己下的，标出来便于排障
-                        "source": if path.starts_with(state.env.home()) { "managed" } else { "system" },
-                    })
-                }
-                None => serde_json::json!({
-                    "kind": kind,
-                    "found": false,
-                    "reason": "未找到",
-                }),
-            }
-        })
-        .collect()
-}
-
-fn probe_version(path: &std::path::Path) -> Option<String> {
-    let output = std::process::Command::new(path)
-        .arg("--version")
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        // ffmpeg 不认 --version，用 -version 再试一次
-        let retry = std::process::Command::new(path)
-            .arg("-version")
-            .output()
-            .ok()?;
-        return String::from_utf8_lossy(&retry.stdout)
-            .lines()
-            .next()
-            .map(|line| line.trim().to_string());
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .next()
-        .map(|line| line.trim().to_string())
-}
-
 // ===== 外部动作 =====
 
 #[tauri::command]
@@ -433,35 +373,6 @@ fn get_disk_space(dir: String) -> serde_json::Value {
     serde_json::json!({ "free": 0, "total": 0, "error": "无法读取磁盘空间" })
 }
 
-// ===== 更新 =====
-
-#[tauri::command]
-fn check_update(_source: String) -> Result<serde_json::Value, String> {
-    let options = downvid_core::update::CheckOptions::new(get_version());
-
-    match downvid_core::update::check(&options) {
-        Ok(result) => Ok(serde_json::json!({
-            "currentVersion": result.current_version,
-            "latestVersion": result.latest_version,
-            "releaseNotes": result.notes,
-            "releaseDate": result.published_at,
-            "hasUpdate": result.available,
-            "manualOnly": result.asset.is_none(),
-            "source": result.source,
-            "incomplete": result.incomplete,
-            "failedSources": result.failed_sources,
-        })),
-        Err(err) => {
-            // 失败也说清楚属于哪一类：前端据此显示「无法确认」而不是「已是最新」
-            Err(format!(
-                "{}:{}",
-                downvid_core::update::error_code(&err),
-                err
-            ))
-        }
-    }
-}
-
 #[tauri::command]
 fn is_downloading(state: State<'_, AppState>) -> bool {
     if state.runner.running_count() > 0 {
@@ -505,7 +416,11 @@ fn main() {
             history_add,
             history_delete,
             history_clear,
-            detect_dependencies,
+            deps::detect_dependencies,
+            deps::deps_summary,
+            deps::install_deps,
+            deps::cancel_deps_install,
+            deps::is_installing_deps,
             parse::parse,
             parse::parse_dump,
             parse::classify_error,
@@ -522,8 +437,16 @@ fn main() {
             open_external,
             show_in_folder,
             get_disk_space,
-            check_update,
             is_downloading,
+            plugins::list_plugins,
+            plugins::reload_plugins,
+            plugins::install_plugin,
+            plugins::update_plugin,
+            plugins::uninstall_plugin,
+            updater::check_update,
+            updater::download_update,
+            updater::install_update,
+            updater::pending_update_info,
             download::start_download,
             download::pause_download,
         ])

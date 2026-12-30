@@ -62,6 +62,15 @@ pub(crate) fn parse(
 
     let settings = state.settings.load().map_err(|err| err.to_string())?;
     let proxy = effective_proxy(&settings, proxy);
+
+    // 插件优先：与 Go 侧 App.Parse 一致——插件认领就先用它的结果，没认领或
+    // 插件出错都不阻断原有链路（一个坏插件不该让用户连别的站点都解析不了）。
+    // 插件命中**不写 parse_cache**：插件给的直链通常几分钟就失效，缓存会让
+    // 「解析后马上点下载」拿到一份过期的签名地址。
+    if let Some(info) = crate::plugins::resolve_plugin_url(&state, &url, &proxy) {
+        return Ok(info);
+    }
+
     let cache_key = format!("{}|{}", parse_run::cache_key(&url, false), proxy);
     if let Some(outcome) = state.parse_cache.get(&cache_key) {
         return outcome_to_json(outcome);

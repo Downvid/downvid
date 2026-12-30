@@ -226,9 +226,6 @@ let cached: Bindings | null = null
  * Wails 的 JSON 字段保持一致。没有迁完的能力**如实报错**，不假装成功。
  */
 export function createTauriBindings(invoke: TauriInvoke): Bindings {
-  const unsupported = (what: string): never => {
-    throw new Error(`Rust 外壳尚未实现${what}`)
-  }
   return {
     Parse: (url, proxy) => invoke<BackendVideoInfo>('parse', { url, proxy }),
     ParseDump: () => invoke<BackendVideoInfo>('parse_dump'),
@@ -254,6 +251,7 @@ export function createTauriBindings(invoke: TauriInvoke): Bindings {
         version: raw.currentVersion,
         hasUpdate: raw.hasUpdate,
         manualOnly: raw.manualOnly,
+        planId: typeof raw.planId === 'string' ? raw.planId : undefined,
         attempts: raw.incomplete
           ? [{ source: String(raw.source ?? 'github'), ok: true, failure: 'source_incomplete' }]
           : [],
@@ -278,41 +276,22 @@ export function createTauriBindings(invoke: TauriInvoke): Bindings {
     OpenPath: (path) => invoke('open_path', { path }),
     ShowInFolder: (path) => invoke('show_in_folder', { path }),
     OpenExternal: (url) => invoke('open_external', { url }),
-    ListPlugins: async () => ({
-      entries: [],
-      dir: '',
-      indexError: 'Rust 外壳的插件宿主尚未迁移',
-    }),
-    ReloadPlugins: async () => ({
-      entries: [],
-      dir: '',
-      indexError: 'Rust 外壳的插件宿主尚未迁移',
-    }),
-    InstallPlugin: () => unsupported('插件安装'),
-    UpdatePlugin: () => unsupported('插件更新'),
-    UninstallPlugin: () => unsupported('插件卸载'),
-    DepsSummary: async () => {
-      const deps = await invoke<Array<{ kind: string; found: boolean }>>('detect_dependencies', { manual: null })
-      const missing = deps.filter((dep) => !dep.found).map((dep) => dep.kind)
-      const platform = await invoke<string>('get_platform')
-      const managedDir = await invoke<string>('get_managed_dir')
-      return { missing, stale: [], managedDir, platform }
-    },
-    InstallDeps: () =>
-      Promise.resolve({
-        ok: false,
-        error: 'Rust 外壳尚未支持下载运行依赖，请先手动安装 yt-dlp / ffmpeg / Deno',
-      }),
-    CancelDepsInstall: () => Promise.resolve(false),
-    IsInstallingDeps: () => Promise.resolve(false),
+    ListPlugins: () => invoke<PluginList>('list_plugins'),
+    ReloadPlugins: () => invoke<PluginList>('reload_plugins'),
+    InstallPlugin: (id) => invoke<void>('install_plugin', { id }),
+    UpdatePlugin: (id) => invoke<void>('update_plugin', { id }),
+    UninstallPlugin: (id) => invoke<void>('uninstall_plugin', { id }),
+    DepsSummary: () => invoke<Record<string, unknown>>('deps_summary'),
+    InstallDeps: (opts) => invoke<{ ok: boolean; error?: string }>('install_deps', { opts }),
+    CancelDepsInstall: () => invoke<boolean>('cancel_deps_install'),
+    IsInstallingDeps: () => invoke<boolean>('is_installing_deps'),
     OpenManagedDir: () => invoke('get_managed_dir'),
     TestProxy: (proxy) => invoke('test_proxy', { proxy }),
     ReadClipboard: () => invoke('read_clipboard'),
-    DownloadUpdate: () =>
-      Promise.resolve({ ok: false, error: 'Rust 外壳尚未实现更新下载' }),
-    InstallUpdate: () =>
-      Promise.resolve({ ok: false, error: 'Rust 外壳尚未实现更新安装' }),
-    PendingUpdateInfo: () => Promise.resolve({ pending: false }),
+    DownloadUpdate: (version, planId) =>
+      invoke<{ ok: boolean; error?: string }>('download_update', { version, planId }),
+    InstallUpdate: () => invoke<{ ok: boolean; error?: string }>('install_update'),
+    PendingUpdateInfo: () => invoke<{ pending: boolean; version?: string; kind?: string }>('pending_update_info'),
     PickDirectory: (title) => invoke('pick_directory', { title }),
     PickFile: (title, extensions) => invoke('pick_file', { title, extensions }),
     ClassifyError: (raw) => invoke('classify_error', { raw }),
