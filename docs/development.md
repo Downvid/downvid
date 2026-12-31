@@ -12,7 +12,7 @@
 
 ### 1.1 安装包不携带 yt-dlp / ffmpeg
 
-单文件产物约 18 MB，其中不含运行依赖。探测只认两个位置（三端一致）：
+安装包不含运行依赖。探测只认两个位置（三端一致）：
 
 1. 设置里手动指定的路径（**只对探测生效**）
 2. `~/.downvid/runtime/bin/`（DownVid 下载的）
@@ -26,16 +26,16 @@
 
 | 路径 | 触发条件 | 实现 |
 | --- | --- | --- |
-| 直链分块 | 解析结果是平台 CDN 直链（抖音/快手） | `app/internal/fetch`：Range 可用时按小块队列调度，`.part.json` 存续传检查点 |
-| yt-dlp | 其它所有站点 | `app/internal/download`：spawn yt-dlp，进度来自 `--progress-template` |
+| 直链分块 | 解析结果是平台 CDN 直链（抖音/快手） | 桌面端 `crates/downvid-core/src/fetch`（Go 侧 `app/internal/fetch` 由 CLI / 无头服务使用）：Range 可用时按小块队列调度，`.part.json` 存续传检查点 |
+| yt-dlp | 其它所有站点 | 桌面端 `crates/downvid-core/src/runner.rs` / `progress.rs` / `download_args.rs`（Go 侧 `app/internal/download` 由 CLI / 无头服务使用）：spawn yt-dlp，进度来自 `--progress-template` |
 
 直链路径存在的理由是那些 CDN 地址有效期很短，走 yt-dlp 会二次请求平台接口、拿不到同一份地址。
 
 ### 1.3 每个包只能独立存在
 
 `app/internal/*` 之间**不得互相 import**（`pnpm lint:boundaries`）。需要共享的逻辑要么复制少量、
-要么下沉成新包。这条约束让每个包都能单独测试、单独替换——换传输层（Wails 绑定 → WebSocket）
-时才不会变成大工程。
+要么下沉成新包。这条约束让每个包都能单独测试、单独替换——换传输层（Tauri 命令 → WebSocket）
+时才不会变成大工程。桌面端业务规则在 `crates/downvid-core`，`downvid-shell` 只做命令翻译。
 
 ---
 
@@ -43,15 +43,15 @@
 
 | 关注点 | 先看这里 |
 | --- | --- |
-| 窗口 / 生命周期 / 事件广播 | `app/app.go`、`app/main.go` |
-| 前端可调用的方法 | `app/bindings_download.go`、`app/app.go` |
-| 解析与格式选择 | `app/internal/parse`（`formats.go` 是纯函数） |
-| 下载执行 | `app/internal/download`（`ytdlp_args.go` / `progress_line.go` / `process_tree.go`） |
-| 直链下载 | `app/internal/fetch` |
-| 依赖探测与安装 | `backend/`（主程序侧只做转发：`app/internal/deps`） |
-| 历史 | `app/internal/history` |
-| 设置 | `app/internal/settings` |
-| 更新 | `app/internal/update`（检查 / 下载 / 安装 / 产物识别） |
+| 窗口 / 生命周期 / 事件广播 | `crates/downvid-shell/src/main.rs`、`crates/downvid-core/src/`（业务规则） |
+| 前端可调用的方法 | `crates/downvid-shell/src/main.rs` 与各模块命令，经 `app/frontend/src/lib/backend.ts` 暴露 |
+| 解析与格式选择 | 桌面端 `crates/downvid-core/src/parse_run.rs` / `parse_formats.rs`；内嵌平台解析在 `app/internal/parse`（`downvid-parse` 子进程） |
+| 下载执行 | 桌面端 `crates/downvid-core/src/runner.rs` / `progress.rs` / `download_args.rs`；Go 侧 `app/internal/download` |
+| 直链下载 | 桌面端 `crates/downvid-core/src/fetch`；Go 侧 `app/internal/fetch` |
+| 依赖探测与安装 | `backend/`（外壳接线在 `crates/downvid-shell/src/deps.rs`；Go 侧转发在 `app/internal/deps`） |
+| 历史 | `crates/downvid-core/src/history.rs`（Go 侧 `app/internal/history`） |
+| 设置 | `crates/downvid-core/src/settings.rs`（Go 侧 `app/internal/settings`） |
+| 更新 | `crates/downvid-shell/src/updater.rs`（检查 / 下载纯逻辑在 `crates/downvid-core/src/update.rs`） |
 | 前端状态 | `app/frontend/src/lib/store.svelte.ts` |
 | 前端文案 | `app/frontend/src/lib/i18n.svelte.ts` |
 | 前端 ↔ 后端适配 | `app/frontend/src/lib/backend.ts` |
@@ -64,12 +64,14 @@
 ParsePanel.svelte
   → store.svelte.ts 的 parse()
     → backend.ts 的 parse(url, proxy)
-      → Wails 绑定 (bindings_download.go)
-        → app/internal/parse.Parse()
+      → Tauri 命令 parse（crates/downvid-shell/src/parse.rs）
+        → 插件宿主 downvid-plugins resolve（可选）
+        → downvid-parse 子进程（内嵌平台解析 + Cookie）
+        → Rust 解析管道（crates/downvid-core/src/parse_run.rs）
           → jsruntime 找 Node / Deno（YouTube 需要）
           → cookie 准备（手动文件 / 浏览器快照 / 无）
           → spawn yt-dlp -J ...
-          → formats.go 去重与排序
+          → parse_formats.rs 去重与排序（与 Go formats.go 对拍）
         ← parse.VideoInfo（JSON 字段与 types.ts 逐字一致）
   ← store 写入 state，界面渲染
 ```
@@ -86,16 +88,15 @@ ParsePanel.svelte
 
 ### 4.1 调用（前端 → Go）
 
-1. 在 `app/bindings_download.go` 或 `app/app.go` 加导出方法。
-2. `wails generate module` 生成 `wailsjs/`（不入库）。
-3. 前端只在 `app/frontend/src/lib/backend.ts` 里调用绑定，不要在组件里直接 import `wailsjs/...`
-   （浏览器里会白屏）。
-4. `app/frontend/src/lib/types.ts` 与 Go 结构体的 JSON tag **逐字一致**。数组一侧改了不会有类型错误，
+1. 在 `crates/downvid-shell/src` 的命令层加 `#[tauri::command]`，并在 `main.rs` 的 `generate_handler!` 里注册。
+2. 前端只在 `app/frontend/src/lib/backend.ts` 里调用 Tauri 命令，不要在组件里直接调
+   （浏览器预览没有 Tauri 运行时，会抛错）。
+3. `app/frontend/src/lib/types.ts` 与 Rust 结构体的 serde 字段 **逐字一致**。数组一侧改了不会有类型错误，
    只会让界面显示空白。
 
 ### 4.2 广播事件（Go → 前端）
 
-1. Go 侧 `a.emit("event", data)`。
+1. Rust 侧 `app.emit("event", data)`（`crates/downvid-shell/src/main.rs` 或对应模块）。
 2. `backend.ts` 里 `onXxx(cb)` 订阅并返回 unsubscribe；组件卸载时必须调用。
 3. 事件名与 payload 形状同时写进 `types.ts`。
 
@@ -113,7 +114,7 @@ ParsePanel.svelte
 
 ```bash
 pnpm --dir app/frontend check
-(cd app && go test ./...)
+cargo test -p downvid-shell -p downvid-core
 ```
 
 ### 5.2 新增一个设置项
@@ -140,7 +141,7 @@ pnpm --dir app/frontend check
 - 新增种类：`backend/internal/runtime` 的 `Kinds` / `Optional` / 候选路径 +
   `shared/acceleration.ts` 的 `DEP_KINDS`。
 - 换下载源或版本：只改 `scripts/gen-deps-manifest.mjs` 的资产表，然后 `pnpm deps:manifest`。
-- 加平台：资产表 + `app/scripts/build.sh` 的目标列表 + `release.yml` 构建矩阵。
+- 加平台：资产表 + `crates/downvid-shell/build.sh` 的目标列表 + `release.yml` 构建矩阵。
 
 镜像链在 `backend/internal/fetch/mirror.go`，只改写真的托管在 GitHub release 上的地址。
 
@@ -177,8 +178,9 @@ pnpm --dir app/frontend check
 
 | 层 | 位置 | 拦什么 |
 | --- | --- | --- |
-| Go 核心 | `app/internal/*/**_test.go`、`app/e2e_*_test.go` | 参数组装、进度解析、格式去重、进程树、历史、自更新 |
-| Go 侧车 | `backend/internal/*/**_test.go` | 候选路径、版本解析、镜像链、校验与安装 |
+| Tauri 外壳 | `crates/downvid-shell` | 命令层接线、三条 Go 子进程、更新安装 |
+| Rust 核心 | `crates/downvid-core` | 解析管道、下载、直链、历史、设置、更新、设置归一 |
+| Go | `app/internal/*/**_test.go`、`backend/internal/*/**_test.go` | 参数组装、进度解析、格式去重、进程树、历史、候选路径、镜像链、校验与安装 |
 | 前端纯逻辑 | `app/frontend/src/lib/*.test.ts`、`tests/*.test.ts` | 格式化、去重、设置归一、官网分发、发布脚本 |
 
 依赖 DOM 或需要真的起子进程 / 联网的逻辑**不写单测**，走集成回归或真机验证。
@@ -207,11 +209,17 @@ pnpm --dir app/frontend test
 (cd app && go test -shuffle=on ./...)
 (cd backend && go test -shuffle=on ./...)
 
+# Rust
+cargo fmt --all -- --check
+cargo clippy -p downvid-shell --all-targets -- -D warnings
+cargo test -p downvid-core
+cargo test -p downvid-shell
+
 # 端到端（真实 yt-dlp / ffmpeg，缺依赖时明确跳过）
 pnpm test:e2e:real
 
 # 端到端构建
-bash app/scripts/build.sh
+bash crates/downvid-shell/build.sh
 ```
 
 ### 6.3 写测试的约定
@@ -248,18 +256,18 @@ backend/build/<平台>-<架构>/downvid-deps fetch --kind yt-dlp
 
 ### 7.3 开发模式与打包版的差异
 
-| | `wails dev` | `build.sh` 产物 |
+| | Tauri 开发构建 | `crates/downvid-shell/build.sh` 产物 |
 | --- | --- | --- |
-| 前端 | Vite dev server + 热重载 | `go:embed` 进二进制 |
-| 依赖边车 | **没有**（依赖页只剩「探测程序缺失」） | 有（`-tags withsidecar`） |
+| 前端 | Vite dev server + 热重载 | 打进 Tauri `frontendDist` |
+| 三条 Go 子进程 | 需自己编到 `backend/build/<os>/<arch>/`（或 `build.sh --sidecars-only`） | 编成 `externalBin` sidecar 随包分发 |
 | 设置 / 历史 | 同一个 `<dataDir>` | 同一个 `<dataDir>` |
 
-验证依赖探测、下载、自更新时**必须用 build.sh 的产物**。
+验证依赖探测、下载、自更新时**必须用 `crates/downvid-shell/build.sh` 的产物**。
 
 ### 7.4 日志
 
-Go 侧日志写到标准错误；Wails 开发模式下直接看终端。
-打包后的问题优先复现为「`build.sh` 产物 + 终端启动」再判断。
+Rust 侧日志直接看终端；Go 子进程日志写到标准错误。
+打包后的问题优先复现为「`crates/downvid-shell/build.sh` 产物 + 终端启动」再判断。
 
 ---
 
@@ -271,7 +279,7 @@ Go 侧日志写到标准错误；Wails 开发模式下直接看终端。
 | 单候选预算 15 / 5 秒 | `backend/internal/probe/probe.go` |
 | 历史条数上限 100 | `app/internal/history` |
 | 解析缓存条数上限 | `app/internal/parse` |
-| 版本号 / 构建日期 | `package.json` + `app/scripts/build.sh` 注入 |
+| 版本号 / 构建日期 | `package.json` + `crates/downvid-shell/build.sh` 注入 |
 
 **不要在多处重复书写这些数字**。要调大调小先想清代价：候选预算低于 15 秒会让刚下载好的
 yt-dlp 被判为「执行超时，文件可能损坏」。
@@ -286,5 +294,5 @@ yt-dlp 被判为「执行超时，文件可能损坏」。
 4. `pnpm test` 与 `pnpm --dir app/frontend test` 全绿
 5. 相关 lint（i18n / icons / website / docs / workflows / boundaries）全绿
 6. 改了依赖或产物名 → `pnpm deps:manifest:check`、`pnpm lint:website`
-7. 改了前端可见行为 → 用 `build.sh` 产物真机点一遍
+7. 改了前端可见行为 → 用 `crates/downvid-shell/build.sh` 产物真机点一遍
 8. 更新 `CHANGELOG.md` 的 `## [Unreleased]`

@@ -207,12 +207,14 @@ DownVid。所以**插件仓库自己必须承担风险**，并且这句话要出
 
 | 路径 | 内容 |
 | --- | --- |
-| `app/internal/pluginhost/` | 插件宿主：加载、校验、调用、错误脱敏。**唯一** import 第三方插件运行时的包 |
-| `app/plugins.go` | 接到 `App.Parse`，把插件结果转成 `parse.VideoInfo` |
-| `app/internal/parse/` | 内置解析器，**不**依赖插件包 |
+| `app/internal/pluginhost/` | 插件宿主库：加载、校验、调用、错误脱敏。**唯一** import 第三方插件运行时的包 |
+| `app/cmd/downvid-plugins/` | Tauri 外壳调用的插件宿主子进程（list / install / update / uninstall / resolve） |
+| `crates/downvid-shell/src/plugins.rs` | Tauri 外壳接通 `downvid-plugins`，把结果转成命令返回值与 `plugin:progress` 事件 |
+| `app/internal/parse/` | 内置解析器（`downvid-parse` 子进程调用），**不**依赖插件包 |
 
 架构约束（`pnpm lint:boundaries` 校验）：`internal` 各包互相零依赖。插件宿主因此
-不能与 `internal/parse` 互相 import，转换层放在 `app` 包里。
+不能与 `internal/parse` 互相 import；解析时 Tauri 外壳先经 `downvid-plugins resolve`
+问插件，再交给 `downvid-parse`。
 
 ## 八、写一个插件（最小可运行）
 

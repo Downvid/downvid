@@ -8,7 +8,8 @@
 
 - Node.js 22+
 - pnpm >= 8
-- Go 1.27.3+（编译依赖边车 `backend/cmd/downvid-deps` 与插件宿主）
+- Go 1.27.3+（编译依赖边车、内嵌解析与插件宿主三条子进程）
+- Rust ≥ 1.85（核心 `downvid-core` 与 Tauri 外壳 `downvid-shell`）
 - Git
 
 > yt-dlp / ffmpeg 无需预先安装：运行时由边车自动识别系统里已有的版本，
@@ -32,14 +33,13 @@ pnpm dev
 ### 构建
 
 ```bash
-# 当前平台构建（前端 + 依赖边车都内嵌进单文件产物）
-bash app/scripts/build.sh
+# Tauri 端到端构建（当前平台：三条 Go 子进程编成 sidecar → 安装包）
+bash crates/downvid-shell/build.sh
 
-# 指定平台
-bash app/scripts/build.sh -platform darwin/arm64
-bash app/scripts/build.sh -platform darwin/universal
-bash app/scripts/build.sh -platform windows/amd64
-bash app/scripts/build.sh -platform linux/amd64
+# 指定平台（Tauri CLI 由 `@tauri-apps/cli` devDependency 提供）
+bash crates/downvid-shell/build.sh --platform mac      # macOS universal
+bash crates/downvid-shell/build.sh --platform windows
+bash crates/downvid-shell/build.sh --platform linux
 ```
 
 ### 代码检查
@@ -49,6 +49,7 @@ pnpm --dir app/frontend check      # 前端类型检查（svelte-check）
 pnpm test                          # 根目录纯逻辑单测（Vitest）
 (cd app && go vet ./... && go test ./...)         # Go 核心
 (cd backend && go vet ./... && go test ./...)     # Go 侧车
+cargo test -p downvid-core -p downvid-shell       # Rust 核心 + Tauri 外壳
 pnpm lint:boundaries               # 架构边界（internal 包之间零依赖）
 pnpm deps:manifest:check           # 依赖清单是否与上游一致
 ```

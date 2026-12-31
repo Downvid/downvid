@@ -25,20 +25,20 @@
 ## 快速开始
 
 架构：Rust 核心（`crates/downvid-core`）+ Tauri 桌面壳（`crates/downvid-shell`）+ Svelte 5 前端；
-Go 保留三条子进程（依赖边车 `backend/`、内嵌解析 `app/cmd/downvid-parse`、插件宿主 `app/cmd/downvid-plugins`）。
-1.x 的 Go + Wails 壳仍在仓库里，不再是发布形态。
+Go 保留三条子进程（依赖边车 `backend/`、内嵌解析 `app/cmd/downvid-parse`、插件宿主 `app/cmd/downvid-plugins`），
+以及 CLI（`app/cmd/downvid`）/ 无头服务（`app/cmd/downvid-server`）入口与 14 个 `app/internal/*` 包。
+1.x 的 Wails 壳与已迁完的 Go 包已在 2.0 删除。
 
 ```bash
 pnpm install
 pnpm --dir app/frontend install   # app/frontend 是独立包，不在根 workspace
 bash crates/downvid-shell/build.sh # Tauri 端到端构建（三条 Go 子进程 → sidecar → 打包）
-bash app/scripts/build.sh          # 1.x 的 Wails 构建（旧路径）
 ```
 
 前置：Node ≥ 22、pnpm ≥ 8、Go ≥ 1.27.3、Rust ≥ 1.85；Tauri CLI 由 devDependency `@tauri-apps/cli` 提供。
 yt-dlp / ffmpeg / deno **不需要**预装，见 [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md)。
 
-Tauri 外壳的依赖探测、内嵌解析与插件宿主都走 Go 子进程（`build.sh` 负责编进 sidecar）；
+Tauri 外壳的依赖探测、内嵌解析与插件宿主都走 Go 子进程（`crates/downvid-shell/build.sh` 负责编进 sidecar）；
 缺子进程时外壳会退回降级路径，界面会直接说「探测程序缺失」。
 
 ## 验证命令
@@ -55,7 +55,7 @@ pnpm --dir app/frontend check:quality  # 文件名消歧验证（需 dev server�
 pnpm lint:i18n:app
 pnpm lint:boundaries                 # G1：internal 包之间不得互相 import
 pnpm lint:docs                       # 本文件 ↔ CLAUDE.md ↔ 代码
-pnpm lint:appicon                    # appicon.png 仍是自己的图标（Wails 会静默补默认图）
+pnpm lint:appicon                    # appicon.png 仍是自己的图标（图标源别被误删或替换）
 cargo fmt --all -- --check && cargo clippy -p downvid-shell --all-targets -- -D warnings
 cargo test -p downvid-core -p downvid-shell
 ```
@@ -70,8 +70,8 @@ cargo test -p downvid-core -p downvid-shell
 
 | 路径 | 内容 |
 | --- | --- |
-| `app/internal/*` | Go 核心，17 个包，**互相零依赖** |
-| `app/*.go` | 1.x 的 Wails 壳（旧路径，2.0 起不再发布）：只做搬运，不含业务规则 |
+| `app/internal/*` | Go 核心，14 个包，**互相零依赖**（CLI / 无头服务 / 三条子进程共用） |
+| `app/cmd/*` | CLI（`downvid`）、无头服务（`downvid-server`）与三条 sidecar 入口（`downvid-plugins` / `downvid-parse`） |
 | `app/frontend/` | Svelte 5 前端，打进二进制 |
 | `backend/` | 依赖边车（探测 + 下载 yt-dlp/ffmpeg/aria2/deno） |
 | `shared/` | 前端与脚本共用的契约 |
@@ -88,8 +88,9 @@ cargo test -p downvid-core -p downvid-shell
 
 ### 新增后端能力 / 广播事件
 
-前端**只能**经 `app/frontend/src/lib/backend.ts` 调用，不要在组件里直接 import `wailsjs`。
-字段名是逐字契约：`types.ts` 与 Go 的 JSON tag 必须一致。
+前端**只能**经 `app/frontend/src/lib/backend.ts` 调用；组件里不要直接调 Tauri 命令。
+字段名是逐字契约：`app/frontend/src/lib/types.ts` 与 Rust 侧 serde 字段必须一致。
+命令在 `crates/downvid-shell/src` 的命令层注册并转发到 `crates/downvid-core`。
 详见 [`docs/dev/frontend.md`](docs/dev/frontend.md)。
 
 ### 改用户设置 / 前端文案
@@ -168,10 +169,10 @@ cargo test -p downvid-core -p downvid-shell
 
 ## 注意事项
 
-- `wails generate module` 会先编译 Go 包，而 `app/main.go` 有 `//go:embed all:frontend/dist`。
-  顺序必须是「准备 embed 目录（`app/scripts/prepare-embed-dir.sh`）→ 构建前端 → 生成绑定」，
-  反过来直接 generate 会报 `pattern all:frontend/dist: no matching files found`
-- `build.sh` 必须注入 `-X main.arch=wails`，`internal/update` 靠它区分产物形态
+- Tauri 编译期（`tauri::generate_context!`）要求 `frontendDist` 目录存在。跑 `cargo` / `tauri` 之前先执行
+  `bash app/scripts/prepare-embed-dir.sh` 准备占位目录（`rust.yml` 的 shell job 就是这样做的）。
+- `crates/downvid-shell/build.sh` 必须先把三条 Go 子进程编译到 `crates/downvid-shell/binaries/`，
+  Tauri 的 `externalBin` 才找得到；版本与构建日期经 `DOWNVID_APP_VERSION` / `DOWNVID_BUILD_DATE` 注入。
 - **所有 UI 文案、注释、commit body 一律中文**
 - 分支 `feat/…` `fix/…` `docs/…` `chore/…`，Conventional Commits
 - 协作提交每次都带固定署名与 Zeroth 页脚，格式见 [提交信息](docs/standards.md#2-提交信息)。

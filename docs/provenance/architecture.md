@@ -21,6 +21,9 @@
 >
 > **保留本文的理由**：它是 issue #74 的可追溯记录，能解释「为什么最后没走
 > 这条路」。下面关于 `core/*` 的具体模块划分请当作历史方案阅读，不要照着实现。
+>
+> **后续（2.0）**：外壳从 Wails 换成 Tauri、核心从 Go 迁到 Rust（ADR-006），
+> Wails 外壳与已迁完的 Go 包已删除；当前架构见 [AGENTS.md](../../AGENTS.md) 的「项目结构」一节。
 
 > 阶段二产物，对应 [issue #74](https://github.com/yxxbc/downvid/issues/74) §「二、制定 DownVid 自身的目标架构」。
 >

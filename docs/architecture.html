@@ -62,30 +62,34 @@
 <body>
 <main>
   <h1>DownVid 架构说明</h1>
-  <p class="subtitle">Go 核心 + Wails 桌面壳 + Svelte 5 前端，单文件产物。</p>
+  <p class="subtitle">Rust 核心 + Tauri 桌面外壳 + Svelte 5 前端；三条 Go 子进程负责依赖探测、内嵌解析与插件宿主。</p>
 
   <h2>进程与职责</h2>
   <div class="flow">
     <div class="layer">
       <h3><span class="dot" style="background:var(--svelte)"></span>渲染进程 — <code>app/frontend/src</code></h3>
       <p>Svelte 5 + Vite。界面状态在 <code>store.svelte.ts</code>，所有后端调用集中在
-        <code>backend.ts</code>（Wails 绑定适配层）。</p>
+        <code>backend.ts</code>（Tauri 命令 / 事件适配层）。</p>
     </div>
-    <div class="arrow">↕ Wails 绑定（Go 方法 → 生成的 wailsjs）</div>
+    <div class="arrow">↕ Tauri 命令 / 事件（invoke / listen）</div>
     <div class="layer">
-      <h3><span class="dot" style="background:var(--go)"></span>Wails 壳 — <code>app/app.go</code> / <code>app/bindings_*.go</code></h3>
-      <p>只做参数搬运与事件广播，不含业务规则。</p>
+      <h3><span class="dot" style="background:var(--go)"></span>Tauri 外壳 — <code>crates/downvid-shell/src</code></h3>
+      <p>命令层只做参数搬运与事件广播，业务规则在 <code>crates/downvid-core</code>；
+        三条 Go sidecar 通过 <code>externalBin</code> 随包分发。</p>
     </div>
-    <div class="arrow">↕ 直接调用</div>
+    <div class="arrow">↕ 直接调用 Rust 核心</div>
     <div class="layer">
-      <h3><span class="dot" style="background:var(--go)"></span>Go 核心 — <code>app/internal/*</code></h3>
-      <p>17 个包，互相零依赖：解析、下载、直链、历史、设置、更新、依赖探测转发、系统交互。</p>
+      <h3><span class="dot" style="background:var(--go)"></span>Rust 核心 — <code>crates/downvid-core/src</code></h3>
+      <p>解析管道（yt-dlp 执行、格式 / 音轨 / 字幕组装、错误分类）、下载（直链 + runner + 进度）、
+        历史、设置、更新检查与下载、应用目录。</p>
     </div>
-    <div class="arrow">↕ 起子进程（NDJSON 事件）</div>
+    <div class="arrow">↕ 三条 Go 子进程（JSON / NDJSON）</div>
     <div class="layer">
-      <h3><span class="dot" style="background:var(--sidecar)"></span>依赖边车 — <code>backend/</code></h3>
-      <p>探测 / 下载 yt-dlp、ffmpeg、ffprobe、aria2c。候选路径、镜像链、校验、解压与安装都在这里，
-        主程序只负责起进程与转发事件。</p>
+      <h3><span class="dot" style="background:var(--sidecar)"></span>Go 子进程 — <code>backend/</code> + <code>app/cmd/downvid-parse</code> / <code>app/cmd/downvid-plugins</code></h3>
+      <p><code>downvid-deps</code> 探测 / 下载 yt-dlp、ffmpeg、aria2c；<code>downvid-parse</code>
+        做内嵌平台解析（抖音 / 快手 + CDP 兜底）与 Cookie；<code>downvid-plugins</code> 是插件宿主。
+        另有 CLI（<code>app/cmd/downvid</code>）与无头服务（<code>app/cmd/downvid-server</code>）
+        共用 14 个零依赖的 <code>app/internal</code> 包。</p>
     </div>
   </div>
 
@@ -93,23 +97,23 @@
   <table>
     <thead><tr><th>步骤</th><th>位置</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>解析</td><td><code>app/internal/parse</code></td><td>调 yt-dlp，结果缓存 20 分钟；抖音/快手有专属解析器返回 CDN 直链</td></tr>
-      <tr><td>选格式</td><td><code>app/internal/parse/formats.go</code></td><td>同一清晰度只留一条，按编码兼容性挑（AVC &gt; HEVC &gt; AV1）</td></tr>
-      <tr><td>下载</td><td><code>app/internal/download</code> / <code>app/internal/fetch</code></td><td>yt-dlp 路径与直链分块路径完全独立；可选 aria2c 接管 HTTP 下载</td></tr>
-      <tr><td>进度</td><td><code>app/internal/download/progress_line.go</code></td><td>解析 <code>[dvp]</code> / <code>[dvpp]</code> 行，200ms 节流后广播</td></tr>
-      <tr><td>暂停</td><td><code>app/internal/download/process_tree.go</code></td><td>终止整棵进程树（进程组 / taskkill），避免 aria2c 变孤儿继续写盘</td></tr>
-      <tr><td>落盘</td><td><code>app/internal/history</code></td><td>历史原子写入 <code>userData/download-history.json</code>，上限 100 条</td></tr>
+      <tr><td>解析</td><td><code>crates/downvid-core/src/parse_run.rs</code> + <code>downvid-parse</code> 子进程</td><td>调 yt-dlp，结果缓存；抖音/快手由内嵌解析器返回 CDN 直链</td></tr>
+      <tr><td>选格式</td><td><code>crates/downvid-core/src/parse_formats.rs</code>（与 <code>app/internal/parse/formats.go</code> 对拍）</td><td>同一清晰度只留一条，按编码兼容性挑（AVC &gt; HEVC &gt; AV1）</td></tr>
+      <tr><td>下载</td><td><code>crates/downvid-core/src/runner.rs</code> / <code>crates/downvid-core/src/fetch</code></td><td>yt-dlp 路径与直链分块路径完全独立；可选 aria2c 接管 HTTP 下载</td></tr>
+      <tr><td>进度</td><td><code>crates/downvid-core/src/progress.rs</code></td><td>解析 <code>[dvp]</code> / <code>[dvpp]</code> 行，节流后广播</td></tr>
+      <tr><td>暂停</td><td><code>crates/downvid-core/src/runner.rs</code></td><td>终止整棵进程树（进程组 / taskkill），避免 aria2c 变孤儿继续写盘</td></tr>
+      <tr><td>落盘</td><td><code>crates/downvid-core/src/history.rs</code></td><td>历史原子写入 <code>userData/download-history.json</code>，上限 100 条</td></tr>
     </tbody>
   </table>
 
   <h2>运行依赖为什么不随包分发</h2>
-  <p>安装包只带一个约 18 MB 的单文件程序。yt-dlp / ffmpeg 只从两个位置解析（三端一致）：
-    手动路径 → <code>~/.downvid/runtime/bin</code> → 登录 shell 的 PATH → 各平台常见安装目录。
-    这样用户机器上已有的版本会被直接复用，升级也不必等新版本发布。</p>
+  <p>安装包只带应用本体。yt-dlp / ffmpeg 只从两个位置解析（三端一致）：
+    设置里手动指定的路径、<code>~/.downvid/runtime/bin</code>（托管目录）。
+    缺什么由 <code>downvid-deps</code> 边车下载到托管目录，升级不必等新版本发布。</p>
 
   <div class="note">
-    <p>边界规则：<code>app/internal</code> 的包之间不得互相 import、也不得依赖 <code>cmd</code>，
-      由 <code>pnpm lint:boundaries</code> 校验。每个包都能独立测试、独立替换。</p>
+    <p>边界规则：Go 侧 <code>app/internal</code> 的 14 个包之间不得互相 import、也不得依赖 <code>cmd</code>，
+      由 <code>pnpm lint:boundaries</code> 校验。Tauri 外壳只做翻译，业务规则在 <code>downvid-core</code>。</p>
   </div>
 </main>
 </body>

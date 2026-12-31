@@ -156,7 +156,8 @@ yt-dlp 与 FFmpeg **无需预先安装**：应用会优先复用系统里已有�
 | Node.js | ≥ 22 |
 | pnpm | ≥ 8 |
 | Go | ≥ 1.27.3 |
-| Wails CLI | v2.16 |
+| Rust | ≥ 1.85 |
+| Tauri CLI | 由 devDependency `@tauri-apps/cli` 提供 |
 
 ```bash
 git clone https://github.com/Downvid/downvid.git
@@ -164,11 +165,8 @@ cd downvid
 pnpm install
 pnpm --dir app/frontend install
 
-# 端到端编译单文件产物（带依赖边车）
-bash app/scripts/build.sh
-
-# 界面开发热重载（不带依赖边车）
-(cd app && wails dev)
+# Tauri 端到端构建（三条 Go 子进程 → sidecar → 安装包）
+bash crates/downvid-shell/build.sh
 ```
 
 各平台的构建细节与排错见[构建文档](docs/build-from-source.md)。
@@ -183,8 +181,9 @@ bash app/scripts/build.sh
 
 **技术栈**
 
-- **Go 1.27** — 全部业务逻辑，18 个内部包互不依赖
-- **Wails v2.16** — 桌面壳，绑定生成 TS 类型
+- **Rust** — 核心逻辑与 Tauri 桌面外壳（`downvid-core` + `downvid-shell`）
+- **Tauri v2** — 桌面壳，调用系统原生 Webview
+- **Go 1.27** — 三条 Go 子进程（依赖边车、内嵌解析、插件宿主）与 CLI / 无头服务，14 个内部包互不依赖
 - **Svelte 5 + TypeScript** — 界面，runes 状态
 - **Tailwind v4** — CSS-first，语义色 token
 - **yt-dlp + FFmpeg** — 解析与下载/合并
@@ -196,16 +195,14 @@ bash app/scripts/build.sh
 **分层**
 
 ```text
-app/frontend        Svelte 界面与浏览器预览
-app/*.go            Wails 壳：只搬运，不放业务规则
-app/internal/*      业务逻辑（18 个包，各自可单测）
-  parse             解析、格式归一、平台直链
-  download          yt-dlp 参数、进度行解析、进程树
-  fetch             Go 原生分片下载
-  history           历史读写（原子写 + 损坏备份）
-  settings          设置清洗与合并写入
-  deps / sidecar    运行依赖探测与安装
-backend/            依赖边车（独立二进制）
+app/frontend         Svelte 界面与浏览器预览
+crates/downvid-core  Rust 核心：解析、下载、直链、历史、设置、更新
+crates/downvid-shell Tauri 外壳：命令层与三条 Go 子进程接线
+app/internal/*       Go 业务逻辑（14 个包，各自可单测）
+  parse / pluginhost 内嵌解析与插件宿主（downvid-parse / downvid-plugins）
+  download / fetch   yt-dlp 参数、进度行、进程树与直链分片下载
+  deps / sidecar     运行依赖探测与安装
+backend/             依赖边车 downvid-deps（独立二进制）
 ```
 
 </td>
@@ -217,10 +214,11 @@ backend/            依赖边车（独立二进制）
 
 ```text
 .
-├── app/                  Wails 桌面应用（Go + Svelte）
-│   ├── frontend/         界面（独立 pnpm 包）
-│   ├── internal/         业务逻辑，18 个互不依赖的包
-│   └── cmd/              CLI 与容器端入口
+├── app/                  Go 侧：前端、14 个内部包与 cmd 入口
+│   ├── frontend/         界面（独立 pnpm 包，Svelte 5）
+│   ├── internal/         Go 业务逻辑，14 个互不依赖的包
+│   └── cmd/              CLI、无头服务与三条 sidecar 入口
+├── crates/               Rust 核心（downvid-core）+ Tauri 外壳（downvid-shell）
 ├── backend/              依赖边车（探测 / 下载 yt-dlp、ffmpeg、aria2）
 ├── shared/               前后端与官网共用的常量
 ├── docs/                 架构、构建、插件、排错文档

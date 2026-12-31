@@ -256,8 +256,8 @@ rm -rf ~/.config/DownVid
 
 ### DownVid 用了什么技术栈？
 
-- **Wails v2** — 桌面外壳：调用系统原生 Webview，单文件产物
-- **Go** — 核心（17 个零耦合 internal 包）与依赖边车
+- **Tauri v2 + Rust** — 桌面外壳（`crates/downvid-shell`）与核心（`crates/downvid-core`），调用系统原生 Webview
+- **Go** — 三条子进程（依赖边车、内嵌解析、插件宿主）与 CLI / 无头服务，14 个零耦合 internal 包
 - **Svelte 5** — 前端框架（Runes 响应式）
 - **TypeScript** — 类型安全的 JavaScript
 - **Tailwind CSS v4** — CSS-first 的原子化样式
@@ -268,10 +268,11 @@ rm -rf ~/.config/DownVid
 
 ---
 
-### 为什么是 Go + Wails，而不是 Electron？
+### 为什么是 Rust + Tauri，而不是 Electron？
 
-体积与启动速度：旧版 Electron 安装包 100 MB 量级、冷启动数秒；单文件产物约 18 MB，
-用系统 Webview，启动几乎即时。核心逻辑用 Go 写也避免了把 Node 运行时一起打包。
+体积与启动速度：旧版 Electron 安装包 100 MB 量级、冷启动数秒；Tauri 用系统 Webview、不捆绑 Chromium，
+安装包小得多，启动也接近即时。核心逻辑用 Rust 写也避免了把 Node 运行时一起打包；
+依赖探测 / 内嵌解析 / 插件宿主三块保留为 Go 子进程。
 
 ---
 

@@ -14,8 +14,8 @@ node_modules
 
 # Build outputs
 # 只排除**根目录**的 dist：写成 `dist` 会连带匹配 app/frontend/dist，
-# 而那个目录不能整个消失——Wails 的 `//go:embed all:frontend/dist`
-# 在目录不存在时会让 Go 包编译失败（见 app/scripts/prepare-embed-dir.sh）。
+# 而那个目录不能整个消失——Tauri 编译期要求 `frontendDist` 目录存在，
+# 缺失时 `tauri::generate_context!` 会让编译失败（见 app/scripts/prepare-embed-dir.sh）。
 /dist
 dist-ssr
 dist-electron
@@ -50,7 +50,7 @@ coverage/
 .env.local
 .env.*.local
 
-# 依赖边车的本地构建产物（由 vite 构建步骤生成）
+# 依赖边车的本地构建产物（由 crates/downvid-shell/build.sh --sidecars-only / build-cli.sh 生成）
 backend/build/
 
 # 可执行文件（运行时依赖不再入库，改由边车按需下载）
@@ -88,7 +88,7 @@ docker/node_modules/
 # 一次性 QA 脚本（本机截图/抓取用，硬编码了本机浏览器路径，不入库）
 .qa/
 
-# wails dev 生成的临时 plist（Info.plist 才需要提交）
+# 1.x Wails 开发模式遗留的临时 plist（Tauri 不再生成；保留忽略规则以免误入库）
 app/build/darwin/Info.dev.plist
 
 # Rust（crates/ 迁移中）

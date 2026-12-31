@@ -213,6 +213,10 @@ Linux 分发仍需在安装文档里写清运行时依赖：`libwebkit2gtk-4.1-0
 **退场**：Wails 外壳（`app/*.go`、`wails.json`）在 Tauri 版等价并通过验收后删除；`app/internal/*` 里
 已迁完的包随阶段 4–7 删除，最终只剩上表三块及其最小依赖。
 
+> **2.0 已执行**：Wails 外壳（`app/*.go`、`wails.json`、`app/build/darwin/Info.plist`、`app/scripts/build.sh`）与
+> 已迁完的 Go 包（`clipboard` / `image` / `shell` / `update`）均已删除；仓库里保留上表三块 Go 实现及其
+> 最小依赖（共 14 个 `app/internal/*` 包、`app/cmd/*`、`backend/`），另有 CLI 与无头服务入口。
+
 **放弃了什么**
 
 - **全 Rust**（前端重写、插件 JS 引擎迁移、依赖边车用 Rust 重写）：要重建 `app/frontend` 约 1.8 万行、

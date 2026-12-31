@@ -54,13 +54,17 @@ PyInstaller 启动器，孙进程仍持有 stdout 管道，`cmd.Run()` 会一直
 任一成功即停止（`backend/internal/fetch/mirror.go`）。只改写**真的托管在 GitHub release 上的地址**
 （`isUpstreamGitHub`），自建对象存储与测试里的 httptest 必须原样直连。
 
-## Wails 侧打包
+## 边车打包与分发
 
-- 边车由 `app/scripts/build.sh` 编译到 `app/internal/sidecar/bin/<goos>-<goarch>/`，
-  再带 `-tags withsidecar` 用 `//go:embed` 嵌进主二进制；运行时落到
+- 桌面端（Tauri）：`crates/downvid-shell/build.sh` 把 `downvid-deps` 编到
+  `crates/downvid-shell/binaries/downvid-deps-<target-triple>`，由 Tauri 的 `externalBin`
+  随包放到主程序同目录，外壳优先在可执行文件同目录查找（也认 `DOWNVID_DEPS_BIN`）。
+- CLI：`app/scripts/build-cli.sh` 把它编到 `app/internal/sidecar/bin/<goos>-<goarch>/`，
+  再带 `-tags withsidecar` 用 `//go:embed` 嵌进 CLI 主二进制；运行时落到
   `~/.downvid/runtime/bin/downvid-deps`。
-- 不带 `-tags withsidecar` 的构建（`go test`、普通 `go build`、直接 `wails build`）
-  会走 stub：编译能过，但依赖页只剩「探测程序缺失」。这是刻意设计。
+- 不带 `-tags withsidecar` 的 Go 构建（`go test`、普通 `go build`）会走 stub：
+  编译能过，但 CLI 的依赖页只剩「探测程序缺失」。这是刻意设计；桌面端缺 sidecar 时
+  外壳走降级路径，界面会直接说「探测程序缺失」。
 - 探测结果里 `Source`（system / managed / manual / scanned）与 `Form`（zipapp / native）
   要在界面上如实展示：`native` 首次执行可能 9~12 秒，不代表文件坏了。
 

@@ -119,7 +119,7 @@ DownVid işinize yarıyorsa, bakım ve sürekli güncellemeleri desteklemek içi
 - ⚡ **Yerleşik Hızlandırma**: Optimize edilmiş çok parçalı iş parçacığı kuyrukları (16 iş parçacığına kadar) ve isteğe bağlı aria2 entegrasyonu ışık hızında indirmeler sağlar.
 - 🔒 **Sıfır Reklam ve Gizlilik Odaklı**: Açılır pencere yok, paketlenmiş gereksiz yazılım yok, telemetri yok ve zorunlu filigran yok. MIT lisansı altında tamamen açık kaynak.
 - 📦 **Otomatik Bağımlılık Yönetimi**: Yerleşik Go sidecar, yt-dlp / FFmpeg'i algılar ve yönetir; ortam değişkeni gerektirmeden `~/.downvid/runtime/bin` konumuna tek tıkla kurulum yapar.
-- 🎨 **Modern Yerel Kullanıcı Deneyimi**: Svelte 5 ve Wails v2 ile tasarlanmış temiz Material 3 arayüzü.
+- 🎨 **Modern Yerel Kullanıcı Deneyimi**: Svelte 5 ve Tauri v2 ile tasarlanmış temiz Material 3 arayüzü.
 
 ## Özellikler
 
@@ -146,9 +146,9 @@ DownVid, yt-dlp aracılığıyla **1000+ siteyi** destekler:
 
 | Platform | Önerilen Yükleyici | Taşınabilir / Güncelleme Arşivi | Açıklama |
 |:---|:---|:---|:---|
-| **macOS** | `DownVid-Wails-mac-universal-*.dmg` | `DownVid-Wails-mac-universal-*.zip` | Hem Apple Silicon hem de Intel için evrensel ikili dosya |
-| **Windows** | `DownVid-Wails-windows-x64-*-installer.exe` | `DownVid-Wails-windows-x64-*.zip` | Kısayollu NSIS yükleyici veya taşınabilir zip |
-| **Linux** | `DownVid-Wails-linux-x64-*.deb` | `DownVid-Wails-linux-x64-*.tar.gz` | Debian/Ubuntu paketi veya taşınabilir arşiv |
+| **macOS** | `DownVid-mac-universal-*.dmg` | — | Hem Apple Silicon hem de Intel için evrensel ikili dosya |
+| **Windows** | `DownVid-windows-x64-*.zip` | — | Taşınabilir zip (2.0, manuel kurulum) |
+| **Linux** | `DownVid-linux-x64-*.deb` | `DownVid-linux-x64-*.tar.gz` | Debian/Ubuntu paketi veya taşınabilir arşiv |
 
 Ayrıntılı adımlar için [Kurulum Rehberi](./docs/installation.md) belgesine bakın.
 
@@ -159,7 +159,8 @@ Ayrıntılı adımlar için [Kurulum Rehberi](./docs/installation.md) belgesine 
 - Node.js ≥ 22
 - pnpm ≥ 8
 - Go ≥ 1.27.3
-- Wails CLI v2.16
+- Rust ≥ 1.85
+- Tauri CLI (`@tauri-apps/cli` devDependency tarafından sağlanır)
 
 ### Adımlar
 
@@ -169,11 +170,8 @@ cd downvid
 pnpm install
 pnpm --dir app/frontend install
 
-# Gömülü sidecar ile bağımsız uygulamayı derle
-bash app/scripts/build.sh
-
-# Geliştirme sırasında canlı yeniden yükleme (sidecar olmadan)
-(cd app && wails dev)
+# Tauri uçtan uca derleme (üç Go sidecar → paket)
+bash crates/downvid-shell/build.sh
 ```
 
 ## CLI
@@ -184,11 +182,11 @@ yeniden kullanır. macOS, Windows ve Linux'ta derleme ve kurulum adımları içi
 
 ## Teknoloji yığını ve mimari
 
-- **Çatı**: [Wails v2](https://wails.io/)
-- **Çekirdek Motor**: [Go](https://go.dev/) (17 sıfır bağımlılıklı dahili paket)
+- **Çatı**: [Tauri v2](https://tauri.app/) (sistem WebView'i)
+- **Çekirdek**: [Rust](https://www.rust-lang.org/) (`downvid-core` + `downvid-shell`) ve [Go](https://go.dev/) (3 alt süreç + CLI / başsız servis; 14 sıfır bağımlılıklı dahili paket)
 - **Ön Yüz**: [Svelte 5](https://svelte.dev/) + Vite + Tailwind CSS v4
 - **Motorlar**: [yt-dlp](https://github.com/yt-dlp/yt-dlp) ve [FFmpeg](https://ffmpeg.org/)
-- **Güncelleyici**: [wmlUpdate](https://github.com/yxxbc/wmlUpdate) (kaynak yük devretme, devam ettirilebilir indirme, SHA-256 doğrulama)
+- **Güncelleyici**: Rust yerleşik güncelleyici (statik manifest + SHA-256 doğrulama)
 - **Test**: [Vitest](https://vitest.dev/)
 
 ## Lisans

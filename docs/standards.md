@@ -135,22 +135,22 @@ Co-Authored-By: Zeroth <275372757+zerothbot@users.noreply.github.com>
 
 | # | 文件 | 改动 |
 | --- | --- | --- |
-| 1 | `app/bindings_download.go` 或 `app/app.go` | 导出方法（Wails 按签名生成绑定） |
+| 1 | `crates/downvid-shell/src/main.rs` 或对应模块 | `#[tauri::command]` 命令并在 `generate_handler!` 注册；业务规则在 `crates/downvid-core` |
 | 2 | `app/frontend/src/lib/backend.ts` | 适配成前端要的形状（唯一调用入口） |
-| 3 | `app/frontend/src/lib/types.ts` | 与 Go 结构体的 JSON tag **逐字一致** |
+| 3 | `app/frontend/src/lib/types.ts` | 与 Rust 结构体的 serde 字段 **逐字一致** |
 
-> 组件里**不要**直接 `import wailsjs/...`：浏览器里会抛 `Failed to resolve module`，整页白屏。
+> 组件里**不要**直接调 Tauri 命令（`__TAURI_INTERNALS__.invoke`）：浏览器预览没有 Tauri 运行时，会直接报错。
 
-### 新增广播事件（Go → 前端）
+### 新增广播事件（Rust → 前端）
 
-1. Go 侧 `a.emit("event", data)`（`app/app.go` 的 `emit`）
+1. Rust 侧 `app.emit("event", data)`（`crates/downvid-shell/src/main.rs` 或对应模块）
 2. `app/frontend/src/lib/backend.ts` 订阅并返回 unsubscribe 闭包
 3. 事件名与 payload 形状写进 `app/frontend/src/lib/types.ts`
 4. 订阅方必须在组件卸载时调用 unsubscribe
 
 ### 改用户设置形状
 
-设置存在 `<dataDir>/settings.json`，唯一入口是 `app/internal/settings/settings.go`：
+设置存在 `<dataDir>/settings.json`；桌面端唯一入口是 `crates/downvid-core/src/settings.rs`，Go 侧（CLI / 无头服务）唯一入口是 `app/internal/settings/settings.go`：
 
 1. 新字段只许新增，读取时用默认值补齐
 2. 删除或重命名字段属于 **MAJOR** 变更（见 [发布流程](./release.md)）
@@ -161,7 +161,7 @@ Co-Authored-By: Zeroth <275372757+zerothbot@users.noreply.github.com>
 
 1. 新增依赖种类 → `backend/internal/runtime`（`Kinds`、`Optional`、候选路径）与 `shared/acceleration.ts` 的 `DEP_KINDS`
 2. 改下载源或版本 → **只改** `scripts/gen-deps-manifest.mjs` 的资产表，然后 `pnpm deps:manifest` 生成清单
-3. 若新增平台，需同时补：清单资产表、`app/scripts/build.sh` 的目标列表、`release.yml` 的构建矩阵
+3. 若新增平台，需同时补：清单资产表、`crates/downvid-shell/build.sh` 的目标列表、`release.yml` 的构建矩阵
 
 ### 改发布产物
 
@@ -176,7 +176,8 @@ Git 集成从 `main` 直接发布，中间没有构建步骤。引用的仓库�
 
 ### 触碰更新逻辑
 
-更新逻辑在 `app/internal/update`，受 CODEOWNERS 保护。改动前请确认：
+更新逻辑在 `crates/downvid-core/src/update.rs`（检查 / 下载）与 `crates/downvid-shell/src/updater.rs`（安装），
+受 CODEOWNERS 保护。改动前请确认：
 
 - 老版本客户端还能读到 Release 产物列表吗？
 - 校验值（`sha512` / GitHub `digest`）还和实际文件一致吗？

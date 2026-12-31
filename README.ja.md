@@ -156,7 +156,8 @@ yt-dlp と FFmpeg は**同梱されていません**。システムにインス�
 | Node.js | ≥ 22 |
 | pnpm | ≥ 8 |
 | Go | ≥ 1.27.3 |
-| Wails CLI | v2.16 |
+| Rust | ≥ 1.85 |
+| Tauri CLI | devDependency `@tauri-apps/cli` が提供 |
 
 ```bash
 git clone https://github.com/Downvid/downvid.git
@@ -164,11 +165,8 @@ cd downvid
 pnpm install
 pnpm --dir app/frontend install
 
-# Full single-binary build (with the dependency sidecar)
-bash app/scripts/build.sh
-
-# UI hot-reload during development (no sidecar)
-(cd app && wails dev)
+# Tauri エンドツーエンドビルド（3 つの Go サイドカー → バンドル）
+bash crates/downvid-shell/build.sh
 ```
 
 プラットフォームごとの注意点とトラブルシューティングは、[ビルドガイド](docs/build-from-source.md)をご覧ください。
@@ -264,8 +262,9 @@ DownVid は、[DownVid](https://github.com/Downvid) organization がメンテナ
 
 **技術スタック**
 
-- **Go 1.27** — すべてのビジネスロジック。相互に import しない 18 個の内部パッケージ
-- **Wails v2.16** — デスクトップシェル。TypeScript バインディングを生成
+- **Rust** — コアロジックと Tauri デスクトップシェル（`downvid-core` + `downvid-shell`）
+- **Tauri v2** — デスクトップシェル（システム WebView を利用）
+- **Go 1.27** — 3 つの Go 子プロセス（依存サイドカー、組み込みパーサー、プラグインホスト）と CLI / ヘッドレスサーバー。相互に import しない 14 個の内部パッケージ
 - **Svelte 5 + TypeScript** — runes を使った UI
 - **Tailwind v4** — CSS ファーストとセマンティックカラートークン
 - **yt-dlp + FFmpeg** — 解析、ダウンロード、多重化
@@ -277,16 +276,14 @@ DownVid は、[DownVid](https://github.com/Downvid) organization がメンテナ
 **レイヤー構成**
 
 ```text
-app/frontend        Svelte UI and browser preview
-app/*.go            Wails shell: plumbing only, no rules
-app/internal/*      Business logic (18 packages, unit-tested)
-  parse             extraction, format normalisation, direct URLs
-  download          yt-dlp args, progress lines, process tree
-  fetch             native segmented downloader
-  history           atomic writes with corruption backup
-  settings          normalisation and merge-writes
-  deps / sidecar    dependency detection and install
-backend/            dependency sidecar (separate binary)
+app/frontend         Svelte UI and browser preview
+crates/downvid-core  Rust core: parsing, download, direct URLs, history, settings, updates
+crates/downvid-shell Tauri shell: command layer and the three Go child-process bridges
+app/internal/*       Go business logic (14 packages, unit-tested)
+  parse / pluginhost built-in parser and plugin host (downvid-parse / downvid-plugins)
+  download / fetch   yt-dlp args, progress lines, process tree and direct segmented download
+  deps / sidecar     dependency detection and install
+backend/             dependency sidecar downvid-deps (separate binary)
 ```
 
 </td>
@@ -298,10 +295,11 @@ backend/            dependency sidecar (separate binary)
 
 ```text
 .
-├── app/                  Wails desktop app (Go + Svelte)
-│   ├── frontend/         UI (standalone pnpm package)
-│   ├── internal/         business logic, 18 independent packages
-│   └── cmd/              CLI and container entry points
+├── app/                  Go side: frontend, 14 internal packages and cmd entry points
+│   ├── frontend/         UI (standalone pnpm package, Svelte 5)
+│   ├── internal/         Go business logic, 14 independent packages
+│   └── cmd/              CLI, headless server and three sidecar entry points
+├── crates/               Rust core (downvid-core) + Tauri shell (downvid-shell)
 ├── backend/              dependency sidecar (yt-dlp, ffmpeg, aria2)
 ├── shared/               constants shared by app, site and docs
 ├── docs/                 architecture, build, plugin and troubleshooting docs

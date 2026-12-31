@@ -32,19 +32,20 @@ not "the screenshot looks about right".
 
 Architecture: Rust core (`crates/downvid-core`) + Tauri desktop shell (`crates/downvid-shell`) + Svelte 5 frontend;
 Go remains in three child processes (dependency sidecar `backend/`, built-in parser `app/cmd/downvid-parse`,
-plugin host `app/cmd/downvid-plugins`). The 1.x Go + Wails shell is still in the repo but is no longer shipped.
+plugin host `app/cmd/downvid-plugins`), plus the CLI (`app/cmd/downvid`) / headless server
+(`app/cmd/downvid-server`) entry points and the 14 `app/internal/*` packages.
+The 1.x Wails shell and the migrated Go packages were deleted in 2.0.
 
 ```bash
 pnpm install
 pnpm --dir app/frontend install   # a separate package, not in the root workspace
 bash crates/downvid-shell/build.sh # Tauri end-to-end build (three Go sidecars -> bundle)
-bash app/scripts/build.sh          # 1.x Wails build (legacy path)
 ```
 
 Requires Node ≥ 22, pnpm ≥ 8, Go ≥ 1.27.3, Rust ≥ 1.85; the Tauri CLI comes from the `@tauri-apps/cli` devDependency.
 yt-dlp / ffmpeg / deno need **no** pre-install; see [`docs/dev/runtime-deps.md`](docs/dev/runtime-deps.md).
 
-Dependency detection, built-in parsing and the plugin host run as Go child processes (`build.sh` bundles them
+Dependency detection, built-in parsing and the plugin host run as Go child processes (`crates/downvid-shell/build.sh` bundles them
 as sidecars); without them the shell falls back to degraded paths and the UI says "detection program missing".
 
 ## Verification commands
@@ -61,7 +62,7 @@ pnpm --dir app/frontend check:quality  # filename disambiguation QA (needs dev s
 pnpm lint:i18n:app
 pnpm lint:boundaries                 # G1: app/internal packages must not import each other
 pnpm lint:docs                       # this file <-> AGENTS.md <-> code
-pnpm lint:appicon                    # appicon.png is still ours (Wails silently restores its default)
+pnpm lint:appicon                    # appicon.png is still ours (don't lose or replace the icon source)
 cargo fmt --all -- --check && cargo clippy -p downvid-shell --all-targets -- -D warnings
 cargo test -p downvid-core -p downvid-shell
 ```
@@ -77,8 +78,8 @@ needs an input that can fail.
 
 | Path | Contents |
 | --- | --- |
-| `app/internal/*` | Go core, 17 packages, **zero dependencies on each other** |
-| `app/*.go` | 1.x Wails shell (legacy, no longer shipped since 2.0): moves data only, no business rules |
+| `app/internal/*` | Go core, 14 packages, **zero dependencies on each other** (shared by the CLI / headless server / three child processes) |
+| `app/cmd/*` | CLI (`downvid`), headless server (`downvid-server`) and the three sidecar entry points (`downvid-plugins` / `downvid-parse`) |
 | `app/frontend/` | Svelte 5 frontend, embedded into the binary |
 | `backend/` | Dependency sidecar (detects + downloads yt-dlp/ffmpeg/aria2/deno) |
 | `shared/` | Contracts shared by the frontend and the scripts |
@@ -96,8 +97,9 @@ The parts that fail silently. Each points at the detail doc.
 ### Adding a backend capability / broadcast event
 
 The frontend may call backend code **only** through `app/frontend/src/lib/backend.ts`;
-do not import `wailsjs` inside components. Field names are a literal contract:
-`types.ts` and the Go JSON tags must match.
+do not invoke Tauri commands directly inside components. Field names are a literal contract:
+`app/frontend/src/lib/types.ts` and the Rust serde fields must match.
+Commands are registered in the command layer under `crates/downvid-shell/src` and forwarded to `crates/downvid-core`.
 See [`docs/dev/frontend.md`](docs/dev/frontend.md).
 
 ### Changing settings / UI copy
@@ -185,11 +187,12 @@ See [`docs/dev/cross-platform.md`](docs/dev/cross-platform.md).
 
 ## Notes
 
-- `wails generate module` compiles the Go packages first, and `app/main.go` has
-  `//go:embed all:frontend/dist`. The order must be "prepare the embed directory
-  (`app/scripts/prepare-embed-dir.sh`) -> build the frontend -> generate bindings";
-  running generate first reports `pattern all:frontend/dist: no matching files found`
-- `build.sh` must inject `-X main.arch=wails`; `internal/update` relies on it
+- Tauri's compile time (`tauri::generate_context!`) requires the `frontendDist` directory to exist.
+  Run `bash app/scripts/prepare-embed-dir.sh` before `cargo` / `tauri` to create the placeholder
+  directory (the `rust.yml` shell job does exactly this).
+- `crates/downvid-shell/build.sh` must first compile the three Go child processes into
+  `crates/downvid-shell/binaries/` so Tauri's `externalBin` can find them; version and build date
+  are injected through `DOWNVID_APP_VERSION` / `DOWNVID_BUILD_DATE`.
 - **All UI copy, comments and commit bodies are in Chinese**
 - Branches `feat/…` `fix/…` `docs/…` `chore/…`, Conventional Commits
 - Include the fixed credits and Zeroth footer in each collaborative commit; see

@@ -157,7 +157,8 @@ downloaded from **Settings → Dependencies**. See the [install guide](docs/inst
 | Node.js | ≥ 22 |
 | pnpm | ≥ 8 |
 | Go | ≥ 1.27.3 |
-| Wails CLI | v2.16 |
+| Rust | ≥ 1.85 |
+| Tauri CLI | provided by the `@tauri-apps/cli` devDependency |
 
 ```bash
 git clone https://github.com/Downvid/downvid.git
@@ -165,11 +166,8 @@ cd downvid
 pnpm install
 pnpm --dir app/frontend install
 
-# Full single-binary build (with the dependency sidecar)
-bash app/scripts/build.sh
-
-# UI hot-reload during development (no sidecar)
-(cd app && wails dev)
+# Tauri end-to-end build (three Go sidecars -> bundle)
+bash crates/downvid-shell/build.sh
 ```
 
 Per-platform notes and troubleshooting live in the [build guide](docs/build-from-source.md).
@@ -268,8 +266,9 @@ project-level placement on the website and README, never inside the app.
 
 **Stack**
 
-- **Go 1.27** — all business logic, 18 internal packages with no cross-imports
-- **Wails v2.16** — desktop shell, generates TypeScript bindings
+- **Rust** — core logic and the Tauri desktop shell (`downvid-core` + `downvid-shell`)
+- **Tauri v2** — desktop shell using the system WebView
+- **Go 1.27** — three Go child processes (dependency sidecar, built-in parser, plugin host) plus CLI / headless server, 14 internal packages with no cross-imports
 - **Svelte 5 + TypeScript** — UI with runes
 - **Tailwind v4** — CSS-first with semantic colour tokens
 - **yt-dlp + FFmpeg** — extraction, download and muxing
@@ -281,16 +280,14 @@ project-level placement on the website and README, never inside the app.
 **Layers**
 
 ```text
-app/frontend        Svelte UI and browser preview
-app/*.go            Wails shell: plumbing only, no rules
-app/internal/*      Business logic (18 packages, unit-tested)
-  parse             extraction, format normalisation, direct URLs
-  download          yt-dlp args, progress lines, process tree
-  fetch             native segmented downloader
-  history           atomic writes with corruption backup
-  settings          normalisation and merge-writes
-  deps / sidecar    dependency detection and install
-backend/            dependency sidecar (separate binary)
+app/frontend         Svelte UI and browser preview
+crates/downvid-core  Rust core: parsing, download, direct URLs, history, settings, updates
+crates/downvid-shell Tauri shell: command layer and the three Go child-process bridges
+app/internal/*       Go business logic (14 packages, unit-tested)
+  parse / pluginhost built-in parser and plugin host (downvid-parse / downvid-plugins)
+  download / fetch   yt-dlp args, progress lines, process tree and direct segmented download
+  deps / sidecar     dependency detection and install
+backend/             dependency sidecar downvid-deps (separate binary)
 ```
 
 </td>
@@ -302,10 +299,11 @@ backend/            dependency sidecar (separate binary)
 
 ```text
 .
-├── app/                  Wails desktop app (Go + Svelte)
-│   ├── frontend/         UI (standalone pnpm package)
-│   ├── internal/         business logic, 18 independent packages
-│   └── cmd/              CLI and container entry points
+├── app/                  Go side: frontend, 14 internal packages and cmd entry points
+│   ├── frontend/         UI (standalone pnpm package, Svelte 5)
+│   ├── internal/         Go business logic, 14 independent packages
+│   └── cmd/              CLI, headless server and three sidecar entry points
+├── crates/               Rust core (downvid-core) + Tauri shell (downvid-shell)
 ├── backend/              dependency sidecar (yt-dlp, ffmpeg, aria2)
 ├── shared/               constants shared by app, site and docs
 ├── docs/                 architecture, build, plugin and troubleshooting docs

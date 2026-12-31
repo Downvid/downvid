@@ -4,17 +4,17 @@
 
 ## 新增后端能力（前端可调用）
 
-1. 在 `app/bindings_*.go`（下载 / 依赖相关）或 `app/app.go`（窗口 / 更新 / 历史等）加导出方法。
-   Wails 会按方法签名生成 `wailsjs`，不需要手写 preload / IPC 注册。
-2. 前端**只能**经 `app/frontend/src/lib/backend.ts` 调用，不要在组件里直接 `import wailsjs/...`：
-   浏览器里那会直接抛 `Failed to resolve module`，整页白屏；换传输层时也只改这一处。
-3. 前后端字段名是**逐字契约**：`app/frontend/src/lib/types.ts` 与 Go 结构体的 JSON tag 必须一致。
+1. 在 `crates/downvid-shell/src` 的命令层加 `#[tauri::command]` 导出命令，并在 `main.rs` 的
+   `tauri::generate_handler!` 里注册；业务规则放 `crates/downvid-core`，外壳只做参数 / 结果翻译。
+2. 前端**只能**经 `app/frontend/src/lib/backend.ts` 调用，不要在组件里直接调 Tauri 命令：
+   浏览器预览没有 Tauri 运行时，直接调 `__TAURI_INTERNALS__.invoke` 会抛错；换传输层时也只改这一处。
+3. 前后端字段名是**逐字契约**：`app/frontend/src/lib/types.ts` 与 Rust 结构体的 serde 字段必须一致。
    数组一侧改了不会有类型错误，只会让界面显示空白。
-4. 验证：`pnpm --dir app/frontend check` + `cd app && go test ./...`。
+4. 验证：`pnpm --dir app/frontend check` + `cargo test -p downvid-shell -p downvid-core`。
 
 ## 新增广播事件（Go → 前端）
 
-1. Go 侧 `a.emit("event", data)`（`app/app.go` 的 `emit`）。
+1. Rust 侧 `app.emit("event", data)`（`crates/downvid-shell/src/main.rs` 或对应模块）。
 2. 前端在 `app/frontend/src/lib/backend.ts` 里订阅并**返回 unsubscribe**；组件卸载时必须调用。
 3. 事件名与 payload 形状记进 `app/frontend/src/lib/types.ts`，否则只有运行时才发现对不上。
 
@@ -38,14 +38,15 @@
   `shared/acceleration.ts` 的 `DEP_KINDS`。
 - **改下载源或版本**：只改 `scripts/gen-deps-manifest.mjs` 的资产表，然后 `pnpm deps:manifest`。
   不要手改 `backend/internal/manifest/assets.gen.go`（生成文件）。
-- **新增平台**：清单资产表 + `app/scripts/build.sh` 的目标列表 + `.github/workflows/release.yml`
-  构建矩阵，三处都要。
+- **新增平台**：清单资产表 + `crates/downvid-shell/build.sh` 的目标列表（`TRIPLES` / `GO_TARGETS`）
+  + `.github/workflows/release.yml` 构建矩阵，三处都要。
 
 ## 改发布产物
 
-产物名以 `DownVid-Wails-` 开头，出现在五处，改一处必须改五处：
-`release.yml` 的打包步骤、`app/internal/update/migration.go`、`app/internal/update/wml.go` 的
-`wmlAssetRules`、`website/app.js` 的产物模板、`scripts/gen-release-notes.mjs`。
+产物名以 `DownVid-<platform>-<arch>-<version>.<ext>` 开头（`DownVid-Wails-*` 是 1.x 旧名，
+只作为存量 v1 客户端的兼容规则留在清单生成脚本里），出现在四处，改一处必须改四处：
+`release.yml` 调用的 `crates/downvid-shell/build.sh`、`scripts/verify-release.mjs`、
+`website/app.js` 的产物模板、`scripts/gen-release-notes.mjs`。
 `scripts/lib/update-manifest.mjs` 还会解析平台/架构段。`pnpm lint:website` 会比对官网那一侧。
 
 发布后必须核对「tag ↔ Release」对得上：
@@ -85,7 +86,7 @@
 - **配色是手抄的**：官网 `:root` 的 `--primary` 等必须与 `app/frontend/src/app.css` 的 `@theme` 一致
 - **无构建 / 零依赖**：只允许本地 `styles.css` / `app.js`，除 Google Fonts 外不得外链脚本/样式
 - **下载按钮按系统直链产物**：`app.js` 里的 `ARTIFACTS` 产物名模板必须与 `release.yml` 的
-  `build-wails` 一致，对不上不会报错，只是所有平台都挑不到产物
+  `build-tauri`（`crates/downvid-shell/build.sh` 的产物名）一致，对不上不会报错，只是所有平台都挑不到产物
 - **hero 的预览是应用主界面的可交互复刻**（不是截图）：改应用界面时要同步这一份
 
 ---

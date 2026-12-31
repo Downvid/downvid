@@ -1,6 +1,6 @@
 # 从源码构建
 
-本文档说明如何从源码构建 DownVid（Go + Wails + Svelte 5 单文件产物）。
+本文档说明如何从源码构建 DownVid（Rust 核心 + Tauri 外壳 + Svelte 5 前端，三条 Go 子进程作 sidecar）。
 
 ---
 
@@ -20,30 +20,28 @@
 |------|---------|------|
 | [Node.js](https://nodejs.org/) | ≥ 22 | 构建前端与运行校验脚本 |
 | [pnpm](https://pnpm.io/) | ≥ 8 | 包管理器（不要用 npm 或 yarn） |
-| [Go](https://go.dev/) | ≥ 1.25 | 核心与依赖边车 |
-| [Wails CLI](https://wails.io/) | v2.16 | 桌面壳构建 |
+| [Go](https://go.dev/) | ≥ 1.27 | 三条 Go 子进程（依赖边车、内嵌解析、插件宿主）与 CLI |
+| [Rust](https://rustup.rs/) | ≥ 1.85 | 核心（`crates/downvid-core`）与 Tauri 外壳（`crates/downvid-shell`） |
+| Tauri CLI | — | 由根 devDependency `@tauri-apps/cli` 提供，`pnpm install` 即装好 |
 | [Git](https://git-scm.com/) | 任意 | 版本控制 |
 
 ```bash
 node --version    # v22+
 pnpm --version    # 8+
-go version        # go1.25+
-wails version     # v2.16.0
-
-# 没装 Wails CLI 时：
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
+go version        # go1.27+
+rustc --version   # 1.85+
 ```
 
-Wails 的系统依赖（Linux 需要 GTK / WebKit 开发包）：
+Tauri 的系统依赖（Linux 需要 GTK / WebKitGTK 开发包）：
 
 ```bash
 # Ubuntu / Debian
 sudo apt install build-essential pkg-config libgtk-3-dev \
-  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
-> `app/scripts/build.sh` 已固定加 `-tags webkit2_41`，所以统一安装 4.1 开发包即可。
-> 如果系统只有旧版 `webkit2gtk-4.0`，请先升级开发包或自行去掉该 tag。
+> `release.yml` 的 Linux 构建安装同一套依赖（Tauri 链接 GTK3 / WebKitGTK 4.1 并打 deb）。
+> 只装旧版 `webkit2gtk-4.0` 会编译失败。
 
 ---
 
@@ -94,11 +92,16 @@ cd backend && go build -o /tmp/downvid-deps ./cmd/downvid-deps
 
 ## 运行开发模式
 
+先准备 Tauri 编译期需要的 `frontendDist` 占位目录与三条 Go 子进程，再起 Tauri：
+
 ```bash
-(cd app && wails dev)
+bash app/scripts/prepare-embed-dir.sh               # Tauri 编译期要求 app/frontend/dist 存在
+bash crates/downvid-shell/build.sh --sidecars-only  # 把三条 Go 子进程编到 crates/downvid-shell/binaries/
+cd crates/downvid-shell && ../../node_modules/.bin/tauri dev
 ```
 
-前端热重载；Go 侧改动会重新编译并重启应用。只调界面时也可以：
+前端热重载由 Tauri 的 `beforeDevCommand` 启动 Vite dev server（`pnpm --dir app/frontend dev`）。
+只调界面时也可以直接在浏览器里跑：
 
 ```bash
 pnpm --dir app/frontend dev      # 浏览器里跑前端（后端不可用，界面走空状态）
@@ -106,48 +109,47 @@ pnpm --dir app/frontend dev      # 浏览器里跑前端（后端不可用，界
 
 ### 开发模式注意事项
 
-- `wails dev` **不带依赖边车**：依赖页只会显示「探测程序缺失」。
-  要验证依赖探测 / 下载 / 自更新，必须用 `build.sh` 的产物。
-- `wailsjs/` 是生成的（`wails generate module`），不入库。没生成时前端会报
-  `Cannot find module '../../wailsjs/go/main/App'`。
-- 生成绑定的顺序：**准备 embed 目录 → 构建前端 → 生成绑定**。
-  `wails generate module` 会先编译 Go 包，而 `app/main.go` 里有
-  `//go:embed all:frontend/dist`，`dist` 不存在时编译直接失败。
+- 开发构建需要三条 Go 子进程：没跑 `--sidecars-only` 时依赖页只会显示「探测程序缺失」。
+  要验证依赖探测 / 下载 / 自更新，必须用 `crates/downvid-shell/build.sh` 的产物。
+- Tauri 在编译期（`tauri::generate_context!`）会检查 `tauri.conf.json` 的 `frontendDist`
+  （`app/frontend/dist`）目录存在；不存在时先跑 `bash app/scripts/prepare-embed-dir.sh`。
+- 版本号与构建日期由 `crates/downvid-shell/build.sh` 注入（`DOWNVID_APP_VERSION` / `DOWNVID_BUILD_DATE`），
+  前端不手写。
 
 ---
 
 ## 构建生产版本
 
 ```bash
-bash app/scripts/build.sh                          # 当前平台
-bash app/scripts/build.sh -platform darwin/arm64
-bash app/scripts/build.sh -platform darwin/universal   # 边车会为 arm64 + amd64 各编一份
-bash app/scripts/build.sh -platform windows/amd64
-bash app/scripts/build.sh -platform linux/amd64
+bash crates/downvid-shell/build.sh                         # 当前平台（Tauri）
+bash crates/downvid-shell/build.sh --platform mac          # macOS universal（arm64 + amd64 各编一份边车）
+bash crates/downvid-shell/build.sh --platform windows
+bash crates/downvid-shell/build.sh --platform linux
 ```
 
 `build.sh` 做三件事：
 
-1. 编译依赖边车到 `app/internal/sidecar/bin/<goos>-<goarch>/`
-2. 准备 embed 目录并生成 Wails 绑定
-3. 带 `-tags withsidecar` 构建，产物在 `app/build/bin/`
+1. 按 target triple 把三条 Go 子进程（`downvid-deps` / `downvid-plugins` / `downvid-parse`）编译到
+   `crates/downvid-shell/binaries/`（macOS 还会生成 lipo 合并的 universal 副本）
+2. 调 Tauri CLI 打包（前端由 `beforeBuildCommand` 构建到 `app/frontend/dist`）
+3. 把产物改名成约定名放进 `artifacts/`
 
-> **不要直接 `wails build`**：那样打出来的应用没有边车，用户看到的是「依赖页只剩一条」。
-> 这个故障真实发生过。
+> **不要跳过 `build.sh` 直接跑 Tauri**：那样 `externalBin` 找不到三条 Go 子进程，
+> 用户看到的是「依赖页只剩一条 / 探测程序缺失」。这个故障真实发生过。
 
 ---
 
 ## 常见构建问题
 
-### 问题：`pattern all:frontend/dist: no matching files found`
+### 问题：Tauri 编译期报 `frontendDist` 不存在
 
-`wails generate module` 先编译 Go 包，而 `app/main.go` 需要 `frontend/dist` 存在。
-先跑 `bash app/scripts/prepare-embed-dir.sh`，再生成绑定。
+`tauri::generate_context!` 编译时会检查 `app/frontend/dist` 目录存在。
+先跑 `bash app/scripts/prepare-embed-dir.sh`，再编译。
 
-### 问题：`Package webkit2gtk-4.0 was not found`
+### 问题：Linux 编译找不到 WebKitGTK / GTK 开发包
 
-构建脚本使用的是 WebKitGTK 4.1（`-tags webkit2_41`），请确认安装的是
-`libwebkit2gtk-4.1-dev` 而不是旧版 4.0 开发包。
+Tauri 在 Linux 上要求 `libgtk-3-dev` 与 `libwebkit2gtk-4.1-dev`（另需 `libayatana-appindicator3-dev`、
+`librsvg2-dev` 等），安装命令见「环境要求」。只装 4.0 开发包不够。
 
 ### 问题：`gofmt -l` 列出了一堆文件
 
@@ -156,7 +158,7 @@ Windows 上 `core.autocrlf=true` 会让检出即为 CRLF，而 CRLF 不是 gofmt
 
 ### 问题：构建出的应用无法运行 / 依赖页是空的
 
-1. 确认用的是 `build.sh` 的产物，而不是 `wails dev` 或裸 `wails build`
+1. 确认用的是 `crates/downvid-shell/build.sh` 的产物，而不是裸 `tauri build` 或没编 sidecar 的开发构建
 2. 在「设置 → 运行依赖」点「重新检测」，看每个依赖的 `source` 与 `form`
 3. 依赖损坏时点该项的「更新」重新下载
 

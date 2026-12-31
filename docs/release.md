@@ -157,7 +157,7 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 > `raw.githubusercontent.com`：那个域名在国内多数网络不可达；换成自有域名后国内外都能
 > 直接读到同一份文件。
 >
-> `wmlGitHubManifestURLs` 里保留 raw 作为**第二条**：域名未解析或 Pages 不可达时
+> `crates/downvid-core/src/update.rs` 的 `GITHUB_MANIFESTS` 里保留 raw 作为**第二条**：域名未解析或 Pages 不可达时
 > 客户端会顺序回退。注意回退只处理「取不到」，不处理「取到了旧内容」——所以部署
 > 必须成功，不能像普通站点那样「失败就跳过」。
 >
@@ -169,7 +169,8 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 
 ## 产物命名契约
 
-产物名以 `DownVid-` 开头（不带框架名；`DownVid-Wails-*` 是 1.x 的旧名，过渡期仍兼容），
+产物名以 `DownVid-<platform>-<arch>-<version>.<ext>` 开头（`DownVid-Wails-*` 是 1.x 的旧名，
+2.0 起不再产出，只在清单生成脚本里作为存量 v1 客户端的兼容规则保留），
 同时被四处引用，**改一处必须改四处**：
 
 | 位置 | 用途 |
@@ -199,7 +200,7 @@ git tag -d v1.3.0 && git push origin :refs/tags/v1.3.0
 ## 应用内自更新
 
 2.0 起自更新实现在 Rust 侧（`crates/downvid-shell/src/updater.rs`，校验与产物选择在
-`crates/downvid-core/src/update.rs`）；1.x 的 Go 实现仍在 `app/internal/update`。
+`crates/downvid-core/src/update.rs`）；1.x 的 Go 实现（`app/internal/update`）已随 2.0 清理删除。
 客户端读静态清单选包，按平台/架构下载后校验 SHA-256 再安装：
 
 | 平台 | 安装方式 |
@@ -313,7 +314,8 @@ README 顶部目前有 Downloads / Release / Stars / License / Product Hunt。�
 用户这一版看到的是「有新版本 → 打开下载页面」，自己下载安装。新客户端自带新名的
 规则，之后的版本又能正常自动更新。
 
-> 旧名规则（`wmlLegacyAssetRules`）要等确认存量用户已经过完这一版再删；
+> 旧名兼容规则（`scripts/lib/update-manifest.mjs` 的 `legacyAutoInstallable()`，对应 v1 客户端体内的
+> `wmlAssetRules`）要等确认存量用户已经过完这一版再删；
 > 提前删掉的结果是那些用户连「有新版本」都看不到，而不是报错。
 
 ### 更新清单分发

@@ -9,7 +9,7 @@
 | [目标架构](./architecture.md) | 二、制定 DownVid 自身的目标架构 | 模块边界、公共接口、事件与持久化约定、三端职责 |
 | [分阶段迁移计划](./migration-plan.md) | 三、分阶段迁移并逐步验证 | 拆成哪些可独立合并的 PR，顺序与依赖关系，怎么证明行为一致 |
 | [发布质量、署名与合规](./release-quality.md) | 四、保障发布质量并保留必要署名 | 哪些承诺不能破、怎么验收、署名保留什么 |
-| [技术选型决策（ADR）](./decisions.md) | 重构选型的实测依据 | Go 后端 / Wails 壳 / Svelte 5 / PWA 各自的数字与放弃项 |
+| [技术选型决策（ADR）](./decisions.md) | 重构选型的实测依据 | Go 后端 / Wails 壳 / Svelte 5 / PWA 各自的数字与放弃项（2.0 起外壳已换 Tauri、核心迁 Rust，见 ADR-006） |
 | [仓库迁移手册](./repo-migration.md) | 迁移到 `Downvid/Downvid` | 9600+ 存量用户不丢更新的完整步骤（必须 Transfer，不能新建） |
 
 ## 快速结论
@@ -17,7 +17,8 @@
 - DownVid 从 `cshuangyy/videdown@0c620c1`（2026-08-22）分叉，分叉点是 `1d7b041`。
 - 上游 **2707** 条有效源码行中 **142** 行（**5.2%**）仍逐字保留，全部落在界面外壳与主题样式里；
   `app/internal/`、`backend/`、`scripts/`、`tests/`、`website/` 没有任何上游成分。
-- 重构（Go 核心 + Wails + Svelte）已落地，旧 `electron/`、`src/`、`docker/` 已整体移除。
+- 重构（Go 核心 + Wails + Svelte）的 1.x 形态已落地，旧 `electron/`、`src/`、`docker/` 已整体移除；
+  2.0 起按 ADR-006 换成 Rust 核心 + Tauri 外壳，Wails 外壳与已迁完的 Go 包已删除。
 - `architecture.md` 与 `migration-plan.md` 是**历史方案**，当前边界以 [AGENTS.md](../../AGENTS.md)
   与 `pnpm lint:boundaries` 为准。
 

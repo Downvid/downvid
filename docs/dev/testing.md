@@ -1,6 +1,6 @@
 # 验证与测试
 
-> 从 `AGENTS.md` 拆出，内容未改动。
+> 从 `AGENTS.md` 拆出，已随 2.0 清理（Tauri 外壳 / Rust 核心）同步。
 
 改完必须跑对应的一层。前端检查**已不在 CI 中运行**（见下文），改 UI 时自己跑；
 Go 核心测试仍由 CI 的 backend job 覆盖，但本地 `go test` 更便宜。
@@ -11,6 +11,12 @@ Go 核心测试仍由 CI 的 backend job 覆盖，但本地 `go test` 更便宜�
 
 # Go 侧车（backend/）
 cd backend && gofmt -l . && go vet ./... && go test -shuffle=on ./...
+
+# Rust（核心 + Tauri 外壳）
+cargo fmt --all -- --check
+cargo clippy -p downvid-shell --all-targets -- -D warnings
+cargo test -p downvid-core
+cargo test -p downvid-shell
 
 # 前端
 pnpm --dir app/frontend check        # svelte-check
@@ -30,7 +36,7 @@ pnpm test
 # 静态校验
 pnpm lint:boundaries                 # G1：app/internal 包之间不得互相 import
 pnpm lint:icons                      # 图标名是否有效（写错会静默渲染成文字）
-pnpm lint:appicon                    # appicon.png 仍是自己的图标（不是 Wails 默认图）
+pnpm lint:appicon                    # appicon.png 仍是自己的图标（图标源别被误删或替换）
 pnpm lint:website                    # 官网词条 / 资源 / 配色 / 产物名
 pnpm lint:docs                       # 本文件 ↔ CLAUDE.md 一致 + 引用路径真实存在
 pnpm lint:workflows                  # 「用了某工具」与「装该工具」成对
@@ -43,7 +49,7 @@ pnpm deps:manifest:check             # 依赖清单是否落后上游
 
 # 端到端
 pnpm test:e2e:real                   # 真实 yt-dlp / ffmpeg（缺依赖时明确跳过）
-bash app/scripts/build.sh            # 单文件产物
+bash crates/downvid-shell/build.sh   # Tauri 打包产物（三条 Go 边车 → 安装包）
 ```
 
 ## 关于测试
@@ -52,12 +58,14 @@ bash app/scripts/build.sh            # 单文件产物
 这类链路，至少有一个 puppeteer 脚本按真实鼠标/键盘事件走一遍（`scripts/check-*.mjs`）。
 纯函数测试仍要做变异验证：把被测逻辑改坏，确认用例真的会红。
 
-三层：**Go 核心**（`app/internal/*/**_test.go`）、**Go 侧车**（`backend/internal/*/**_test.go`）、
-**前端纯逻辑**（`app/frontend/src/lib/*.test.ts` 与 `tests/*.test.ts`）。
+四层：**Rust 核心**（`crates/downvid-core`，`cargo test -p downvid-core`）、**Tauri 外壳**
+（`crates/downvid-shell`，`cargo test -p downvid-shell`）、**Go**（`app/internal/*/**_test.go` 与
+`backend/internal/*/**_test.go`，两个模块各跑 `go test`）、**前端纯逻辑**
+（`app/frontend/src/lib/*.test.ts` 与 `tests/*.test.ts`）。
 
 - 纯逻辑单测只覆盖**纯函数**：格式选择、进度行、参数组装、更新源降级、设置归一化。
-- 依赖 DOM 或需要真的起子进程 / 联网的逻辑**不写单测**——它们走集成回归（`app/e2e_*_test.go`、
-  `scripts/test-e2e-real.mjs`），或靠 svelte-check 与真机验证拦。
+- 依赖 DOM 或需要真的起子进程 / 联网的逻辑**不写单测**——它们走集成回归（`scripts/test-e2e-real.mjs`），
+  或靠 svelte-check 与真机验证拦。
 - 新增测试请针对「曾经出过问题的分支」各留一个用例，**不追覆盖率数字**。
 - **写完必须做变异验证**：把被测逻辑改坏，确认用例会失败。不会失败的测试等于没有测试。
 - `app/frontend` 的单测刻意不引入 jsdom：`environment: 'node'`。

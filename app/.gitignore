@@ -1,24 +1,14 @@
-# Wails 构建产物
-build/bin/
-# CLI 构建产物（build-cli.sh）
+# CLI 构建产物（app/scripts/build-cli.sh）
 build/cli/
 frontend/dist/
 frontend/node_modules/
-frontend/wailsjs/
 
-# dist 整个不入库。它必须是**存在的空目录**（main.go 的
-# `//go:embed all:frontend/dist` 要求），由 scripts/prepare-embed-dir.sh 创建
-# ——不能靠提交占位文件，因为 `vite build` 会清空 dist。
-
-# 注意：wailsjs 是**生成**的（wails generate module），不入库。
-# 首次构建前跑一次 `wails generate module`，否则前端 import 会失败。
+# dist 整个不入库。它由 Tauri 的 beforeBuildCommand（`pnpm --dir app/frontend build`）生成，
+# 并在编译期被 `frontendDist` 指向；cargo / tauri 编译前需要目录存在，
+# 由 scripts/prepare-embed-dir.sh 创建占位——不能靠提交占位文件，因为 `vite build` 会清空 dist。
 
 # 依赖边车的构建产物（每个平台一个，约 7~10MB）。
-# 它由 scripts/build.sh 现场编译并嵌入主二进制，**不进仓库**。
+# 它由 scripts/build-cli.sh 现场编译并在 `-tags withsidecar` 时嵌进 CLI，**不进仓库**。
 # bin/.gitkeep 保留目录本身，否则 `//go:embed all:bin` 会编译失败。
 internal/sidecar/bin/*
 !internal/sidecar/bin/.gitkeep
-
-# 由 appicon.png 生成，不需要入库（缺失时 wails build 会自动重建）
-build/darwin/iconfile.icns
-build/windows/icon.ico

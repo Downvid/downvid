@@ -2,13 +2,15 @@
 /**
  * 产物名规则对拍：Rust 与发布脚本必须给出同一答案。
  *
- * 迁移期间同一套规则有三份实现：
+ * 现在同一套规则有两份实现：
  *
  *   scripts/lib/update-manifest.mjs   生成清单时用（权威）
- *   app/internal/update/*.go          v1 客户端用（已发布，改不了）
- *   crates/downvid-core               Rust 版（新客户端将来用）
+ *   crates/downvid-core               Rust 客户端用
  *
- * 三份实现对同一个产物名给出不同答案时，表现是「检查到更新但下不下来」或
+ * v1 客户端把旧规则（wmlAssetRules）编译在体内、已发布改不了；那份 Go 实现已随
+ * 2.0 清理删除，不再在仓库里，所以这里只对拍 JS 与 Rust 两份。产物名仍须兼容 v1。
+ *
+ * 两份实现对同一个产物名给出不同答案时，表现是「检查到更新但下不下来」或
  * 「有两个可安装包、选错了一个」。这类错不会在编译期暴露，也不会在只测自己
  * 那一份的单元测试里暴露 —— 只有对拍能发现。
  *
@@ -104,7 +106,7 @@ if (problems.length > 0) {
   for (const p of problems) console.error(`  ✗ ${p}`)
   console.error(
     '\nRust 与 scripts/lib/update-manifest.mjs 必须给出同一答案；' +
-      '改规则时两边一起改，并同步 app/internal/update。',
+      '改规则时两边一起改（v1 客户端的 Go 实现已随 2.0 清理删除，不在仓库中）。',
   )
   process.exit(1)
 }

@@ -20,7 +20,8 @@
 > Go 而不是纯 Node core」（跨端复用靠的是 Go 包而不是 TS 模块，
 > 容器端与桌面端共用同一批代码、只换传输层）。
 >
-> 当前的过渡路线（Electron → Wails 三段式）见 `AGENTS.md` 的「架构过渡」一节。
+> **后续（2.0）**：外壳从 Wails 换成 Tauri、核心从 Go 迁到 Rust（ADR-006），
+> Wails 外壳与已迁完的 Go 包已删除；当前架构见 `AGENTS.md` 的「项目结构」一节。
 
 > 阶段三产物，对应 [issue #74](https://github.com/yxxbc/downvid/issues/74) §「三、分阶段迁移，并逐步验证」。
 >

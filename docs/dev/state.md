@@ -1,23 +1,23 @@
 # 状态管理
 
-> 从 `AGENTS.md` 拆出，内容未改动。
+> 从 `AGENTS.md` 拆出，已随 2.0 清理同步。
 
 | 状态 | 位置 |
 |------|------|
 | 应用状态（解析结果 / 任务队列 / 弹窗） | `app/frontend/src/lib/store.svelte.ts`（Svelte 5 runes 单例） |
-| 用户设置 | `userData/settings.json`，入口 `app/internal/settings/settings.go`；前端映射在 `app/frontend/src/lib/settings.ts` |
-| 下载历史 | `app/internal/history` → `~/.downvid/download-history.json`（原子写） |
-| 运行依赖 | `app/internal/deps`（探测结果缓存 60 秒） |
-| 更新 | `app/internal/update`（wmlUpdate 发现/下载 + 原生安装） |
+| 用户设置 | `userData/settings.json`；桌面端入口 `crates/downvid-core/src/settings.rs`，Go 侧（CLI / 无头服务）入口 `app/internal/settings/settings.go`；前端映射在 `app/frontend/src/lib/settings.ts` |
+| 下载历史 | 桌面端 `crates/downvid-core/src/history.rs`，Go 侧 `app/internal/history` → `~/.downvid/download-history.json`（原子写） |
+| 运行依赖 | 桌面端经 `crates/downvid-shell/src/deps.rs` 走 `downvid-deps` 边车；Go 侧是 `app/internal/deps` |
+| 更新 | `crates/downvid-shell/src/updater.rs`（检查 / 下载纯逻辑在 `crates/downvid-core/src/update.rs`） |
 
-**所有后端调用必须经 `app/frontend/src/lib/backend.ts`**：浏览器里直接 import `wailsjs` 会白屏，
-换传输层时也只需要改这一处。
+**所有后端调用必须经 `app/frontend/src/lib/backend.ts`**：浏览器预览没有 Tauri 运行时，
+直接调 `__TAURI_INTERNALS__.invoke` 会抛错，换传输层时也只需要改这一处。
 
-## 更新源（wmlUpdate）
+## 更新源
 
-检查与下载交给 **wmlUpdate**（`app/internal/update/wml.go`）；安装仍留在 `install_*.go`。
-原因是 wmlUpdate 的 directory/file/command 策略要求固定安装路径，deferred helper 也只对
-它自己的 CLI 生效——嵌入到 DownVid 时复制出来的是 DownVid 本身，不会执行安装计划。
+检查与下载的纯逻辑在 `crates/downvid-core/src/update.rs`；各平台的安装（自替换 / 静默安装）
+在 `crates/downvid-shell/src/updater.rs`。1.x 的 `app/internal/update`（wmlUpdate 发现 / 下载 +
+原生安装）已随 2.0 清理删除。
 
 - 更新只走 **GitHub**：读取 static 清单，比较当前平台可用的版本。源不可用且没有发现新版时，
   返回「无法确认」，不报「已是最新」。
