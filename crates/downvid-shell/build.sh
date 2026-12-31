@@ -291,7 +291,11 @@ newest_among() {
   local newest_time=0
   local f mtime
   for f in "${files[@]}"; do
-    mtime="$(stat -f %m "${f}" 2>/dev/null || stat -c %Y "${f}" 2>/dev/null || echo 0)"
+    # 先 GNU 的 `-c %Y`，失败再 BSD/macOS 的 `-f %m`。反过来不行：GNU 的
+    # `stat -f` 是「看文件系统」，会输出 `File: ...` 多行文本，进算术比较
+    # 就报 `File: unbound variable`。
+    mtime="$(stat -c %Y "${f}" 2>/dev/null || stat -f %m "${f}" 2>/dev/null || echo 0)"
+    [[ "${mtime}" =~ ^[0-9]+$ ]] || mtime=0
     if [[ -n "${mtime}" && "${mtime}" -gt "${newest_time}" ]]; then
       newest_time="${mtime}"
       newest="${f}"
