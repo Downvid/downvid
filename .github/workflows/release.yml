@@ -137,6 +137,21 @@ jobs:
           go vet ./...
           go test -shuffle=on -count=1 ./...
 
+      # 发布门禁必须覆盖 Rust 核心：以前只有 rust.yml 单独跑（只按 crates/** 路径触发），
+      # 门禁里没跑，2.0.0 发布时 real_manifest 测试在 main 上红了而发布照样放行。
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Rust 核心（格式 / clippy / 测试）
+        shell: bash
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy -p downvid-core --all-targets -- -D warnings
+          cargo test -p downvid-core
+
       - name: 契约与静态校验（图标 / 官网 / 依赖清单 / 边界 / 文档）
         run: |
           pnpm lint:icons
