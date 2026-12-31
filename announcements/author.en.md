@@ -1,28 +1,37 @@
 ---
-title: DownVid is moving to Tauri + Rust and needs contributors
-date: 2026-12-15
+title: DownVid 2.0.0 is out — a new engine for the last day of 2026
+date: 2026-12-31
 signature: Black Cat
 ---
 
-## We need your help
+Today is the last day of 2026, and DownVid 2.0.0 is out.
 
-DownVid is migrating from Wails + Go to Tauri + Svelte + Rust while still improving Linux multi-architecture packaging, the plugin system, dependency installation, and auto-updates. The project needs new contributors to help finish this work — a small bug fix, a documentation update, or a single test makes a real difference.
+This is an engine-swap release: the desktop shell moved from Wails (Go) to Tauri (Rust), and the backend core moved to Rust as well. Your interface and habits are unchanged — everything you know is still where it was.
 
-## Areas where you can help
+## A few numbers you can follow
 
-- **Rust migration**: move parsing, downloads, the plugin host, dependency management, and update installation into `crates/downvid-core`.
-- **UI and UX**: Svelte frontend work, accessibility, i18n, and fixes to parsing and download flows.
-- **Linux support**: packaging and verification for different distributions, architectures, and AppImage / deb / rpm / tar.gz builds.
-- **Plugin ecosystem**: write site plugins, or improve the plugin host and developer documentation.
-- **Docs and tests**: expand Chinese/English docs, reproduce issues, and add tests for existing logic.
+- **0**: settings, download history and the managed dependency directory keep the exact same paths. After upgrading it looks like your old setup — no reconfiguration, not a single history entry lost.
+- **3**: three small helpers stay as they were (Go child processes): dependency detection and download, built-in Douyin / Kuaishou parsing (with local headless-browser fallback), and the plugin host. What already works well is not rewritten.
+- **16**: 16 core modules rewritten in Rust (about 15k lines with the shell, 244 unit tests), plus 7 cross-check suites that force both implementations to answer the same question identically.
+- **1024**: the repository now has 1024 automated tests (244 Rust + 415 Go + 226 frontend + 139 scripts) — every change has to keep them green.
+- **398**: all 398 Chinese / English UI strings stay paired, not one missing.
+- **38 MB**: the macOS installer, one dmg for both Apple silicon and Intel.
+- **1**: upgrading from 1.15 takes a single manual download: check for updates → open the download page → install.
 
-## How to get started
+## What actually changed
 
-You do not need to be a core maintainer first — pick up an Issue or open a PR on GitHub:
+- **The shell is now Tauri (Rust)**, and the backend core (parsing, downloads, history, settings, update check and download) is Rust too, aligned with the old behaviour.
+- **Plugins, dependency downloads, update download and install** work in the new shell as before.
+- **Bilingual changelog** — the app shows it in your language.
+- **Cleaner update checks**: dead mirrors are gone; only the GitHub static manifest is read, one doomed request fewer.
+- Platforms: macOS (.dmg), Windows (.zip), Linux (.tar.gz / .deb); Linux arm64 is not available in this release yet — we are working on it.
 
-- Report issues or request features: [GitHub Issues](https://github.com/Downvid/downvid/issues)
-- Contribute code or docs: [GitHub Pull Requests](https://github.com/Downvid/downvid/pulls)
-- Read the development guide: [Development docs](https://github.com/Downvid/downvid/blob/main/docs/development.md)
-- Write a site plugin: [Plugin development guide](https://github.com/Downvid/downvid/blob/main/docs/dev/plugins.md)
+## This time we deliberately left auto-update off
 
-If you do not have time to write code, testing new releases, reporting bugs, improving docs, or sharing the project with others is equally valuable.
+Swapping engines is a big move, so we hand the choice back to you: 2.0.0 only shows "new version → open the download page", and you install it whenever it suits you. Once 2.0.0 is installed, auto-updates return for the releases after it.
+
+The year went by fast. Thank you to everyone who used DownVid, reported issues, wrote plugins or sent PRs — even a single issue or a typo fix. If DownVid kept a video or two you wanted to keep for you in 2026, it did its job.
+
+See you in 2027.
+
+[GitHub](https://github.com/Downvid/downvid) · [Telegram group](https://t.me/downvidchat)
