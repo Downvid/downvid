@@ -216,12 +216,16 @@ fi
 TAURI=()
 if command -v tauri >/dev/null 2>&1; then
   TAURI=(tauri)
-elif [[ -x "${ROOT}/node_modules/.bin/tauri" ]]; then
-  TAURI=("${ROOT}/node_modules/.bin/tauri")
-elif command -v pnpm >/dev/null 2>&1; then
-  TAURI=(pnpm --dir "${ROOT}" exec tauri)
+elif [[ -f "${ROOT}/node_modules/@tauri-apps/cli/tauri.js" ]]; then
+  # 直接由 node 跑 CLI 入口：不依赖 .bin/tauri 的可执行位（Windows MSYS 上
+  # `[[ -x ]]` 结果不确定），也不走 `pnpm --dir`——那条会把 cwd 改成仓库根，
+  # 而 beforeBuildCommand 的 cwd 是「调用处 cwd 的上一级」→ 会找不到
+  # `../app/frontend`（j18 审计发现）。
+  TAURI=(node "${ROOT}/node_modules/@tauri-apps/cli/tauri.js")
+elif [[ -f "${ROOT}/node_modules/.bin/tauri" ]]; then
+  TAURI=(sh "${ROOT}/node_modules/.bin/tauri")
 else
-  echo "✗ 找不到 Tauri CLI：请把 tauri 放进 PATH，或在仓库根安装 devDependency @tauri-apps/cli（pnpm exec tauri）" >&2
+  echo "✗ 找不到 Tauri CLI：请把 tauri 放进 PATH，或在仓库根安装 devDependency @tauri-apps/cli（pnpm install）" >&2
   exit 1
 fi
 
@@ -230,7 +234,7 @@ if [[ "${PLATFORM}" == "mac" ]]; then
   if command -v rustup >/dev/null 2>&1; then
     installed="$(rustup target list --installed 2>/dev/null || true)"
     for t in aarch64-apple-darwin x86_64-apple-darwin; do
-      if ! printf '%s\n' "${installed}" | grep -qx "${t}"; then
+      if ! grep -qx "${t}" <<< "${installed}"; then
         echo "→ rustup target add ${t}"
         rustup target add "${t}"
       fi

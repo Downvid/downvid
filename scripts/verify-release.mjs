@@ -51,10 +51,10 @@ const ROOT = path.resolve(import.meta.dirname, '..')
  * 自动安装，或已不再产出。
  */
 const REQUIRED_ASSETS = [
-  [/^DownVid-mac-universal-\d[\w.]*\.dmg$/, 'macOS 通用安装包 (.dmg)'],
-  [/^DownVid-windows-x64-\d[\w.]*\.zip$/, 'Windows x64 便携包 (.zip)'],
-  [/^DownVid-linux-x64-\d[\w.]*\.tar\.gz$/, 'Linux x64 便携包 (.tar.gz)'],
-  [/^DownVid-linux-x64-\d[\w.]*\.deb$/, 'Linux x64 Debian/Ubuntu 安装包 (.deb)'],
+  [/^DownVid-mac-universal-\d[\w.+-]*\.dmg$/, 'macOS 通用安装包 (.dmg)'],
+  [/^DownVid-windows-x64-\d[\w.+-]*\.zip$/, 'Windows x64 便携包 (.zip)'],
+  [/^DownVid-linux-x64-\d[\w.+-]*\.tar\.gz$/, 'Linux x64 便携包 (.tar.gz)'],
+  [/^DownVid-linux-x64-\d[\w.+-]*\.deb$/, 'Linux x64 Debian/Ubuntu 安装包 (.deb)'],
 ]
 
 function readArg(name) {
