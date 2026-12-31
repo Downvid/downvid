@@ -352,12 +352,13 @@ jobs:
             echo "::error::2.0 是换框架版（manual-only），不应该出现可自动安装的产物：${forbidden[*]}"
             exit 1
           fi
+          # **缺平台就不要发**：残缺的 Release 会立刻被用户下载到（2.0.0 首轮就这样
+          # 漏出过一个只有 mac 的版本）。宁可整个发布失败、修好重来，也不发半成品。
           if [ ${#missing[@]} -gt 0 ]; then
-            echo "::warning::产物缺失：${missing[*]}（通常是 GitHub 侧 runner 不可用）"
-            echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
-          else
-            echo "missing=" >> "$GITHUB_OUTPUT"
+            echo "::error::产物缺失：${missing[*]}——不创建 Release（残缺版本会被用户下载到）"
+            exit 1
           fi
+          echo "missing=" >> "$GITHUB_OUTPUT"
           ls -la artifacts/ | head -20
 
       - name: Setup Node.js
