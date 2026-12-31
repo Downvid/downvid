@@ -410,8 +410,12 @@ case "${PLATFORM}" in
     # Tauri 把 externalBin 拷进 deb 的 /usr/bin（与主程序同目录）——外壳在
     # exe 同目录找边车才生效。能用 dpkg-deb 就顺手核对一眼。
     if command -v dpkg-deb >/dev/null 2>&1; then
+      # 别写 `dpkg-deb -c | grep -q`：`set -o pipefail` 下 grep -q 一匹配就退出，
+      # dpkg-deb 吃 SIGPIPE（141）→ 整条管道判失败，误报「deb 里没有边车」。
+      # 先把清单整个读出来，再用不带 -q 的 grep 比对（它会把输入读完，不会 SIGPIPE）。
+      DEB_LIST="$(dpkg-deb -c "${DEB}" 2>/dev/null || true)"
       for name in "${SIDECARS[@]}"; do
-        if ! dpkg-deb -c "${DEB}" 2>/dev/null | grep -q "usr/bin/${name}$"; then
+        if ! printf '%s\n' "${DEB_LIST}" | grep -F "/usr/bin/${name}" >/dev/null; then
           echo "✗ deb 里没有边车 ${name}（externalBin 没进包？）：${DEB}" >&2
           exit 1
         fi
