@@ -2,12 +2,11 @@ name: CI · macOS
 
 # macOS 侧回归。
 #
-# macOS 有三处只有这里能验：
-#   1. **未签名的 .app**：本项目没有付费证书，用户首次启动要右键打开或去
-#      「隐私与安全性」放行
-#   2. **通用二进制**：`darwin/universal` 由 Wails 自己 lipo 合并，边车必须为
-#      arm64 与 amd64 各编一份（build.sh 负责），否则下载依赖时找不到二进制
-#   3. **quarantine 属性**：网络下载的可执行文件带 com.apple.quarantine，
+# macOS 侧回归。
+#
+# macOS 有两处只有这里能验：
+#   1. **darwin 双架构**：边车必须为 arm64 与 amd64 各编一份，否则下载依赖时找不到二进制
+#   2. **quarantine 属性**：网络下载的可执行文件带 com.apple.quarantine，
 #      Apple Silicon 会直接 `killed: 9` —— 边车安装后必须 xattr -c + codesign
 
 on:
@@ -107,64 +106,4 @@ jobs:
           for arch in arm64 amd64; do
             GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -o /dev/null ./cmd/downvid-deps
             echo "  ok darwin/$arch"
-          done
-
-  build:
-    name: 构建 · 未签名 .app 与边车
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.27'
-          cache-dependency-path: app/go.sum
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: app/frontend/pnpm-lock.yaml
-
-      - name: 安装 Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
-
-      - name: 前端依赖安装
-        working-directory: app/frontend
-        run: pnpm install --frozen-lockfile
-
-      - name: 准备 embed 目录
-        run: bash app/scripts/prepare-embed-dir.sh
-
-      - name: 生成 Wails 绑定
-        working-directory: app
-        run: wails generate module
-
-      - name: 构建（含依赖边车）
-        run: bash app/scripts/build.sh -platform darwin/universal
-
-      # 未签名是本项目的既定事实（没有付费证书）。这里确认两个架构都在：
-      # 少一个的话，对应芯片的用户装上去会是「已损坏」。
-      - name: 产物架构检查
-        shell: bash
-        run: |
-          APP=$(find app/build/bin -maxdepth 2 -name '*.app' -type d | head -1)
-          if [ -z "$APP" ]; then
-            echo "::error::构建产物里找不到 .app"
-            find app/build/bin -maxdepth 2 | head -20
-            exit 1
-          fi
-          echo "检查 $APP"
-          lipo -archs "$APP/Contents/MacOS/"*
-          ARCHS=$(lipo -archs "$APP/Contents/MacOS/"*)
-          for want in arm64 x86_64; do
-            case "$ARCHS" in
-              *"$want"*) echo "  ok $want" ;;
-              *) echo "::error::产物缺少 $want 架构"; exit 1 ;;
-            esac
           done

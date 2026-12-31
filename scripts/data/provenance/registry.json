@@ -10,7 +10,7 @@
   },
   "totals": {
     "upstreamSignificantLines": 2707,
-    "retainedVerbatimLines": 144,
+    "retainedVerbatimLines": 143,
     "retainedPct": 5.3,
     "registryFiles": 16
   },
@@ -34,7 +34,7 @@
       "significantLines": 0,
       "upstreamLines": 0,
       "upstreamPct": 0,
-      "retainedElsewhere": 2.3,
+      "retainedElsewhere": 2.2,
       "homes": [
         "app/frontend/src/lib/backend.ts(10)",
         "app/frontend/src/lib/store.svelte.ts(5)",
