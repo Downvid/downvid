@@ -549,12 +549,26 @@ jobs:
 
           # 部署是异步的：轮询线上页面，直到 data-version 变成本次版本。
           # 每次带不同的查询串，避免 CDN 把旧 HTML 缓存住，白等 5 分钟。
+          #
+          # 硬校验的是 pages.dev（Cloudflare 托管的稳定入口，不依赖自定义域名的
+          # DNS）；自定义域名的 DNS/CNAME 在 Cloudflare 侧维护，522 属于外部故障，
+          # 不要让发布本身判红——和 deploy-website.yml 同一套规则。
+          PAGES_URL="https://downvid.pages.dev"
+          deployed=0
           for attempt in $(seq 1 30); do
-            if curl -fsS "$SITE/?deploy=$VERSION-$attempt" | grep -Eq "data-version[^>]*>v$VERSION<"; then
-              echo "官网已更新到 v$VERSION（第 $attempt 次检查）"
-              exit 0
+            if curl -fsS "$PAGES_URL/?deploy=$VERSION-$attempt" | grep -Eq "data-version[^>]*>v$VERSION<"; then
+              echo "Pages 部署已更新到 v$VERSION（第 $attempt 次检查）"
+              deployed=1
+              break
             fi
             sleep 10
           done
-          echo "::error::5 分钟内线上官网仍未出现 v$VERSION：去 Cloudflare Pages 面板看这次部署的日志。"
-          exit 1
+          if [ "$deployed" != "1" ]; then
+            echo "::error::5 分钟内 downvid.pages.dev 仍未出现 v$VERSION：去 Cloudflare Pages 面板看这次部署的日志。"
+            exit 1
+          fi
+          if curl -fsS "$SITE/?deploy=$VERSION-1" | grep -Eq "data-version[^>]*>v$VERSION<"; then
+            echo "自定义域名可访问：$SITE"
+          else
+            echo "::warning::Pages 部署成功，但自定义域名 $SITE 暂不可达；请检查 Cloudflare DNS/CNAME 是否指向 downvid.pages.dev"
+          fi

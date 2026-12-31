@@ -316,15 +316,25 @@ find_main_binary() {
   return 1
 }
 
-verify_sidecars_in() {
+# 把编好的边车拷到主程序所在目录（文件名去掉 target-triple）。
+#
+# Tauri 的 externalBin 只在**打包**时把边车放进包里（macOS .app 的 Contents/MacOS、
+# Linux deb 的 /usr/bin）；裸的 cargo `target/<triple>/release` 目录里没有它们。
+# Windows 用 --no-bundle、Linux 的 tar.gz 便携包都直接取那个目录，所以这两处
+# 自己把 `binaries/<name>-<triple><exe>` 拷成 `<name><exe>`（外壳先在 exe 同目录找）。
+copy_sidecars_to() {
   local rel="$1"
   local exe="$2"
-  local name
+  local triple="$3"
+  local name src
   for name in "${SIDECARS[@]}"; do
-    if [[ ! -f "${rel}/${name}${exe}" ]]; then
-      echo "✗ 主程序目录缺少边车 ${name}${exe}（externalBin 没被 Tauri 拷进去？）：${rel}" >&2
+    src="${BIN_DIR}/${name}-${triple}${exe}"
+    if [[ ! -f "${src}" ]]; then
+      echo "✗ 找不到已编好的边车：${src}" >&2
       exit 1
     fi
+    cp "${src}" "${rel}/${name}${exe}"
+    chmod +x "${rel}/${name}${exe}" 2>/dev/null || true
   done
 }
 
@@ -348,7 +358,7 @@ case "${PLATFORM}" in
     MAIN="$(find_main_binary "${REL}" ".exe")" || {
       echo "✗ 找不到 Windows 主程序（${REL}）" >&2; exit 1;
     }
-    verify_sidecars_in "${REL}" ".exe"
+    copy_sidecars_to "${REL}" ".exe" "${TRIPLES[0]}"
     OUT_FILE="${OUT_DIR}/DownVid-windows-x64-${VERSION}.zip"
     rm -f "${OUT_FILE}"
     ZIP_ARGS=("${MAIN}" downvid-deps.exe downvid-plugins.exe downvid-parse.exe)
@@ -378,7 +388,7 @@ case "${PLATFORM}" in
     MAIN="$(find_main_binary "${REL}" "")" || {
       echo "✗ 找不到 Linux 主程序（${REL}）" >&2; exit 1;
     }
-    verify_sidecars_in "${REL}" ""
+    copy_sidecars_to "${REL}" "" "${TRIPLES[0]}"
 
     # 便携包：主程序 + 三条边车，解压即可运行（需要系统有 webkit2gtk-4.1）
     OUT_TAR="${OUT_DIR}/DownVid-linux-x64-${VERSION}.tar.gz"
@@ -392,6 +402,16 @@ case "${PLATFORM}" in
     if [[ -z "${DEB}" || ! -f "${DEB}" ]]; then
       echo "✗ 没有找到 Tauri 生成的 deb（查找 ${TARGET_DIR}/${TAURI_TARGET}/${PROFILE_DIR}/bundle/deb/）" >&2
       exit 1
+    fi
+    # Tauri 把 externalBin 拷进 deb 的 /usr/bin（与主程序同目录）——外壳在
+    # exe 同目录找边车才生效。能用 dpkg-deb 就顺手核对一眼。
+    if command -v dpkg-deb >/dev/null 2>&1; then
+      for name in "${SIDECARS[@]}"; do
+        if ! dpkg-deb -c "${DEB}" 2>/dev/null | grep -q "usr/bin/${name}$"; then
+          echo "✗ deb 里没有边车 ${name}（externalBin 没进包？）：${DEB}" >&2
+          exit 1
+        fi
+      done
     fi
     OUT_DEB="${OUT_DIR}/DownVid-linux-x64-${VERSION}.deb"
     cp "${DEB}" "${OUT_DEB}"
