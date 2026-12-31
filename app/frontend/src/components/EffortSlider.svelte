@@ -197,6 +197,7 @@
   class:is-compact={compact}
   class:is-apex={isApex}
   data-stop={activeIndex}
+  data-active={pressed ? '' : undefined}
 >
   <div class="effort-head">
     <span class="effort-label">{label || t('settings.accel')}</span>
@@ -521,12 +522,17 @@
     background-size: 200% 100%;
     pointer-events: none;
   }
+  .effort[data-stop='0'] .fill-shimmer {
+    opacity: 0.45;
+  }
+  /* 无限动效只在**按住拖动**时跑，松手即静止。
+     整条动画一直开着的话 WKWebView 会持续重绘（background-position / box-shadow
+     动画都在主线程 paint），窗口空闲时也能吃掉一成多的 CPU——实测过。 */
   @media (prefers-reduced-motion: no-preference) {
-    .effort[data-stop='0'] .fill-shimmer {
-      opacity: 0.45;
+    .effort[data-active][data-stop='0'] .fill-shimmer {
       animation: fillBreath 3.6s ease-in-out infinite;
     }
-    .effort[data-stop='1'] .fill-shimmer {
+    .effort[data-active][data-stop='1'] .fill-shimmer {
       animation: fillShimmer 2.5s linear infinite;
     }
     .effort[data-stop='2'] .fill-shimmer {
@@ -537,9 +543,11 @@
         transparent 90%
       );
       background-size: 200% 100%;
+    }
+    .effort[data-active][data-stop='2'] .fill-shimmer {
       animation: fillShimmer 1.25s linear infinite;
     }
-    .effort[data-stop='2'] .effort-fill {
+    .effort[data-active][data-stop='2'] .effort-fill {
       animation: fillPulse 1.6s ease-in-out infinite;
     }
   }
@@ -672,7 +680,7 @@
     border-radius: 1px;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .effort.is-apex :global(.effort-cell) {
+    .effort[data-active].is-apex :global(.effort-cell) {
       animation: effortFlash 1.8s infinite ease-in-out;
     }
   }

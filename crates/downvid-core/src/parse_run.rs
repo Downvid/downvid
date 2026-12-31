@@ -286,6 +286,9 @@ fn kill_child(child: &mut std::process::Child) {
 
 /// 平台相关的启动属性（与下载路径同一套：Windows 上不隐藏会弹黑框）。
 fn configure_child(command: &mut Command) {
+    // GUI 启动的进程 PATH 只有 /usr/bin:/bin；托管 yt-dlp 是 zipapp，要靠
+    // 修好的 PATH 才能找到 3.11+ 的 python3（见 envpath 模块）。
+    command.env("PATH", crate::envpath::child_path());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

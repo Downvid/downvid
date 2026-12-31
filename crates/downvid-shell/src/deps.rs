@@ -246,6 +246,7 @@ fn detect_with(
 
     let output = Command::new(sidecar)
         .args(&args)
+        .env("PATH", downvid_core::envpath::child_path())
         .stdin(Stdio::null())
         .output()
         .map_err(|err| format!("无法启动依赖探测程序：{err}"))?;
@@ -617,6 +618,7 @@ pub(crate) fn install_deps(
     let args = fetch_args(&managed, &options.only, options.force, &mirror, &proxy);
 
     let mut cmd = Command::new(&sidecar);
+    cmd.env("PATH", downvid_core::envpath::child_path());
     cmd.args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

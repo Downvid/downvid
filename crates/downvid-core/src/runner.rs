@@ -443,6 +443,9 @@ fn spawn_reader(
 
 /// 平台相关的启动属性。
 fn configure_child(command: &mut Command) {
+    // GUI 启动的进程 PATH 只有 /usr/bin:/bin；托管 yt-dlp 是 zipapp，要靠
+    // 修好的 PATH 才能找到 3.11+ 的 python3（见 envpath 模块）。
+    command.env("PATH", crate::envpath::child_path());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

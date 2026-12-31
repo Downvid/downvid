@@ -95,6 +95,7 @@ fn plugins_command(
     let bin = plugins_bin()?;
     let proxy = effective_proxy(state)?;
     let mut command = Command::new(bin);
+    command.env("PATH", downvid_core::envpath::child_path());
     command.arg(subcommand);
     if let Some(value) = positional {
         command.arg(value);
@@ -280,6 +281,7 @@ pub(crate) fn resolve_plugin_url(state: &AppState, url: &str, proxy: &str) -> Op
     }
     let bin = plugins_bin().ok()?;
     let output = Command::new(bin)
+        .env("PATH", downvid_core::envpath::child_path())
         .arg("resolve")
         .arg(url)
         .arg("--data-dir")

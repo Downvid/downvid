@@ -35,6 +35,7 @@
 pub mod appdir;
 pub mod asset;
 pub mod download_args;
+pub mod envpath;
 pub mod fetch;
 pub mod history;
 pub mod jsruntime;

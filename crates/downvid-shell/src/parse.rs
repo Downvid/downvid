@@ -97,6 +97,8 @@ fn run_sidecar(args: &[String]) -> Option<Value> {
     let bin = parse_bin()?;
     let output = Command::new(&bin)
         .args(args)
+        // 子进程同样要拿到修好的 PATH（GUI 里的 PATH 只有 /usr/bin:/bin）
+        .env("PATH", downvid_core::envpath::child_path())
         // 不给它终端：子进程的日志一律走 stderr，读 stdin 会挂住。
         .stdin(Stdio::null())
         .output()
