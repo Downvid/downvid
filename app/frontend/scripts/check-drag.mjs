@@ -52,7 +52,7 @@ check('顶栏是拖拽区', /drag/.test(result.appRegion || ''), result.appRegio
 check('顶栏不可选中文本', result.userSelect === 'none', result.userSelect)
 check('导航按钮退出了拖拽区', /no-drag/.test(result.navRegion || ''), result.navRegion)
 // macOS 形态：手动给顶栏加 is-mac，验证红绿灯让位是否生效。
-// 浏览器里拿不到 Wails 的 GetPlatform，只能这样模拟。
+// 浏览器里拿不到后端的 GetPlatform，只能这样模拟。
 const macResult = await page.evaluate(() => {
   const bar = document.querySelector('.topbar')
   bar.classList.add('is-mac')

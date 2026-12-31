@@ -52,49 +52,38 @@ try {
 
   await page.evaluateOnNewDocument((format30, format60) => {
     window.qa = { starts: [] }
-    window.runtime = {
-      EventsOnMultiple: () => () => {},
-      EventsOff() {},
-      EventsOffAll() {},
-      EventsEmit() {},
-      ClipboardGetText: async () => '',
-      BrowserOpenURL() {},
-      WindowMaximise() {},
-      WindowMinimise() {},
-      Quit() {},
-      LogPrint() {},
-      LogTrace() {},
-      LogDebug() {},
-      LogInfo() {},
-      LogWarning() {},
-      LogError() {},
-      LogFatal() {},
-    }
-    window.go = {
-      main: {
-        App: {
-          GetVersion: async () => '1.13.1',
-          GetBuildDate: async () => '2026.12.05',
-          GetPlatform: async () => 'darwin',
-          GetSettings: async () => ({
+    const callbacks = new Map()
+    let nextCallback = 1
+    let nextEvent = 1
+    // 注入 Tauri IPC 桥：backend.ts 走 createTauriBindings → invoke(cmd, args)
+    window.__TAURI_INTERNALS__ = {
+      transformCallback: (fn) => {
+        const id = nextCallback++
+        callbacks.set(id, fn)
+        return id
+      },
+      invoke: async (cmd, args = {}) => {
+        switch (cmd) {
+          case 'get_version': return '1.13.1'
+          case 'get_build_date': return '2026.12.05'
+          case 'get_platform': return 'darwin'
+          case 'get_settings': return {
             autoCheckUpdate: false,
             language: 'zh-CN',
             downloadDir: '/tmp/downloads',
             filenameTemplate: '%(title)s.%(ext)s',
-          }),
-          GetDefaultDownloadDir: async () => '/tmp/downloads',
-          GetDiskSpace: async () => ({ free: 1e10, total: 1e11 }),
-          HistoryGet: async () => [],
-          HistoryAdd: async () => true,
-          ChangelogList: async () => [],
-          ChangelogCurrent: async () => null,
-          ChangelogHistory: async () => [],
-          CheckUpdate: async () => ({ hasUpdate: false, version: '1.13.1' }),
-          IsInstallingDeps: async () => false,
-          CookieStatus: async () => ({ cookieReady: true }),
-          LoadPendingTasks: async () => '',
-          SavePendingTasks: async () => true,
-          Parse: async () => ({
+          }
+          case 'get_default_download_dir': return '/tmp/downloads'
+          case 'get_disk_space': return { free: 1e10, total: 1e11 }
+          case 'history_get': return []
+          case 'history_add': return { ok: true }
+          case 'detect_dependencies': return []
+          case 'check_update': return { hasUpdate: false, currentVersion: '1.13.1' }
+          case 'is_installing_deps': return false
+          case 'get_cookie_status': return { cookieReady: true }
+          case 'load_pending_tasks': return ''
+          case 'save_pending_tasks': return true
+          case 'parse': return {
             id: 'BV144',
             title: '144P 测试',
             description: '',
@@ -109,12 +98,14 @@ try {
             automaticCaptions: [],
             isYoutube: false,
             parseNotice: '',
-          }),
-          StartDownload: async (req) => {
-            window.qa.starts.push(req)
+          }
+          case 'start_download':
+            window.qa.starts.push(args.request)
             return { ok: true }
-          },
-        },
+          case 'plugin:event|listen': return nextEvent++
+          case 'plugin:event|unlisten': return undefined
+          default: return undefined
+        }
       },
     }
   }, fmt('f30', '144P', 30, 144), fmt('f60', '144P 60fps', 60, 144))

@@ -12,7 +12,7 @@
  *    总大小未知时恒为 0，暂停续传后又是按起点平均的假速度。
  *    现在直接用后端 `speedBps`。
  *
- * 这里不跑真实下载：mock 掉 Wails 后端，只把进度事件推进前端，
+ * 这里不跑真实下载：mock 掉 Tauri IPC（__TAURI_INTERNALS__），只把进度事件推进前端，
  * 然后读界面上真实渲染出的文字。运行前提是 dev server 在 5173。
  */
 import assert from 'node:assert/strict'
@@ -47,53 +47,46 @@ try {
 
   await page.evaluateOnNewDocument(() => {
     window.__handlers = {}
-    window.runtime = {
-      EventsOnMultiple: (name, cb) => {
-        ;(window.__handlers[name] ??= []).push(cb)
-        return () => {}
+    const callbacks = new Map()
+    let nextCallback = 1
+    let nextEvent = 1
+    // 注入 Tauri IPC 桥：backend.ts 走 createTauriBindings → invoke(cmd, args)，
+    // subscribe 走 transformCallback + plugin:event|listen。
+    window.__TAURI_INTERNALS__ = {
+      transformCallback: (fn) => {
+        const id = nextCallback++
+        callbacks.set(id, fn)
+        return id
       },
-      EventsOff() {},
-      EventsOffAll() {},
-      EventsEmit() {},
-      ClipboardGetText: async () => '',
-      BrowserOpenURL() {},
-      WindowMaximise() {},
-      WindowMinimise() {},
-      Quit() {},
-      LogPrint() {},
-      LogTrace() {},
-      LogDebug() {},
-      LogInfo() {},
-      LogWarning() {},
-      LogError() {},
-      LogFatal() {},
-    }
-    window.go = {
-      main: {
-        App: {
-          GetVersion: async () => '1.13.1',
-          GetBuildDate: async () => '2026.12.05',
-          GetPlatform: async () => 'darwin',
-          GetSettings: async () => ({
+      invoke: async (cmd, args = {}) => {
+        switch (cmd) {
+          case 'plugin:event|listen': {
+            const fn = callbacks.get(args.handler)
+            ;(window.__handlers[args.event] ??= []).push((payload) => fn?.({ payload }))
+            return nextEvent++
+          }
+          case 'plugin:event|unlisten': return undefined
+          case 'get_version': return '1.13.1'
+          case 'get_build_date': return '2026.12.05'
+          case 'get_platform': return 'darwin'
+          case 'get_settings': return {
             autoCheckUpdate: false,
             language: 'zh-CN',
             downloadDir: '/tmp/downloads',
-          }),
-          GetDefaultDownloadDir: async () => '/tmp/downloads',
-          GetDiskSpace: async () => ({ free: 1e10, total: 1e11 }),
-          HistoryGet: async () => [],
-          ChangelogList: async () => [],
-          ChangelogCurrent: async () => null,
-          ChangelogHistory: async () => [],
-          CheckUpdate: async () => ({ hasUpdate: false, version: '1.13.1' }),
-          IsInstallingDeps: async () => false,
-          CookieStatus: async () => ({ cookieReady: true }),
-          LoadPendingTasks: async () => '',
-          SavePendingTasks: async (raw) => {
-            window.__pending = raw
+          }
+          case 'get_default_download_dir': return '/tmp/downloads'
+          case 'get_disk_space': return { free: 1e10, total: 1e11 }
+          case 'history_get': return []
+          case 'history_add': return { ok: true }
+          case 'detect_dependencies': return []
+          case 'check_update': return { hasUpdate: false, currentVersion: '1.13.1' }
+          case 'is_installing_deps': return false
+          case 'get_cookie_status': return { cookieReady: true }
+          case 'load_pending_tasks': return ''
+          case 'save_pending_tasks':
+            window.__pending = args.raw
             return true
-          },
-          Parse: async () => ({
+          case 'parse': return {
             id: 'v1',
             title: '进度测试',
             description: '',
@@ -119,10 +112,10 @@ try {
             automaticCaptions: [],
             isYoutube: false,
             parseNotice: '',
-          }),
-          StartDownload: async () => ({ ok: true }),
-          HistoryAdd: async () => true,
-        },
+          }
+          case 'start_download': return { ok: true }
+          default: return undefined
+        }
       },
     }
   })

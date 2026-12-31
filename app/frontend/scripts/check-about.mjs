@@ -1,4 +1,4 @@
-/** 用本地开发页 + 模拟 Wails 绑定校验「关于」页，不发真实更新请求。 */
+/** 用本地开发页 + 模拟 Tauri IPC 校验「关于」页，不发真实更新请求。 */
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer-core'
 
@@ -30,23 +30,39 @@ try {
   })
   await page.evaluateOnNewDocument(() => {
     window.qa = { updates: 0, changes: 0, urls: [] }
-    const trackChangelog = async () => { window.qa.changes++; return [] }
-    window.go = { main: { App: {
-      GetVersion: async () => '1.13.1',
-      GetBuildDate: async () => '2026.12.05',
-      GetPlatform: async () => 'darwin',
-      GetSettings: async () => ({ autoCheckUpdate: false, language: 'zh-CN' }),
-      GetDefaultDownloadDir: async () => '/tmp/downloads',
-      GetDiskSpace: async () => ({ free: 1e10, total: 1e11 }),
-      HistoryGet: async () => [],
-      ChangelogList: trackChangelog,
-      ChangelogCurrent: trackChangelog,
-      ChangelogHistory: trackChangelog,
-      CheckUpdate: async () => { window.qa.updates++; return { hasUpdate: false, version: '1.13.1' } },
-      OpenExternal: async (url) => { window.qa.urls.push(url); return { ok: true } },
-      IsInstallingDeps: async () => false,
-    } } }
-    window.runtime = {}
+    const callbacks = new Map()
+    let nextCallback = 1
+    let nextEvent = 1
+    // 注入 Tauri IPC 桥：backend.ts 走 createTauriBindings → invoke(cmd, args)
+    window.__TAURI_INTERNALS__ = {
+      transformCallback: (fn) => {
+        const id = nextCallback++
+        callbacks.set(id, fn)
+        return id
+      },
+      invoke: async (cmd, args = {}) => {
+        switch (cmd) {
+          case 'get_version': return '1.13.1'
+          case 'get_build_date': return '2026.12.05'
+          case 'get_platform': return 'darwin'
+          case 'get_settings': return { autoCheckUpdate: false, language: 'zh-CN' }
+          case 'get_default_download_dir': return '/tmp/downloads'
+          case 'get_disk_space': return { free: 1e10, total: 1e11 }
+          case 'history_get': return []
+          case 'detect_dependencies': return []
+          case 'check_update':
+            window.qa.updates++
+            return { hasUpdate: false, currentVersion: '1.13.1' }
+          case 'open_external':
+            window.qa.urls.push(args.url)
+            return { ok: true }
+          case 'is_installing_deps': return false
+          case 'plugin:event|listen': return nextEvent++
+          case 'plugin:event|unlisten': return undefined
+          default: return undefined
+        }
+      },
+    }
   })
   await page.setViewport({ width: 1200, height: 900 })
   await page.goto(origin, { waitUntil: 'domcontentloaded' })
@@ -79,7 +95,7 @@ try {
         links: document.querySelectorAll('.link-card').length,
       }
     })
-    assert.deepEqual(result, { overflow: 0, hidden: [], contributors: 8, links: 4 },
+    assert.deepEqual(result, { overflow: 0, hidden: [], contributors: 9, links: 5 },
       `${width}×${height}${rail ? ' 有传输栏' : ''} 的关于页必须一屏显示`)
   }
 

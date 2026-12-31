@@ -1,13 +1,13 @@
 /**
- * 后端适配层：把 Wails 绑定包成 demo store 需要的形状。
+ * 后端适配层：把 Tauri 命令包成 store 需要的形状。
  *
- * ## 为什么单独一层，而不是在 store 里直接 import 绑定
+ * ## 为什么单独一层，而不是在 store 里直接调 Tauri
  *
  * 1. **demo 要在浏览器里跑**（`pnpm demo:ui` 打开 `http://localhost:5173/demo/`），
- *    那里没有 Wails 运行时，直接 import `wailsjs/go/main/App` 会抛错。
- *    这一层在浏览器里自动退回 mock，在 Wails 里走真实后端。
- * 2. 后端方法的签名（Go 风格：`(url, proxy)`）与 store 期望的（对象参数）
- *    不一样，转换集中在这里，改动只影响一个文件。
+ *    那里没有 Tauri 运行时，直接调 `__TAURI_INTERNALS__.invoke` 会抛错。
+ *    这一层在浏览器里自动退回 mock（`backend()` 返回 null），在 Tauri 外壳里走真实后端。
+ * 2. 后端方法的签名与 store 期望的（对象参数）不一样，转换集中在这里，
+ *    改动只影响一个文件。
  *
  * ## 怎么接到 store
  *
@@ -41,10 +41,9 @@ export function isTauri(): boolean {
   return typeof internals?.invoke === 'function'
 }
 
-/** 后端是否可用（浏览器里为 false；Wails 与 Tauri 外壳里为 true） */
+/** 后端是否可用（浏览器里为 false；Tauri 外壳里为 true） */
 export const hasBackend = (): boolean =>
-  typeof window !== 'undefined' &&
-  (typeof (window as any).go?.main?.App === 'object' || isTauri())
+  typeof window !== 'undefined' && isTauri()
 
 /**
  * 后端返回的 VideoInfo（Go 侧 `parse.VideoInfo` 的 JSON 形状）。
@@ -163,8 +162,8 @@ export function stripMarker(message: string): string {
 
 // ===== 绑定加载 =====
 //
-// 用动态 import 而不是顶层 import：顶层 import 在浏览器里会直接抛
-// `Failed to resolve module`，整个 demo 页都打不开。
+// 方法名沿用既有绑定形状（`Parse` / `GetVersion` 等），由 createTauriBindings
+// 统一映射到 snake_case 的 Tauri 命令。
 
 type Bindings = {
   Parse(url: string, proxy: string): Promise<BackendVideoInfo>
@@ -220,10 +219,10 @@ type TauriInvoke = <T = unknown>(cmd: string, args?: Record<string, unknown>) =>
 let cached: Bindings | null = null
 
 /**
- * 把现有 Wails 绑定形状映射到 Tauri 命令。
+ * 把后端绑定方法映射到 Tauri 命令。
  *
- * 外壳里的命令名是 snake_case、参数默认按 camelCase 反序列化；返回值与
- * Wails 的 JSON 字段保持一致。没有迁完的能力**如实报错**，不假装成功。
+ * 外壳里的命令名是 snake_case、参数默认按 camelCase 反序列化；返回值的
+ * JSON 字段沿用既有契约。没有迁完的能力**如实报错**，不假装成功。
  */
 export function createTauriBindings(invoke: TauriInvoke): Bindings {
   return {
@@ -308,22 +307,11 @@ export function createTauriBindings(invoke: TauriInvoke): Bindings {
  */
 export async function backend(): Promise<Bindings | null> {
   if (cached) return cached
-  if (!hasBackend()) return null
+  if (!isTauri()) return null
 
-  if (isTauri()) {
-    const internals = (window as any).__TAURI_INTERNALS__
-    cached = createTauriBindings(internals.invoke.bind(internals))
-    return cached
-  }
-
-  try {
-    const mod = await import('../../wailsjs/go/main/App')
-    cached = mod as unknown as Bindings
-    return cached
-  } catch {
-    // 构建产物里路径不同 / Wails 未注入：退回 mock，不让整个页面挂掉
-    return null
-  }
+  const internals = (window as any).__TAURI_INTERNALS__
+  cached = createTauriBindings(internals.invoke.bind(internals))
+  return cached
 }
 
 // ===== Cookie 状态 =====
@@ -893,7 +881,7 @@ export interface UpdateCheckResult {
   notes?: string
   /** 发布日期 */
   date?: string
-  /** 当前这个二进制属于哪个架构：electron（过渡） / wails（新架构） */
+  /** 当前二进制所属架构（历史字段：electron 过渡版 / wails 新架构） */
   architecture?: 'electron' | 'wails'
   /** 新架构迁移判定（后端的 EvaluateMigration） */
   migration?: MigrationHint
@@ -954,7 +942,7 @@ export function toUpdateCheckResult(raw: Record<string, unknown>): UpdateCheckRe
   }
 }
 
-// Go 自身有 25 秒上限；Wails 桥失联时也不能一直占住「检查中」。
+// 后端自身有 25 秒上限；Tauri 桥失联时也不能一直占住「检查中」。
 export async function runUpdateCheck(
   call: () => Promise<Record<string, unknown> | null>,
   timeoutMs = 27_000,
@@ -1110,29 +1098,23 @@ export async function testProxy(
  * 订阅一个广播事件。
  *
  * 抽成公共函数是因为 download / deps / history / update 都用同一套：
- * `EventsOn(name, cb)` 返回 unsubscribe。**调用方必须在卸载时调用它**，
+ * 订阅返回 unsubscribe。**调用方必须在卸载时调用它**，
  * 否则热重载会累积监听（旧版漏过，表现为「用久了越来越卡」）。
+ *
+ * 浏览器里没有后端时返回 no-op。
  */
 async function subscribe(name: string, cb: (data: unknown) => void): Promise<() => void> {
-  if (isTauri()) {
-    try {
-      const internals = (window as any).__TAURI_INTERNALS__
-      const target = { kind: 'Any' }
-      const handler = internals.transformCallback((event: { payload?: unknown }) => cb(event.payload))
-      const eventId = await internals.invoke('plugin:event|listen', { event: name, target, handler })
-      return () => {
-        void internals
-          .invoke('plugin:event|unlisten', { event: name, eventId })
-          .catch(() => {})
-      }
-    } catch {
-      return () => {}
-    }
-  }
+  if (!isTauri()) return () => {}
   try {
-    const mod = await import('../../wailsjs/runtime/runtime')
-    const off = mod.EventsOn(name, cb)
-    return typeof off === 'function' ? off : () => {}
+    const internals = (window as any).__TAURI_INTERNALS__
+    const target = { kind: 'Any' }
+    const handler = internals.transformCallback((event: { payload?: unknown }) => cb(event.payload))
+    const eventId = await internals.invoke('plugin:event|listen', { event: name, target, handler })
+    return () => {
+      void internals
+        .invoke('plugin:event|unlisten', { event: name, eventId })
+        .catch(() => {})
+    }
   } catch {
     return () => {}
   }

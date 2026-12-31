@@ -1,6 +1,6 @@
 # DownVid 前端
 
-Svelte 5 + Vite + Tailwind v4。桌面端由 **Wails** 加载（同一份构建产物），
+Svelte 5 + Vite + Tailwind v4。桌面端由 **Tauri** 加载（同一份构建产物），
 容器端由 Go 服务端托管（`dist/` 直接由 `cmd/downvid-server` 提供服务）。
 
 ## 开发
@@ -10,11 +10,11 @@ pnpm install
 pnpm dev        # http://localhost:5173（浏览器里没有后端，只能看界面）
 ```
 
-要**完整功能**（解析、下载、依赖、设置）必须跑在 Wails 里：
+要**完整功能**（解析、下载、依赖、设置）必须跑在 Tauri 外壳里：
 
 ```bash
-cd ..           # app/
-wails dev       # 热重载 + 真实后端绑定
+cd ../../crates/downvid-shell
+../../node_modules/.bin/tauri dev   # 热重载 + 真实后端（Tauri 命令）
 ```
 
 > 浏览器里 `pnpm dev` 能看界面与动效，但所有后端调用都会返回
@@ -27,7 +27,7 @@ wails dev       # 热重载 + 真实后端绑定
 pnpm build      # → dist/（桌面与容器共用这一份）
 ```
 
-`vite.config.ts` 的 `base: './'` **不能改**：Wails 用 `embed.FS` 从根加载，
+`vite.config.ts` 的 `base: './'` **不能改**：桌面壳与容器端都按相对路径加载，
 绝对路径 `/assets/...` 在 `file://` 或反向挂子路径时会 404 ——
 表现是**图标全变成文字**（字体没加载，liga 连字不生效），而构建完全不报错。
 
@@ -58,7 +58,7 @@ src/
 │  ├─ EffortSlider      加速档位滑块（含能量辐射层）
 │  └─ …
 └─ lib/
-   ├─ backend.ts        后端适配层（**唯一**与 Wails 绑定打交道的地方）
+   ├─ backend.ts        后端适配层（**唯一**与 Tauri 命令打交道的地方）
    ├─ store.svelte.ts   应用状态机（单例）
    ├─ settings.ts       设置模型（后端字段 ↔ 前端字段的映射）
    ├─ types.ts          类型契约
@@ -80,15 +80,15 @@ src/
                               │
                     ┌─────────┴─────────┐
                     ▼                   ▼
-             Wails 绑定            （浏览器里 null）
-             wailsjs/go/main/App         │
+             Tauri 命令            （浏览器里 null）
+        __TAURI_INTERNALS__.invoke      │
                     │                   ▼
                     ▼              「没有后端」错误
-              Go 主进程
+              Rust 主进程
 ```
 
-**所有后端调用必须经 `backend.ts`**，不要在组件里直接 `import wailsjs/...`：
-- 浏览器里那会直接抛 `Failed to resolve module`，整页白屏
+**所有后端调用必须经 `backend.ts`**，不要在组件里直接调 `__TAURI_INTERNALS__.invoke`：
+- 浏览器里没有那套 IPC 桥，直接调会抛错
 - 换传输层（WebSocket / HTTP）时只改一处
 
 ## 设计约束（有测试钉住）

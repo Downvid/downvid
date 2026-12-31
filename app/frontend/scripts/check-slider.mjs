@@ -5,7 +5,7 @@
  * 而当时唯一的验证手段是看截图——截图看不出「拖了值有没有变」。
  *
  * 这里用真实鼠标事件驱动（不是直接改 state），然后断言设置值确实变了。
- * 浏览器里没有 Wails 后端时设置项不会落盘，但 store 的内存值仍然会变，
+ * 浏览器里没有后端时设置项不会落盘，但 store 的内存值仍然会变，
  * 所以这条能覆盖「拖动 → 组件 commit → store.updateSetting」整条链路。
  */
 import puppeteer from 'puppeteer-core'
