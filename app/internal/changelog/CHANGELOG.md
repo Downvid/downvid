@@ -5,7 +5,7 @@
 旧的未翻译版本在英文界面自动回退中文。
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)。
 
-## [2.0.0] - 2026-12-30
+## [2.0.0] - 2026-12-31
 
 换框架的大版本：桌面外壳从 Wails（Go）换成 Tauri（Rust），后端核心迁到 Rust，界面沿用现有 Svelte。
 Go 只保留三块以子进程形式随包分发：依赖探测/下载、内建平台解析与 Cookie、插件宿主。

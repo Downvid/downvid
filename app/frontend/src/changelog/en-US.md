@@ -5,7 +5,7 @@ New entries are maintained in both `CHANGELOG.md` (Chinese) and this file (Engli
 Older versions without an English translation fall back to Chinese in the app.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [2.0.0] - 2026-12-30
+## [2.0.0] - 2026-12-31
 
 A framework-migration release: the desktop shell moves from Wails (Go) to Tauri (Rust) and the backend core moves to Rust, while the UI stays on the existing Svelte code. Go remains only in three child processes shipped with the app: runtime-dependency detection/download, built-in platform parsing with cookie handling, and the plugin host.
 
