@@ -415,8 +415,11 @@ case "${PLATFORM}" in
       # 先把清单整个读出来，再用不带 -q 的 grep 比对（它会把输入读完，不会 SIGPIPE）。
       DEB_LIST="$(dpkg-deb -c "${DEB}" 2>/dev/null || true)"
       for name in "${SIDECARS[@]}"; do
-        if ! printf '%s\n' "${DEB_LIST}" | grep -F "/usr/bin/${name}" >/dev/null; then
+        # 别给路径加前导 `/`：tar 条目可能是 `usr/bin/x`（无 `./` 前缀）也可能是
+        # `./usr/bin/x`，`usr/bin/x$` 两种都匹配（上一版写成 `/usr/bin/x` 在 CI 又挂一轮）。
+        if ! printf '%s\n' "${DEB_LIST}" | grep -E "usr/bin/${name}$" >/dev/null; then
           echo "✗ deb 里没有边车 ${name}（externalBin 没进包？）：${DEB}" >&2
+          printf '%s\n' "${DEB_LIST}" | tail -25 >&2
           exit 1
         fi
       done
